@@ -66,11 +66,16 @@ export default async function Ordenes() {
           <h1>Órdenes de compra</h1>
           <p className="sec sin-margen">Lo que le pides a tus proveedores, desde el borrador hasta que llega. Montos sin IVA.</p>
         </div>
-        {puedeArmar && r.datos.length > 0 && (
+        {r.datos.length > 0 && (
           <div className="der">
-            <Link className="btn" href="/sugerencias">
-              Armar una orden
+            <Link className="btn sec2" href="/ordenes/descargar">
+              Descargar varias OC
             </Link>
+            {puedeArmar && (
+              <Link className="btn" href="/sugerencias">
+                Armar una orden
+              </Link>
+            )}
           </div>
         )}
       </div>

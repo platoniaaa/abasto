@@ -56,6 +56,8 @@ type Detalle = {
   recepciones: { id: string; fecha_recepcion: string; numero_documento: string | null; registrada_por: string | null; unidades: number }[];
 };
 
+/** Las OC que se pueden bajar «para tu sistema» (04 RF-COM-009.CA1): aprobadas o que ya siguieron su camino. */
+const PARA_TU_SISTEMA = new Set(["aprobada", "enviada", "recepcion_parcial", "cerrada", "cerrada_con_faltante"]);
 const MEDIOS: Record<string, string> = { pdf: "PDF", excel: "Excel", correo: "correo", externo: "otro medio", whatsapp: "WhatsApp", portal: "el portal del proveedor" };
 const EDITABLES = new Set(["borrador", "aprobada"]);
 const ABIERTAS = new Set(["enviada", "recepcion_parcial"]);
@@ -246,6 +248,19 @@ export default async function Orden({ params, searchParams }: { params: Promise<
           )}
         </div>
       </div>
+      {PARA_TU_SISTEMA.has(estado) && (
+        <div className="para-tu-sistema mb">
+          <p className="sin-margen">
+            <strong>Formato para tu sistema:</strong>{" "}
+            <a href={`/flujo/archivo/ordenes/${id}/sistema?formato=csv`}>CSV</a>
+            {" · "}
+            <a href={`/flujo/archivo/ordenes/${id}/sistema?formato=xlsx`}>Excel</a>
+            {" · "}
+            <a href={`/flujo/archivo/ordenes/${id}/sistema?formato=json`}>JSON</a>
+          </p>
+          <p className="sec sin-margen"><small>Para cargar esta OC en tu sistema de compras o contabilidad. Ajusta las columnas en Configuración.</small></p>
+        </div>
+      )}
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
       {rebote && (

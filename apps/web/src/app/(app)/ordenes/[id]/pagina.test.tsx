@@ -69,3 +69,20 @@ it("una OC aprobada se envía con el botón solo si el plan lo incluye; en Grati
   expect(premium).toContain("Enviar al proveedor por correo");
   expect(premium).not.toContain("Con Premium, Abasto envía");
 });
+
+it("el formato para tu sistema (CSV, Excel y JSON) aparece solo en las OC aprobadas o que ya siguieron su camino", async () => {
+  const enlaces = async (estado: string) => {
+    llamarApi.mockImplementation(async () => ({ ok: true, estado: 200, datos: { orden: { ...ORDEN, estado }, detalle: [LINEA], recepciones: [] } }));
+    const html = renderToStaticMarkup(await Orden({ params: Promise.resolve({ id: "o1" }), searchParams: Promise.resolve({}) }));
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    return [...doc.querySelectorAll(".para-tu-sistema a")].map((a) => [a.textContent, a.getAttribute("href")]);
+  };
+  for (const estado of ["aprobada", "enviada", "recepcion_parcial", "cerrada", "cerrada_con_faltante"]) {
+    expect(await enlaces(estado)).toEqual([
+      ["CSV", "/flujo/archivo/ordenes/o1/sistema?formato=csv"],
+      ["Excel", "/flujo/archivo/ordenes/o1/sistema?formato=xlsx"],
+      ["JSON", "/flujo/archivo/ordenes/o1/sistema?formato=json"],
+    ]);
+  }
+  for (const estado of ["borrador", "por_aprobar", "anulada"]) expect(await enlaces(estado)).toEqual([]);
+});
