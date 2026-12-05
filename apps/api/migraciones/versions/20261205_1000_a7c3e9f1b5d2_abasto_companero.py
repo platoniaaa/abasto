@@ -2,7 +2,7 @@
 """Abasto como compañero: encargado de compras, canal por persona y preguntas por orden (decisión del fundador, 05-12-2026)
 
 Revision ID: a7c3e9f1b5d2
-Revises: c1e3a5b7d9f2
+Revises: d5f7a9c1e3b6
 Create Date: 2026-12-05 10:00:00
 
 - `empresa.encargado_compras_id` y `empresa.encargado_reemplazo_id`: a quién le habla primero Abasto (05 RF-ABA-150). Nulas =
@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "a7c3e9f1b5d2"
-down_revision: str | Sequence[str] | None = "c1e3a5b7d9f2"
+down_revision: str | Sequence[str] | None = "d5f7a9c1e3b6"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
