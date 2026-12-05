@@ -78,4 +78,14 @@ describe("ficha del proveedor", () => {
     expect(valorLegible("forma_envio", "retiro")).toBe("Lo vas a buscar");
     expect(valorLegible("contacto_nombre", null)).toBe("Sin dato");
   });
+
+  it("el RUT (opcional) va en el cuerpo y vacío se borra", () => {
+    const con = new FormData();
+    con.set("rut", " 76.123.451-K ");
+    expect(cuerpoDeFicha(con)).toEqual({ rut: "76.123.451-K" });
+    const vacio = new FormData();
+    vacio.set("rut", "");
+    expect(cuerpoDeFicha(vacio)).toEqual({ rut: null });
+    expect(cuerpoDeFicha(new FormData())).toEqual({});
+  });
 });

@@ -2282,7 +2282,7 @@
         "title": "CodigoTeamsSalida",
         "type": "object"
       },
-      "Columna": {
+      "ColumnaFormatoOC": {
         "additionalProperties": false,
         "properties": {
           "clave": {
@@ -2319,7 +2319,7 @@
           "clave",
           "nombre"
         ],
-        "title": "Columna",
+        "title": "ColumnaFormatoOC",
         "type": "object"
       },
       "ComprasLineasSalida": {
@@ -5746,7 +5746,7 @@
         "properties": {
           "columnas": {
             "items": {
-              "$ref": "#/components/schemas/Columna"
+              "$ref": "#/components/schemas/ColumnaFormatoOC"
             },
             "maxItems": 17,
             "minItems": 3,

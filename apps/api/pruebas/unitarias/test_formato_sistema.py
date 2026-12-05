@@ -18,7 +18,7 @@ from abasto_api.compras.formato_sistema import (
     PLANTILLA_CHILE,
     PLANTILLA_GENERICA,
     TEXTO_COMA_Y_COMA,
-    Columna,
+    ColumnaFormatoOC,
     FilaSistema,
     FormatoOC,
     a_csv,
@@ -96,14 +96,14 @@ def test_coma_con_coma_se_rechaza() -> None:
 def test_columnas_obligatorias_y_repetidas() -> None:
     sin_cantidad = [c for c in PLANTILLA_CHILE.columnas if c.clave != "cantidad"]
     assert "siempre van" in (problema_del_formato(_formato(columnas=sin_cantidad)) or "")
-    repetida = [*PLANTILLA_CHILE.columnas, Columna(clave="cantidad", nombre="Otra cantidad")]
+    repetida = [*PLANTILLA_CHILE.columnas, ColumnaFormatoOC(clave="cantidad", nombre="Otra cantidad")]
     assert "repetida" in (problema_del_formato(_formato(columnas=repetida)) or "")
 
 
 @pytest.mark.parametrize("nombre", ["x" * 41, "", "   ", "con\nsalto"])
 def test_nombre_de_columna_invalido(nombre: str) -> None:
     with pytest.raises(ValidationError):
-        Columna(clave="cantidad", nombre=nombre)
+        ColumnaFormatoOC(clave="cantidad", nombre=nombre)
 
 
 def test_la_configuracion_rechaza_claves_y_valores_desconocidos() -> None:
@@ -158,9 +158,9 @@ def test_csv_punto_y_coma_con_punto_decimal_y_sin_encabezado() -> None:
 
 def test_csv_con_columnas_renombradas_y_reordenadas() -> None:
     columnas = [
-        Columna(clave="cantidad", nombre="Cant"),
-        Columna(clave="producto_codigo", nombre="SKU"),
-        Columna(clave="numero_oc", nombre="OC"),
+        ColumnaFormatoOC(clave="cantidad", nombre="Cant"),
+        ColumnaFormatoOC(clave="producto_codigo", nombre="SKU"),
+        ColumnaFormatoOC(clave="numero_oc", nombre="OC"),
     ]
     lineas = _lineas(a_csv([_fila()], _formato(columnas=columnas)))
     assert lineas == ["Cant;SKU;OC", "12,5;000123;101"]
@@ -176,12 +176,12 @@ def test_csv_pone_comillas_cuando_el_texto_trae_el_separador_o_comillas() -> Non
 def test_csv_neutraliza_textos_y_nombres_pero_no_numeros_negativos() -> None:
     fila = _fila(producto_codigo="=1+1", descripcion="@SUMA", cantidad=Decimal("-5"), total_neto=Decimal("-7500"))
     columnas = [
-        Columna(clave="numero_oc", nombre="=x"),
-        Columna(clave="producto_codigo", nombre="Código"),
-        Columna(clave="descripcion", nombre="Descripción"),
-        Columna(clave="cantidad", nombre="Cantidad"),
-        Columna(clave="total_neto", nombre="Total"),
-        Columna(clave="aviso", nombre="Aviso"),
+        ColumnaFormatoOC(clave="numero_oc", nombre="=x"),
+        ColumnaFormatoOC(clave="producto_codigo", nombre="Código"),
+        ColumnaFormatoOC(clave="descripcion", nombre="Descripción"),
+        ColumnaFormatoOC(clave="cantidad", nombre="Cantidad"),
+        ColumnaFormatoOC(clave="total_neto", nombre="Total"),
+        ColumnaFormatoOC(clave="aviso", nombre="Aviso"),
     ]
     lineas = _lineas(a_csv([fila], _formato(columnas=columnas)))
     assert lineas[0] == "'=x;Código;Descripción;Cantidad;Total;Aviso"

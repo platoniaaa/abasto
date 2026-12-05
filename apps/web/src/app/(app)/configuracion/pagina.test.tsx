@@ -185,4 +185,13 @@ describe("/configuracion: afinar las sugerencias", () => {
     expect(html).not.toContain('id="afinar"');
     expect(html).toContain("Datos de la empresa");
   });
+
+  it("el Administrador ve el formato de órdenes para tu sistema, aparte de las integraciones de ventas", async () => {
+    const html = await pagina();
+    expect(html).toContain('href="/configuracion/formato-oc"');
+    expect(html).toContain("Formato de órdenes para tu sistema");
+    expect(html).toContain("Cómo salen las columnas, fechas y decimales cuando descargas tus OC.");
+    permiso.gestiona = false;
+    expect(await pagina()).not.toContain('href="/configuracion/formato-oc"');
+  });
 });

@@ -74,7 +74,7 @@ def _sin_saltos(nombre: str) -> str:
     return nombre
 
 
-class Columna(BaseModel):
+class ColumnaFormatoOC(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     clave: ClaveColumna
@@ -92,7 +92,7 @@ class FormatoOC(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     plantilla: Literal["chile", "generica"]
-    columnas: Annotated[list[Columna], Field(min_length=3, max_length=len(CLAVES))]
+    columnas: Annotated[list[ColumnaFormatoOC], Field(min_length=3, max_length=len(CLAVES))]
     """Las que salen, en este orden; `numero_oc`, `producto_codigo` y `cantidad` son obligatorias."""
     separador: Literal[";", ","]
     formato_fecha: Literal["dd-mm-aaaa", "aaaa-mm-dd"]
@@ -137,7 +137,7 @@ _NOMBRES_CHILE: Final[dict[str, str]] = {
 
 PLANTILLA_CHILE: Final = FormatoOC(
     plantilla="chile",
-    columnas=[Columna(clave=c, nombre=_NOMBRES_CHILE[c]) for c in CLAVES],  # type: ignore[arg-type]
+    columnas=[ColumnaFormatoOC(clave=c, nombre=_NOMBRES_CHILE[c]) for c in CLAVES],  # type: ignore[arg-type]
     separador=";",
     formato_fecha="dd-mm-aaaa",
     separador_decimal=",",
@@ -147,7 +147,7 @@ PLANTILLA_CHILE: Final = FormatoOC(
 
 PLANTILLA_GENERICA: Final = FormatoOC(
     plantilla="generica",
-    columnas=[Columna(clave=c, nombre=c) for c in CLAVES],  # type: ignore[arg-type]
+    columnas=[ColumnaFormatoOC(clave=c, nombre=c) for c in CLAVES],  # type: ignore[arg-type]
     separador=",",
     formato_fecha="aaaa-mm-dd",
     separador_decimal=".",

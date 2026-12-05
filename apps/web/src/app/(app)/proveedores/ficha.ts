@@ -42,6 +42,7 @@ export type Ficha = {
   revision: number;
   codigo: string;
   nombre: string;
+  rut?: string | null;
   contacto_nombre: string | null;
   contacto_telefono: string | null;
   correo_pedidos: string | null;
@@ -117,7 +118,7 @@ export const TEXTO_VIDA_UTIL =
 const ENTEROS = ["plazo_declarado_dias_corridos"] as const;
 const NUMEROS_OBLIGATORIOS = ["monto_minimo_clp", "moq_defecto", "multiplo_defecto"] as const;
 const NUMEROS_OPCIONALES = ["costo_pedir_clp", "cada_dias_habiles"] as const;
-const TEXTOS = ["nombre", "contacto_nombre", "contacto_telefono", "correo_pedidos", "whatsapp_pedidos", "portal_url"] as const;
+const TEXTOS = ["nombre", "rut", "contacto_nombre", "contacto_telefono", "correo_pedidos", "whatsapp_pedidos", "portal_url"] as const;
 
 export function numero(texto: string): number {
   // «12.500» o «12500» o «2,5»: punto de miles y coma decimal, como se escribe en Chile.
@@ -155,6 +156,7 @@ export function cuerpoDeFicha(datos: FormData): Record<string, unknown> {
 /** Cómo se lee cada campo en la tarjeta «Esto voy a guardar». */
 export const ETIQUETA_CAMPO: Record<string, string> = {
   nombre: "Nombre",
+  rut: "RUT",
   plazo_declarado_dias_corridos: "Plazo de entrega",
   dias_pedido: "Días en que le pides",
   dias_despacho: "Días en que despacha",

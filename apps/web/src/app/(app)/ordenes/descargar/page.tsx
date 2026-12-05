@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { llamarApi } from "../../../../lib/api";
 import { diaEnSantiago } from "../../../../lib/formato";
+import { rolConSucursales } from "../../../../lib/permisos";
 import { rolActual } from "../../../../lib/rol";
 
 export const metadata: Metadata = { title: "Descargar órdenes para tu sistema" };
@@ -37,7 +38,7 @@ export default async function DescargarOrdenes({ searchParams }: { searchParams:
         </div>
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
-      {rol === "encargado_sucursal" && <div className="aviso info" role="status"><p>Solo verás las órdenes de tus sucursales.</p></div>}
+      {rol !== null && rolConSucursales(rol) && <div className="aviso info" role="status"><p>Solo verás las órdenes de tus sucursales.</p></div>}
       <section className="tarjeta mb" aria-labelledby="t-descargar">
         <h2 id="t-descargar">Qué órdenes</h2>
         <form method="get" action="/flujo/archivo/ordenes/sistema" className="formulario">

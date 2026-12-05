@@ -5028,8 +5028,8 @@ export interface components {
             /** Codigo */
             codigo: string;
         };
-        /** Columna */
-        Columna: {
+        /** ColumnaFormatoOC */
+        ColumnaFormatoOC: {
             /**
              * Clave
              * @enum {string}
@@ -6229,7 +6229,7 @@ export interface components {
          */
         FormatoOC: {
             /** Columnas */
-            columnas: components["schemas"]["Columna"][];
+            columnas: components["schemas"]["ColumnaFormatoOC"][];
             /** Encabezado */
             encabezado: boolean;
             /**
