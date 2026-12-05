@@ -1,14 +1,17 @@
 // El enlace de aprobación que Abasto manda por correo o WhatsApp (05 §3.15.2). Pide la sesión de la persona: la API comprueba
-// su permiso de aprobar, que sea aprobadora y que el enlace siga vigente, sea de su empresa y no se haya usado.
+// que pueda abrirlo (aprobadora, o encargada de compras o su reemplazo) y que el enlace siga vigente, sea de su empresa y no se
+// haya usado. «Ahora no» no descarta la orden (05 RF-ABA-146 y 152): descartar queda en la bandeja de la app.
 import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Aviso } from "../../../../componentes/Aviso";
 import { llamarApi } from "../../../../lib/api";
 import { textoBotonAprobar } from "../../../../lib/planes";
-import { planIncluye } from "../../../../lib/rol";
+import { planIncluye, puedo } from "../../../../lib/rol";
 
 import { responderEnlace } from "../../abastin/acciones";
+import { BOTON_AHORA_NO, BOTON_DALE_COMPRADOR } from "../../abastin/companero";
+import { FormAhoraNo } from "../../abastin/Preguntas";
 
 export const metadata: Metadata = { title: "Propuesta de Abasto" };
 
@@ -53,7 +56,7 @@ export default async function AprobarPorEnlace({
     );
   }
   const e = r.datos;
-  const envia = await planIncluye("envio_pedidos_proveedor");
+  const [envia, aprueba] = await Promise.all([planIncluye("envio_pedidos_proveedor"), puedo("ordenes_compra.aprobar")]);
   return (
     <>
       <h1>OC N° {e.numero} a {e.proveedor}</h1>
@@ -68,11 +71,12 @@ export default async function AprobarPorEnlace({
         <p className="sec"><Link href={`/ordenes/${e.orden_id}`}>Ver el detalle de la OC</Link></p>
         <div className="acciones-fila">
           <form action={responderEnlace.bind(null, token, "dale", via, destino)}>
-            <button className="btn" type="submit">{textoBotonAprobar(envia)}</button>
+            <button className="btn" type="submit">{aprueba ? textoBotonAprobar(envia) : BOTON_DALE_COMPRADOR}</button>
           </form>
-          <form action={responderEnlace.bind(null, token, "no", via, destino)}>
-            <button className="btn sec2" type="submit">No, descartar</button>
-          </form>
+          <details>
+            <summary className="btn sec2">{BOTON_AHORA_NO}</summary>
+            <FormAhoraNo id="ahora-no-enlace" accion={responderEnlace.bind(null, token, "no", via, destino)} />
+          </details>
         </div>
       </section>
     </>

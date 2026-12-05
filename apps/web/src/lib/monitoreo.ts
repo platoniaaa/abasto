@@ -139,11 +139,11 @@ const RUTA_CON_CONSULTA = /^(\/[^\s?#]*)[?#]\S*$/;
 const RUTA_EN_TEXTO = /(?<![^\s"'(])(\/[^\s?#"']*)[?#][^\s"']*/g;
 
 /**
- * Rutas cuyo segmento siguiente es un token que sirve a quien lo tenga: la invitación, la aprobación de una orden, el pedido del proveedor y
+ * Rutas cuyo segmento siguiente es un token que sirve a quien lo tenga: la invitación, la aprobación de una orden, su «Ahora no», el pedido del proveedor y
  * el restablecimiento de Better Auth. También con las barras codificadas (`%2F`). `/entrar/proveedor/google` no lleva token.
  */
 const RUTA_CON_TOKEN =
-  /(?<!\/entrar|%2Fentrar)((?:\/|%2F)(?:invitacion|aprobar|proveedor|reset-password)(?:\/|%2F))(?!\[)(?:(?!%2F|%3F|%26)[^\s/?#"'&<>()])+/gi;
+  /(?<!\/entrar|%2Fentrar)((?:\/|%2F)(?:invitacion|aprobar|ahora-no|proveedor|reset-password)(?:\/|%2F))(?!\[)(?:(?!%2F|%3F|%26)[^\s/?#"'&<>()])+/gi;
 
 /** `token=…` en una consulta suelta o codificada. */
 const CONSULTA_CON_TOKEN = /(token(?:=|%3D))(?!\[)(?:(?!%26)[^\s&#"'<>])+/gi;
