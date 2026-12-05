@@ -7290,6 +7290,17 @@
       "NoReponerMarca": {
         "description": "La marca vigente de un producto: el motivo, desde cuándo y dónde (sin sucursal = toda la empresa).",
         "properties": {
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
           "desde": {
             "anyOf": [
               {
@@ -25498,7 +25509,7 @@
         ]
       },
       "post": {
-        "description": "«Pedir un producto»: avisa al Comprador y, si el producto tiene proveedor principal, lo deja en su borrador.",
+        "description": "«Pedir un producto»: avisa al Comprador; si ya hay borrador del proveedor principal para la sucursal, entra ahí.",
         "operationId": "crear_solicitud_api_v1_solicitudes_sucursal_post",
         "parameters": [
           {

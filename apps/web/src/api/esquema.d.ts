@@ -3741,7 +3741,7 @@ export interface paths {
         put?: never;
         /**
          * Crear Solicitud
-         * @description «Pedir un producto»: avisa al Comprador y, si el producto tiene proveedor principal, lo deja en su borrador.
+         * @description «Pedir un producto»: avisa al Comprador; si ya hay borrador del proveedor principal para la sucursal, entra ahí.
          */
         post: operations["crear_solicitud_api_v1_solicitudes_sucursal_post"];
         delete?: never;
@@ -6887,6 +6887,8 @@ export interface components {
          * @description La marca vigente de un producto: el motivo, desde cuándo y dónde (sin sucursal = toda la empresa).
          */
         NoReponerMarca: {
+            /** Aviso */
+            aviso?: string | null;
             /** Desde */
             desde: string | null;
             /** Motivo */
