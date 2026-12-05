@@ -100,6 +100,8 @@ def test_tablas_sin_empresa_figuran_en_tablas_plataforma() -> None:
 @pytest.mark.criterio("RF-BD-001.CA2")
 def test_modelos_declaran_su_modulo() -> None:
     assert {t.name: t.info for t in Base.metadata.tables.values()} == {
+        "compra_calzada": {"modulo": "compras"},
+        "solicitud_sucursal": {"modulo": "compras"},
         "plan": {"modulo": "plataforma"},
         "configuracion_plataforma": {"modulo": "plataforma"},
         "feriado": {"modulo": "maestros"},

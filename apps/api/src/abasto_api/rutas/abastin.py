@@ -100,6 +100,7 @@ class LineaPorConfirmar(BaseModel):
     descripcion: str | None
     unidad: str | None
     saldo_por_llegar: float
+    tipo_linea: str = "reposicion"
 
 
 class PreguntaRecepcionTarjeta(BaseModel):

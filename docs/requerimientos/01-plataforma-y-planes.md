@@ -1337,6 +1337,8 @@ Las rutas de esta tabla son las finales de 07 (RF-API-008 y RF-API-016). Los flu
 | `traslado.enviado` | 04 | Encargados del destino | Sí | No |
 | `traslado.con_diferencia` | 04 | Compradores, Administradores | Sí | No |
 | `traslado.atrasado` | 04 | Compradores, Administradores, Encargados del origen y del destino | Sí | No |
+| `solicitud.creada` | 04 | Compradores, Administradores | Sí | No |
+| `solicitud.resuelta` | 04 | Encargados de la sucursal | Sí | No |
 | `linea_base.lista_para_congelar` | 04 | Administradores | Sí | No |
 | `propuesta.creada` | 05 | Quien puede resolverla | No | No |
 | `proveedor.plazo_mayor` | 03 | Compradores, Administradores | No | No |

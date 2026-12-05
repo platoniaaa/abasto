@@ -736,6 +736,7 @@ def _pregunta_recepcion(p: recepcion_insistente.Pregunta) -> dict[str, Any]:
                 "descripcion": texto_pyme(x.descripcion),
                 "unidad": texto_pyme(x.unidad),
                 "saldo_por_llegar": float(x.saldo),
+                "tipo_linea": x.tipo_linea,
             }
             for x in p.lineas[:MAX_FILAS]
         ],

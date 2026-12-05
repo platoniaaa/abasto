@@ -85,6 +85,22 @@ _TRASLADOS_DEL_EJEMPLO = text(
     """
 )
 
+# Las compras calzadas y los pedidos de sucursal sueltan las líneas que se van a borrar (vuelven a «por agregar»), y los de un
+# producto del ejemplo se anulan o se rechazan: el producto deja de existir para la compra.
+_SOLTAR_PEDIDOS: Final = (
+    "UPDATE abasto.compra_calzada c SET estado = 'pendiente', orden_compra_linea_id = NULL FROM abasto.orden_compra_linea l "
+    "WHERE l.id = c.orden_compra_linea_id AND l.orden_compra_id = ANY(CAST(:o AS uuid[])) "
+    "AND (o_entera OR l.producto_id = ANY(CAST(:p AS uuid[])))",
+    "UPDATE abasto.solicitud_sucursal s SET estado = 'pendiente', orden_compra_linea_id = NULL FROM abasto.orden_compra_linea l "
+    "WHERE l.id = s.orden_compra_linea_id AND l.orden_compra_id = ANY(CAST(:o AS uuid[])) "
+    "AND (o_entera OR l.producto_id = ANY(CAST(:p AS uuid[])))",
+)
+_ANULAR_PEDIDOS_DEL_EJEMPLO: Final = (
+    "UPDATE abasto.compra_calzada SET estado = 'anulada' WHERE producto_id = ANY(CAST(:p AS uuid[])) AND estado = 'pendiente'",
+    "UPDATE abasto.solicitud_sucursal SET estado = 'rechazada', respuesta = 'El producto era del ejemplo y se quitó.' "
+    "WHERE producto_id = ANY(CAST(:p AS uuid[])) AND estado = 'pendiente'",
+)
+
 _BORRAR_ORDENES: Final = (
     "DELETE FROM abasto.aviso_canal WHERE orden_compra_id = ANY(CAST(:o AS uuid[]))",
     "DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = ANY(CAST(:o AS uuid[]))",
@@ -229,6 +245,10 @@ async def quitar_ejemplo(sesion: AsyncSession) -> dict[str, int] | None:
 
     enteras = {str(i) for i in await _ids(sesion, _ORDENES_DEL_EJEMPLO, {**pv, "o": ordenes})}
     mezcladas = [o for o in ordenes if o not in enteras]
+    for sentencia in _SOLTAR_PEDIDOS:
+        await sesion.execute(text(sentencia.replace("o_entera", "true")), {**pv, "o": sorted(enteras)})
+        await sesion.execute(text(sentencia.replace("o_entera", "false")), {**pv, "o": mezcladas})
+    await _borrar(sesion, _ANULAR_PEDIDOS_DEL_EJEMPLO, pv)
     *_, ordenes_borradas = await _borrar(sesion, _BORRAR_ORDENES, {"o": sorted(enteras)})
     lineas_de_ordenes, _ = await _borrar(sesion, _QUITAR_LINEAS_DE_ORDENES, {**pv, "o": mezcladas})
     traslados_enteros = {str(i) for i in await _ids(sesion, _TRASLADOS_DEL_EJEMPLO, {**pv, "t": traslados})}

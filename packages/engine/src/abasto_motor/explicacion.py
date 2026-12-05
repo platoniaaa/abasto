@@ -83,9 +83,25 @@ def _paso(codigo: str, titulo: str, texto: str, **valores: Any) -> dict[str, Any
     return {"codigo_paso": codigo, "titulo": titulo, "texto": texto, "valores": valores}
 
 
+MOTIVO_NO_REPONER: Final = {
+    "descontinuado_proveedor": "descontinuado por el proveedor",
+    "sale_de_linea": "sale de la línea",
+}
+"""Los motivos de «No reponer» (bloque 4) en palabras; con `otro`, el texto que escribió la persona."""
+
+
+def texto_no_reponer(motivo_codigo: str, motivo: str | None, desde: date | None) -> str:
+    """«No reponer desde el {fecha}: {motivo}. Por eso no lo pido. Tu historia de ventas se mantiene.»"""
+    razon = MOTIVO_NO_REPONER.get(motivo_codigo) or (motivo or "lo decidiste tú").strip().rstrip(".")
+    cuando = f" desde el {fecha(desde)}" if desde is not None else ""
+    return f"No reponer{cuando}: {razon}. Por eso no lo pido. Tu historia de ventas se mantiene."
+
+
 def _politica(f: Mapping[str, Any]) -> str:
     paso = f["paso_arbol"]
     d = f.get("decision") or {}
+    if f["modo"] == "no_comprar" and f.get("politica_motivo_codigo") and f["origen_politica"] != "arbol":
+        return texto_no_reponer(f["politica_motivo_codigo"], f.get("politica_motivo"), f.get("politica_vigente_desde"))
     if f["motivo"] == "NO_COMPRAR_CICLO_VIDA":
         return (
             "Lo marcaste como descontinuado, en liquidación o reemplazado, así que no te lo vuelvo a sugerir. "
@@ -352,6 +368,18 @@ def datos_usados(f: Mapping[str, Any]) -> DatosUsados:
     )
 
 
+def _vendido_por_entregar(f: Mapping[str, Any]) -> str:
+    """«{C} vendido por entregar»; con compras calzadas, separa lo cargado de tu sistema y lo reservado para clientes."""
+    calzado = float(f.get("comprometido_calzado") or 0.0)
+    if calzado <= 0:
+        return f"{n(f['comprometido'])} vendido por entregar"
+    cargado = float(f.get("comprometido_cargado") or 0.0)
+    return (
+        f"{n(f['comprometido'])} vendido por entregar ({n(cargado)} cargado de tu sistema y {n(calzado)} reservado para "
+        "compras calzadas)"
+    )
+
+
 def _pasos_detalle(f: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Los pasos FORMULA y DATOS_USADOS: `detalle` trae la fórmula o los datos; `valores`, los campos de la fila citados."""
     fo = formula(f)
@@ -370,7 +398,7 @@ def _pasos_detalle(f: Mapping[str, Any]) -> list[dict[str, Any]]:
         "DATOS_USADOS",
         "Datos que usé",
         f"{du.meses_ventas} meses de ventas; plazo {n(du.plazo_dias_habiles)} días hábiles ({du.fuente_plazo_texto}); "
-        f"{n(du.stock)} en bodega, {n(du.transito)} en camino y {n(du.comprometido)} vendido por entregar; "
+        f"{n(du.stock)} en bodega, {n(du.transito)} en camino y {_vendido_por_entregar(f)}; "
         f"confianza {du.semaforo}{motivos}.",
         historia_meses=f["historia_meses"],
         plazo_dias_habiles=f["plazo_dias_habiles"],
@@ -551,7 +579,7 @@ def explicar(f: Mapping[str, Any]) -> list[dict[str, Any]]:
     posicion = (
         f"Tienes {n(max(stock, 0))} en bodega"
         + (f" (tu sistema muestra {n(stock)}, lo tomo como 0)" if stock < 0 else "")
-        + f", {n(f['transito'])} en camino y {n(f['comprometido'])} vendido por entregar: posición {n(f['posicion'])}."
+        + f", {n(f['transito'])} en camino y {_vendido_por_entregar(f)}: posición {n(f['posicion'])}."
     )
     pasos.append(_paso("POSICION", "Posición", posicion, posicion=f["posicion"]))
     if f["q_bruta"] > 0 and f["sugerido"] > 0:

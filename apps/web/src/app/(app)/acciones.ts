@@ -46,7 +46,8 @@ export async function armarOrdenes(datos?: FormData) {
 export async function ajustar(id: string, datos: FormData) {
   const r = await llamarApi(`/api/v1/sugerencias/${id}/ajuste`, {
     metodo: "POST",
-    cuerpo: { cantidad: String(datos.get("cantidad")), motivo: String(datos.get("motivo")) },
+    // El motivo es opcional (bloque 4): sin motivo no se manda.
+    cuerpo: { cantidad: String(datos.get("cantidad")), motivo: String(datos.get("motivo") ?? "").trim() || null },
   });
   if (!r.ok) redirect(`/sugerencias/${id}?error=${encodeURIComponent(r.error.campos?.[0]?.mensaje ?? r.error.mensaje)}`);
   redirect(`/sugerencias/${id}`);

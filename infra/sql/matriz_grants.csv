@@ -616,3 +616,15 @@ abasto_api,abasto,orden_compra,tabla,DELETE
 abasto_api,abasto,resultado_motor,tabla,DELETE
 abasto_api,abasto,resultado_traslado,tabla,DELETE
 abasto_api,abasto,traslado,tabla,DELETE
+abasto_api,abasto,compra_calzada,tabla,SELECT
+abasto_api,abasto,compra_calzada,tabla,INSERT
+abasto_api,abasto,compra_calzada,tabla,UPDATE
+abasto_worker,abasto,compra_calzada,tabla,SELECT
+abasto_puerta,abasto,compra_calzada,tabla,SELECT
+abasto_puerta,abasto,compra_calzada,tabla,DELETE
+abasto_api,abasto,solicitud_sucursal,tabla,SELECT
+abasto_api,abasto,solicitud_sucursal,tabla,INSERT
+abasto_api,abasto,solicitud_sucursal,tabla,UPDATE
+abasto_worker,abasto,solicitud_sucursal,tabla,SELECT
+abasto_puerta,abasto,solicitud_sucursal,tabla,SELECT
+abasto_puerta,abasto,solicitud_sucursal,tabla,DELETE

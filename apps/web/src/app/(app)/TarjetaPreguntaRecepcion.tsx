@@ -13,6 +13,7 @@ import {
   botonConfirmar,
   hoySantiago,
   mananaSantiago,
+  nombreLinea,
   textoAlertaFija,
 } from "../../lib/recepcion";
 
@@ -115,7 +116,7 @@ export function TarjetaPreguntaRecepcion({ p }: { p: TarjetaRecepcion }) {
               {p.lineas.map((l) => (
                 <div className="campo" key={l.linea_id}>
                   <label htmlFor={id(`parcial-${l.linea_id}`)}>
-                    {l.codigo} {l.descripcion}: llegaron
+                    {nombreLinea(l)}: llegaron
                   </label>
                   <input
                     id={id(`parcial-${l.linea_id}`)}

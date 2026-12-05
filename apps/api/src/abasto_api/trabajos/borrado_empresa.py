@@ -58,6 +58,8 @@ ORDEN_DE_BORRADO: Final[tuple[str, ...]] = (
     "recepcion",
     "aviso_canal",
     "orden_compra_pregunta_recepcion",
+    "compra_calzada",
+    "solicitud_sucursal",
     "orden_compra_linea",
     "orden_compra",
     "ajuste_manual",

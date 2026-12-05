@@ -287,7 +287,7 @@ Ruta web: `/sugerencias`. Es la pantalla principal del Comprador.
 - **Descripción:** el Administrador y el Comprador ven todo y actúan; el Encargado solo mira sus sucursales; el super-admin solo entra con acceso de soporte. En el plan Gratis no aparece nada de la red.
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Abasto debe permitir a Administradores y Compradores ver todas las sucursales, ajustar, recalcular y crear borradores de OC desde la pantalla de sugerencias, y [E4] priorizar con un tope de compra (RF-SUG-016).
-  2. **CA2 (por estado).** Mientras el usuario sea Encargado de sucursal, Abasto debe mostrar solo los pares de sus sucursales, sin las acciones "Ajustar", "Agregar a una OC", "Crear borradores de OC" ni "Recalcular" ([E4] ni "Tengo un tope de compra"), y la API debe rechazar esas acciones con el mensaje de permisos de §3.0.
+  2. **CA2 (por estado).** Mientras el usuario sea Encargado de sucursal, Abasto debe mostrar solo los pares de sus sucursales, sin las acciones "Ajustar", "Agregar a una OC", "Crear borradores de OC" ni "Recalcular" ([E4] ni "Tengo un tope de compra"), y la API debe rechazar esas acciones con el mensaje de permisos de §3.0. El Encargado no ajusta ni aprueba, pero sí pide productos para su sucursal (RF-COM-036).
   3. **CA3 (por estado).** Mientras el super-admin tenga un acceso de soporte `autorizado` para la empresa, Abasto debe mostrarle la pantalla en solo lectura; sin acceso vigente, la API debe rechazar la consulta.
   4. **CA4 (opcional).** Donde la empresa no tenga la función `red_multisucursal`, Abasto debe ocultar el filtro de sucursal, la vista "Traslados" y todo texto sobre la bodega central.
   5. **CA5 (opcional).** Donde la empresa tenga la función `red_multisucursal`, Abasto debe ofrecer dos vistas: "Compras", con los pares de `fuente_abastecimiento` `directa` o `contra_pedido` (incluida la fila de la bodega central), y "Traslados" (RF-TRA-001).
@@ -304,7 +304,7 @@ Ruta web de la lista de ajustes y reglas: `/ajustes`. El ajuste nunca cambia el 
 - **Descripción:** el Comprador o el Administrador cambia lo que se compra de un par completando una frase (no combinando casillas) y eligiendo un motivo con un clic. Antes de guardar ve cuánto se compra hoy con el ajuste y para cuántos días alcanza.
 - **Criterios de aceptación:**
   1. **CA1 (por evento).** Cuando un Administrador o un Comprador pulsa "Ajustar" en un par, Abasto debe ofrecer tres frases: (a) "Quiero {N} unidades más, una sola vez" (`modo` = `unidades`, N entero distinto de 0; si N es negativo el texto dice "{|N|} unidades menos"); (b) "Quiero que nunca haya menos de {N} unidades" (`nivel_objetivo`, N > 0); (c) "Quiero que siempre alcance para {N} días hábiles de venta" (`dias_cobertura`, N entero > 0).
-  2. **CA2 (ubicuo).** La API debe exigir un `motivo_codigo` del catálogo de §3.0 y, si es `OTRO`, un `motivo_texto` no vacío; sin motivo debe rechazar el ajuste con "Elige un motivo: así después podemos medir si el cambio te ayudó."
+  2. **CA2 (ubicuo).** El motivo es opcional (decisión del fundador, bloque 4): comprar más o menos que lo sugerido no pide justificarse. Si la cantidad pasa del doble de lo sugerido, Abasto debe mostrar el aviso suave "Estás pidiendo más del doble de lo que sugiere Abasto. Es tu decisión; si nos cuentas por qué, aprendemos de tus compras." sin impedir guardar. El ajuste se audita con su valor anterior y nuevo (`sugerencia.ajustada`) y cuenta para la adherencia (RF-IND-008).
   3. **CA3 (ubicuo).** Abasto debe mostrar antes de guardar la línea "{a} para vender · {T} en camino · Abasto ya pide {sugerido} · vendes {DD} por día hábil" y el resultado "Con este ajuste compras {Q} u hoy, que te alcanzan para {(IP + Q)/DD} días hábiles.", calculado con la regla de RF-SUG-011.
   4. **CA4 (no deseado).** Si la frase es `dias_cobertura` y el par tiene DD = 0 o sin dato, entonces Abasto debe impedir guardar con "Este producto no tiene venta registrada: no puedo pasar días a unidades. Usa 'que nunca haya menos de N unidades'."
   5. **CA5 (por estado).** Mientras la frase sea `nivel_objetivo` y hoy no agregue nada, Abasto debe permitir guardarla y mostrar "Hoy no agrega nada: ya tienes {IP} u. Queda vigente hasta el {vence_en} y pedirá cuando bajes de {N} u."
@@ -459,7 +459,7 @@ Ruta web: `/ordenes-compra` (lista) y `/ordenes-compra/{numero}` (detalle). Una 
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** si en la OC alguien cambia lo que sugirió Abasto, elige un motivo con un clic. Eso permite medir después si los cambios humanos ayudaron (RF-IND-008) y muestra al Administrador por qué la OC difiere de la sugerencia.
 - **Criterios de aceptación:**
-  1. **CA1 (no deseado).** Si un usuario deja en una línea con `cantidad_sugerida` una `cantidad` distinta de la cantidad con que se creó la línea, entonces Abasto debe exigir un `motivo_cambio` del catálogo de §3.0 (y `motivo_cambio_texto` si es `OTRO`) antes de guardar.
+  1. **CA1 (ubicuo).** Si un usuario deja en una línea con `cantidad_sugerida` una `cantidad` distinta, Abasto debe ofrecer el `motivo_cambio` del catálogo de §3.0 como opcional («Motivo (opcional)»; con `OTRO`, `motivo_cambio_texto`) y, sobre el doble de lo sugerido, el mismo aviso suave de RF-SUG-010.CA2, sin impedir guardar (decisión del fundador, bloque 4).
   2. **CA2 (no deseado).** Si un usuario quita de un borrador una línea con `cantidad_sugerida`, entonces Abasto debe pedir un motivo del catálogo y registrarlo en la auditoría con la línea quitada.
   3. **CA3 (ubicuo).** Abasto no debe exigir motivo en las líneas agregadas a mano sin `cantidad_sugerida`, que se cuentan como compra fuera de sugerencia (RF-IND-008.CA3).
   4. **CA4 (ubicuo).** Abasto debe mostrar al Administrador, al aprobar, las líneas cambiadas resaltadas con "Abasto sugería {cantidad_sugerida} · se pide {cantidad} · motivo: {texto}".
@@ -1060,6 +1060,7 @@ Ruta web: `/indicadores`. Los indicadores responden tres preguntas: ¿me está f
   6. **CA6 (por estado).** Mientras alguno de los grupos "seguido" o "ajustado" tenga menos de `adherencia_min_episodios` (30) episodios con ventana terminada, Abasto debe mostrar en lugar de CA5 "Todavía hay pocos casos para comparar ({n})."
   7. **CA7 (ubicuo).** Abasto debe acompañar la comparación con el texto "Esto compara lo que pasó; no prueba que el cambio haya sido la causa."
   8. **CA8 (por estado).** Mientras la empresa esté en modo sombra, el trabajador no debe abrir episodios.
+  9. **CA9 (ubicuo).** Mientras no existan los episodios de CA1 a CA3, Abasto debe calcular una versión simple con las líneas de las OC enviadas en el mes: seguida si |cantidad − sugerida| ≤ 0,20 × sugerida; adherencia = seguidas / líneas con sugerida; sobrecompra y fuera de sugerencia en valor como en CA3. Las líneas `calzada` se informan aparte («compra para clientes») y no cuentan. Texto: "De lo que Abasto sugirió, compraste lo sugerido (±20%) en {x}% de las líneas. Compraste de más ${s} y fuera de sugerencia ${f}." (bloque 4).
 - **Fuentes:** [EXP §8.9] (emparejar de s a s + R con ±20%; cobertura en valor; sobrecompra; compra fuera de sugerencia; cruzar con el resultado); [EXP §8.12 punto 6] (atribución); [EXP §8.15 indicador 7]; [EXP §12 brecha 23]; [PIF §2.3.2] (A:services/oc_service.py:1-8: sin OC registradas no había adherencia, comprobado).
 - **Relacionados:** entidad nueva `episodio_sugerencia`; claves `adherencia_tolerancia_fraccion` y nueva `adherencia_min_episodios`.
 
@@ -1476,6 +1477,43 @@ Los puntos 1 a 6 quedaron cerrados por el editor jefe el 01-11-2026 en 00 versi�
 ## 10. Etapas posteriores
 
 Requisitos cortos; se detallan al planificar su etapa.
+
+#### RF-SUG-035 · «No reponer» un producto
+
+- **Etapa:** 1 · **Plan:** Ambos
+- **Descripción:** el Administrador o el Comprador marca un producto para que Abasto deje de sugerirlo, en toda la empresa o en una sucursal, con un motivo y una fecha. No borra su historia y se deshace cuando quiera (decisión del fundador, bloque 4).
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando un Administrador o un Comprador marca «No reponer» con «¿Dónde?» (Toda la empresa o una sucursal), «¿Por qué?» (Descontinuado por el proveedor, Sale de la línea u Otro con texto) y «Desde» (hoy por defecto), Abasto debe guardar una `politica_asignada` `no_comprar` de alcance producto con `motivo_codigo` y `vigente_desde`, y auditarla (`no_reponer.marcado`).
+  2. **CA2 (no deseado).** Si en ese alcance ya hay otra regla del producto, entonces la API debe responder 409 con "Este producto ya tiene una regla en esa sucursal. Revísala en Configuración > Reglas antes de marcarlo como No reponer."
+  3. **CA3 (por evento).** Cuando la persona pulsa «Volver a reponer», Abasto debe borrar lógicamente la regla, auditarla (`no_reponer.deshecho`) y decir "Listo, Abasto lo vuelve a considerar en el próximo cálculo."
+  4. **CA4 (ubicuo).** Las listas de sugerencias y de productos deben mostrar la etiqueta neutra «No reponer»; el Encargado la ve pero no la cambia.
+- **Relacionados:** 03 RF-MOT-075.CA6 y CA7; `GET|POST /api/v1/productos/{id}/no-reponer`, `POST /api/v1/no-reponer/{politica_id}/deshacer`.
+
+#### RF-COM-035 · Compra calzada para el pedido de un cliente
+
+- **Etapa:** 1 · **Plan:** Ambos
+- **Descripción:** el Comprador o el Administrador compra algo para un pedido confirmado de un cliente. La compra va a la orden del proveedor como línea «Calzada», queda reservada para el cliente y su venta no ensucia el pronóstico (decisión del fundador, bloque 4).
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando se guarda una compra calzada (producto, sucursal, cantidad, referencia del cliente sin datos personales, fecha en que la necesita y nota), Abasto debe sumarla a la línea `calzada` del borrador `origen = 'abasto'` del proveedor principal × sucursal (o crear el borrador) y dejarla «En orden».
+  2. **CA2 (no deseado).** Si el producto no tiene proveedor principal, entonces Abasto debe guardarla «Por agregar» y decir "Guardé el pedido, pero este producto no tiene proveedor principal. Elige uno en la ficha del producto y lo agrego a la orden." Al elegir el proveedor principal (en la ficha del producto o en la del proveedor), Abasto debe agregarla sola al borrador.
+  3. **CA3 (ubicuo).** «Armar órdenes» y la revisión de Abasto no deben borrar ni cambiar las líneas calzadas; quitar la línea o anular la OC deja la calzada «Por agregar».
+  4. **CA4 (ubicuo).** El PDF, el Excel y el correo para el proveedor deben sumar las líneas por producto y no deben llevar la referencia del cliente ni motivos internos.
+  5. **CA5 (por evento).** Cuando se marca entregada o se anula una calzada cuya orden aún se edita, Abasto debe restar su cantidad de la línea (y borrarla si queda en 0).
+- **Relacionados:** 03 RF-MOT-075.CA8 y CA9; tabla `compra_calzada`; ruta web `/pedidos`.
+
+#### RF-COM-036 · Pedido de sucursal (Encargado ↔ Comprador)
+
+- **Etapa:** 1 · **Plan:** Ambos
+- **Descripción:** el Encargado pide un producto que falta en su sucursal; el Comprador decide y la sucursal se entera. Así Abasto trabaja mano a mano con quien compra y con quien atiende el mesón (decisión del fundador, bloque 4).
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando el Encargado pide un producto para una de sus sucursales (del catálogo o «No está en el catálogo: descríbelo»), con cantidad y «¿Para qué lo necesitas?», Abasto debe guardarlo «Esperando al comprador», agregarlo como línea `pedido_sucursal` al borrador del proveedor principal × sucursal si ese borrador ya existe, emitir `solicitud.creada` a Administradores y Compradores y decir "Listo, le avisamos al comprador. Te contaremos qué decide."
+  2. **CA2 (no deseado).** Si el Encargado pide para una sucursal que no es suya, entonces la API debe rechazarlo (la RLS también).
+  3. **CA3 (por evento).** Cuando el Comprador acepta (puede ajustar la cantidad) o rechaza con respuesta obligatoria, Abasto debe emitir `solicitud.resuelta` a los Encargados de esa sucursal con la decisión.
+  4. **CA4 (no deseado).** Si una OC tiene líneas de pedidos de sucursal sin revisar, entonces Abasto no debe mandarla a aprobar, aprobarla ni marcarla enviada, y debe decir "Esta orden tiene pedidos de sucursal sin revisar. Acéptalos o recházalos antes de seguir."
+  5. **CA5 (no deseado).** Si no hay borrador para el pedido de un Encargado, entonces Abasto no debe crearlo con la identidad del Encargado (el número de OC es correlativo en la empresa y la RLS solo le deja ver las OC de su sucursal): el pedido espera y entra al borrador cuando el Comprador arma las órdenes, elige el proveedor principal del producto o lo acepta.
+  6. **CA6 (por evento).** Cuando un pedido sale de su orden (se quita la línea, queda en 0 o se anula la orden), Abasto debe dejarlo «Esperando al comprador», ponerlo en el próximo borrador al armar las órdenes y, si ya estaba aceptado, avisar a la sucursal "Tu pedido de N de X salió de la orden y vuelve a esperar al comprador…".
+  7. **CA7 (por evento).** Cuando el Comprador acepta sin otra cantidad un pedido que es la única fuente de su línea, lo aceptado es la cantidad de la línea (pudo ajustarla en la orden); al rechazarlo, la línea sale entera. Con otra cantidad, Abasto ajusta la línea.
+- **Relacionados:** tabla `solicitud_sucursal`; 00 §10.3; ruta web `/pedidos`. La IA no decide nada aquí.
 
 #### RF-COM-030 · OC y recepciones desde los conectores
 

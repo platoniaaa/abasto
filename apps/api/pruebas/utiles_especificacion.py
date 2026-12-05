@@ -25,8 +25,12 @@ _ENTIDAD_DE_SECCION_6: dict[str, str] = {
     "6.6 Acceso de soporte": "acceso_soporte",
     "6.7 Empresa": "empresa",
 }
-# Las frases de §6.8 que no siguen el patrón `a → b | c` se listan a mano: `onboarding` nace `no_iniciado` o `no_aplica`.
-_CREACION_A_MANO_6_8: dict[str, tuple[str, ...]] = {"onboarding": ("no_iniciado", "no_aplica")}
+# Las frases de §6.8 que no siguen el patrón `a → b | c` se listan a mano: `onboarding` nace `no_iniciado` o `no_aplica` y
+# `compra_calzada`, `pendiente` o `en_orden`.
+_CREACION_A_MANO_6_8: dict[str, tuple[str, ...]] = {
+    "onboarding": ("no_iniciado", "no_aplica"),
+    "compra_calzada": ("pendiente", "en_orden"),
+}
 
 
 def _celdas(linea: str) -> list[str]:

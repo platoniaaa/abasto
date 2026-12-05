@@ -776,15 +776,20 @@
             "title": "Cantidad"
           },
           "motivo": {
-            "maxLength": 300,
-            "minLength": 3,
-            "title": "Motivo",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
           }
         },
         "required": [
-          "cantidad",
-          "motivo"
+          "cantidad"
         ],
         "title": "AjusteEntrada",
         "type": "object"
@@ -1263,6 +1268,100 @@
           "corrida_id"
         ],
         "title": "CalculoSalida",
+        "type": "object"
+      },
+      "CalzadaEnLinea": {
+        "properties": {
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "necesita_para": {
+            "format": "date",
+            "title": "Necesita Para",
+            "type": "string"
+          },
+          "referencia_cliente": {
+            "title": "Referencia Cliente",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "referencia_cliente",
+          "necesita_para",
+          "cantidad",
+          "estado"
+        ],
+        "title": "CalzadaEnLinea",
+        "type": "object"
+      },
+      "CalzadaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "cantidad": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Cantidad"
+          },
+          "necesita_para": {
+            "format": "date",
+            "title": "Necesita Para",
+            "type": "string"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          },
+          "producto_id": {
+            "format": "uuid",
+            "title": "Producto Id",
+            "type": "string"
+          },
+          "referencia_cliente": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Referencia Cliente",
+            "type": "string"
+          },
+          "sucursal_id": {
+            "format": "uuid",
+            "title": "Sucursal Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "producto_id",
+          "sucursal_id",
+          "cantidad",
+          "referencia_cliente",
+          "necesita_para"
+        ],
+        "title": "CalzadaEntrada",
         "type": "object"
       },
       "CambiarCorreosOpcionales": {
@@ -2248,6 +2347,158 @@
           "codigo"
         ],
         "title": "CodigoTeamsSalida",
+        "type": "object"
+      },
+      "CompraCalzadaSalida": {
+        "properties": {
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "entregada_en": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entregada En"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "estado_texto": {
+            "title": "Estado Texto",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "necesita_para": {
+            "format": "date",
+            "title": "Necesita Para",
+            "type": "string"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          },
+          "orden_compra_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orden Compra Id"
+          },
+          "orden_estado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orden Estado"
+          },
+          "orden_numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orden Numero"
+          },
+          "producto_id": {
+            "format": "uuid",
+            "title": "Producto Id",
+            "type": "string"
+          },
+          "referencia_cliente": {
+            "title": "Referencia Cliente",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          },
+          "sucursal_id": {
+            "format": "uuid",
+            "title": "Sucursal Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "producto_id",
+          "codigo",
+          "descripcion",
+          "sucursal_id",
+          "sucursal",
+          "cantidad",
+          "referencia_cliente",
+          "necesita_para",
+          "estado",
+          "estado_texto",
+          "nota",
+          "entregada_en",
+          "orden_compra_id",
+          "orden_numero",
+          "orden_estado"
+        ],
+        "title": "CompraCalzadaSalida",
         "type": "object"
       },
       "ComprasLineasSalida": {
@@ -4404,6 +4655,25 @@
         "title": "EntranteSimulado",
         "type": "object"
       },
+      "EntregaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "entregada_en": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entregada En"
+          }
+        },
+        "title": "EntregaEntrada",
+        "type": "object"
+      },
       "EnvioSalida": {
         "properties": {
           "estado": {
@@ -6554,6 +6824,11 @@
             "title": "Saldo Por Llegar",
             "type": "number"
           },
+          "tipo_linea": {
+            "default": "reposicion",
+            "title": "Tipo Linea",
+            "type": "string"
+          },
           "unidad": {
             "anyOf": [
               {
@@ -6594,6 +6869,16 @@
           "saldo": {
             "title": "Saldo",
             "type": "number"
+          },
+          "tipo_linea": {
+            "default": "reposicion",
+            "enum": [
+              "reposicion",
+              "calzada",
+              "pedido_sucursal"
+            ],
+            "title": "Tipo Linea",
+            "type": "string"
           },
           "unidad": {
             "title": "Unidad",
@@ -7049,6 +7334,146 @@
           "motivo"
         ],
         "title": "MotivoEntrada",
+        "type": "object"
+      },
+      "NoReponerEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo_codigo": {
+            "enum": [
+              "descontinuado_proveedor",
+              "sale_de_linea",
+              "otro"
+            ],
+            "title": "Motivo Codigo",
+            "type": "string"
+          },
+          "motivo_texto": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Texto"
+          },
+          "sucursal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursal Id"
+          },
+          "vigente_desde": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vigente Desde"
+          }
+        },
+        "required": [
+          "motivo_codigo"
+        ],
+        "title": "NoReponerEntrada",
+        "type": "object"
+      },
+      "NoReponerMarca": {
+        "description": "La marca vigente de un producto: el motivo, desde cuándo y dónde (sin sucursal = toda la empresa).",
+        "properties": {
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "desde": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desde"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "motivo_codigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Codigo"
+          },
+          "politica_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Politica Id"
+          },
+          "sucursal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursal"
+          },
+          "sucursal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursal Id"
+          }
+        },
+        "required": [
+          "motivo",
+          "desde",
+          "sucursal_id"
+        ],
+        "title": "NoReponerMarca",
         "type": "object"
       },
       "Notas": {
@@ -7968,6 +8393,14 @@
       },
       "OrdenLinea": {
         "properties": {
+          "calzadas": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CalzadaEnLinea"
+            },
+            "title": "Calzadas",
+            "type": "array"
+          },
           "cantidad": {
             "title": "Cantidad",
             "type": "number"
@@ -8039,6 +8472,14 @@
             ],
             "title": "Motivo Cambio"
           },
+          "pedidos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PedidoEnLinea"
+            },
+            "title": "Pedidos",
+            "type": "array"
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -8046,6 +8487,16 @@
           "saldo": {
             "title": "Saldo",
             "type": "number"
+          },
+          "tipo_linea": {
+            "default": "reposicion",
+            "enum": [
+              "reposicion",
+              "calzada",
+              "pedido_sucursal"
+            ],
+            "title": "Tipo Linea",
+            "type": "string"
           }
         },
         "required": [
@@ -8699,6 +9150,40 @@
           "texto"
         ],
         "title": "PasoExplicacion",
+        "type": "object"
+      },
+      "PedidoEnLinea": {
+        "properties": {
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "motivo",
+          "cantidad",
+          "estado"
+        ],
+        "title": "PedidoEnLinea",
         "type": "object"
       },
       "PedidoProveedor": {
@@ -9993,6 +10478,16 @@
             "title": "Id",
             "type": "string"
           },
+          "no_reponer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoReponerMarca"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "proveedor_id": {
             "anyOf": [
               {
@@ -10886,6 +11381,51 @@
           "motivo"
         ],
         "title": "ReprogramarPanel",
+        "type": "object"
+      },
+      "ResolucionEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "cantidad": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cantidad"
+          },
+          "decision": {
+            "enum": [
+              "aceptar",
+              "rechazar"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "respuesta": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Respuesta"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ResolucionEntrada",
         "type": "object"
       },
       "RespuestaAbastin": {
@@ -12120,6 +12660,245 @@
         "title": "SolicitarEliminacionPanel",
         "type": "object"
       },
+      "SolicitudEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "cantidad": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Cantidad"
+          },
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "producto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producto Id"
+          },
+          "sucursal_id": {
+            "format": "uuid",
+            "title": "Sucursal Id",
+            "type": "string"
+          },
+          "texto_producto": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto Producto"
+          }
+        },
+        "required": [
+          "sucursal_id",
+          "cantidad",
+          "motivo"
+        ],
+        "title": "SolicitudEntrada",
+        "type": "object"
+      },
+      "SolicitudSucursalSalida": {
+        "properties": {
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "codigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo"
+          },
+          "creado_en": {
+            "format": "date-time",
+            "title": "Creado En",
+            "type": "string"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "estado_texto": {
+            "title": "Estado Texto",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "linea_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linea Id"
+          },
+          "linea_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linea Revision"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "orden_compra_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orden Compra Id"
+          },
+          "orden_numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orden Numero"
+          },
+          "producto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producto Id"
+          },
+          "respuesta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Respuesta"
+          },
+          "resuelta_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resuelta En"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          },
+          "sucursal_id": {
+            "format": "uuid",
+            "title": "Sucursal Id",
+            "type": "string"
+          },
+          "texto_producto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto Producto"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "sucursal_id",
+          "sucursal",
+          "producto_id",
+          "codigo",
+          "descripcion",
+          "texto_producto",
+          "cantidad",
+          "motivo",
+          "estado",
+          "estado_texto",
+          "respuesta",
+          "resuelta_en",
+          "creado_en",
+          "orden_compra_id",
+          "orden_numero",
+          "linea_id",
+          "linea_revision"
+        ],
+        "title": "SolicitudSucursalSalida",
+        "type": "object"
+      },
       "StockSalida": {
         "properties": {
           "datos": {
@@ -12463,6 +13242,16 @@
           "nivel_objetivo": {
             "title": "Nivel Objetivo",
             "type": "number"
+          },
+          "no_reponer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoReponerMarca"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "origen_politica": {
             "anyOf": [
@@ -16833,6 +17622,319 @@
         ]
       }
     },
+    "/api/v1/compras-calzadas": {
+      "get": {
+        "description": "Las compras calzadas: primero las que faltan por agregar, luego por fecha en que el cliente las necesita.",
+        "operationId": "listar_calzadas_api_v1_compras_calzadas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "estado",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pendiente",
+                    "en_orden",
+                    "entregada",
+                    "anulada"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estado"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CompraCalzadaSalida"
+                  },
+                  "title": "Response Listar Calzadas Api V1 Compras Calzadas Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Calzadas",
+        "tags": [
+          "pedidos"
+        ]
+      },
+      "post": {
+        "description": "«Guardar y agregar a la orden». Sin proveedor principal queda «Por agregar» y la respuesta trae `aviso`.",
+        "operationId": "crear_calzada_api_v1_compras_calzadas_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalzadaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompraCalzadaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Crear Calzada",
+        "tags": [
+          "pedidos"
+        ]
+      }
+    },
+    "/api/v1/compras-calzadas/{calzada_id}/agregar-a-orden": {
+      "post": {
+        "operationId": "agregar_calzada_api_v1_compras_calzadas__calzada_id__agregar_a_orden_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calzada_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Calzada Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompraCalzadaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Agregar Calzada",
+        "tags": [
+          "pedidos"
+        ]
+      }
+    },
+    "/api/v1/compras-calzadas/{calzada_id}/anular": {
+      "post": {
+        "operationId": "anular_calzada_api_v1_compras_calzadas__calzada_id__anular_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calzada_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Calzada Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompraCalzadaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Anular Calzada",
+        "tags": [
+          "pedidos"
+        ]
+      }
+    },
+    "/api/v1/compras-calzadas/{calzada_id}/entregada": {
+      "post": {
+        "description": "«Marcar entregada»: deja de estar comprometida y la venta de ese día no cuenta como demanda normal.",
+        "operationId": "entregar_calzada_api_v1_compras_calzadas__calzada_id__entregada_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calzada_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Calzada Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EntregaEntrada"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cuerpo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompraCalzadaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entregar Calzada",
+        "tags": [
+          "pedidos"
+        ]
+      }
+    },
     "/api/v1/compras/lineas": {
       "get": {
         "description": "Los productos pedidos, una fila por línea de orden, con lo recibido, cancelado y pendiente y los totales por unidad.\nParámetros como `GET /compras`, salvo `q` (código o nombre del producto) y `orden` (`fecha` o `codigo`).",
@@ -18914,6 +20016,43 @@
         ]
       }
     },
+    "/api/v1/no-reponer/{politica_id}/deshacer": {
+      "post": {
+        "description": "«Volver a reponer»: el próximo cálculo vuelve a considerar el producto.",
+        "operationId": "deshacer_no_reponer_api_v1_no_reponer__politica_id__deshacer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "politica_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Politica Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Deshacer No Reponer",
+        "tags": [
+          "pedidos"
+        ]
+      }
+    },
     "/api/v1/notificaciones": {
       "get": {
         "description": "Los avisos de la persona en la empresa activa, del más nuevo al más antiguo; `no_leidas=true` deja solo los pendientes.",
@@ -19622,7 +20761,7 @@
         ]
       },
       "patch": {
-        "description": "Cambia la cantidad de una línea; si se aparta de lo sugerido pide motivo. Una OC aprobada vuelve a borrador.",
+        "description": "Cambia la cantidad de una línea; el motivo de apartarse de lo sugerido es opcional. Una OC aprobada vuelve a borrador.",
         "operationId": "cambiar_linea_api_v1_ordenes__orden_id__lineas__linea_id__patch",
         "parameters": [
           {
@@ -23141,7 +24280,7 @@
                 "items": {
                   "$ref": "#/components/schemas/CambiarPreferenciaAviso"
                 },
-                "maxItems": 43,
+                "maxItems": 45,
                 "title": "Datos",
                 "type": "array"
               }
@@ -23370,6 +24509,106 @@
         "summary": "Cambiar",
         "tags": [
           "productos"
+        ]
+      }
+    },
+    "/api/v1/productos/{producto_id}/no-reponer": {
+      "get": {
+        "description": "Las marcas «No reponer» vigentes del producto: la de toda la empresa y las de cada sucursal.",
+        "operationId": "ver_no_reponer_api_v1_productos__producto_id__no_reponer_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "producto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Producto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NoReponerMarca"
+                  },
+                  "title": "Response Ver No Reponer Api V1 Productos  Producto Id  No Reponer Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver No Reponer",
+        "tags": [
+          "pedidos"
+        ]
+      },
+      "post": {
+        "description": "Marca el producto como «No reponer»: el motor sugiere 0 desde esa fecha y la explicación dice por qué.",
+        "operationId": "marcar_no_reponer_api_v1_productos__producto_id__no_reponer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "producto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Producto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoReponerEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoReponerMarca"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Marcar No Reponer",
+        "tags": [
+          "pedidos"
         ]
       }
     },
@@ -24716,6 +25955,192 @@
         ]
       }
     },
+    "/api/v1/solicitudes-sucursal": {
+      "get": {
+        "operationId": "listar_solicitudes_api_v1_solicitudes_sucursal_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "estado",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pendiente",
+                    "aceptada",
+                    "rechazada"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estado"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SolicitudSucursalSalida"
+                  },
+                  "title": "Response Listar Solicitudes Api V1 Solicitudes Sucursal Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Solicitudes",
+        "tags": [
+          "pedidos"
+        ]
+      },
+      "post": {
+        "description": "«Pedir un producto»: avisa al Comprador; si ya hay borrador del proveedor principal para la sucursal, entra ahí.",
+        "operationId": "crear_solicitud_api_v1_solicitudes_sucursal_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudSucursalSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Crear Solicitud",
+        "tags": [
+          "pedidos"
+        ]
+      }
+    },
+    "/api/v1/solicitudes-sucursal/{pedido_id}/resolver": {
+      "post": {
+        "description": "Aceptar o rechazar un pedido de sucursal; la sucursal recibe el aviso con la decisión.",
+        "operationId": "resolver_solicitud_api_v1_solicitudes_sucursal__pedido_id__resolver_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pedido_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pedido Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolucionEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudSucursalSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolver Solicitud",
+        "tags": [
+          "pedidos"
+        ]
+      }
+    },
     "/api/v1/solicitudes_plan_pago": {
       "get": {
         "operationId": "listar_solicitudes_api_v1_solicitudes_plan_pago_get",
@@ -25343,7 +26768,7 @@
     },
     "/api/v1/sugerencias/{sugerencia_id}/ajuste": {
       "post": {
-        "description": "Cambia la cantidad de una sugerencia, con su motivo.",
+        "description": "Cambia la cantidad de una sugerencia; el motivo es opcional. Más del doble de lo sugerido se avisa en la pantalla.",
         "operationId": "ajustar_api_v1_sugerencias__sugerencia_id__ajuste_post",
         "parameters": [
           {

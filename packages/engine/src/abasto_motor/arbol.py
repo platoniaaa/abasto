@@ -25,6 +25,7 @@ import math
 import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
+from datetime import date
 from typing import Any, Final
 
 from abasto_motor.cantidades import (
@@ -172,6 +173,10 @@ class Politica:
     piso: float | None = None
     minimo_fijo: float | None = None
     motivo: str | None = None
+    motivo_codigo: str | None = None
+    """«No reponer» (bloque 4): `descontinuado_proveedor`, `sale_de_linea` u `otro`, del alcance que fijó el modo."""
+    vigente_desde: date | None = None
+    """Desde cuándo rige la política que fijó el modo (la API ya descartó las que rigen después de la fecha de datos)."""
 
 
 def configuracion_desde(parametros: Mapping[str, Any], base: Configuracion | None = None) -> Configuracion:
@@ -222,6 +227,25 @@ class Asignada:
     minimo_fijo: float | None = None
     motivo: str | None = None
     segmento_codigo: str | None = None
+    motivo_codigo: str | None = None
+    vigente_desde: date | None = None
+
+
+ALCANCES_DE_PRODUCTO: Final = ("producto", "producto_sucursal")
+
+
+def es_no_reponer(politica: Politica | None) -> bool:
+    """«No reponer» (bloque 4): la persona decidió no comprar este producto (política `no_comprar` de alcance producto).
+
+    Gana a todo lo demás menos al Paso 1: al piso, al crítico y a los Pasos 3 y 4. No incluye `FUERA_DEL_PLAN`, que lo pone la
+    API y no la persona.
+    """
+    return (
+        politica is not None
+        and politica.modo == NO_COMPRAR
+        and politica.origen_modo in ALCANCES_DE_PRODUCTO
+        and politica.motivo != MOTIVO_FUERA_DEL_PLAN
+    )
 
 
 def segmento(clase_frecuencia: str, clase_valor: str | None, es_critico: bool) -> str:
@@ -252,6 +276,8 @@ def resolver_politica(asignadas: Sequence[Asignada], codigo_segmento: str) -> Po
         piso=piso.piso if piso else None,
         minimo_fijo=minimo.minimo_fijo if minimo else None,
         motivo=modo.motivo if modo else None,
+        motivo_codigo=modo.motivo_codigo if modo else None,
+        vigente_desde=modo.vigente_desde if modo else None,
     )
 
 
@@ -280,6 +306,8 @@ class EntradaFila:
     h_anio: float
     comprometido: float = 0.0
     comprometido_informado: bool = False
+    comprometido_calzado: float = 0.0
+    """Lo reservado para compras calzadas ya enviadas y no entregadas (bloque 4): se suma a C en la posición."""
     tiene_proveedor: bool = True
     costo: float | None = None
     precio_venta: float | None = None
@@ -575,7 +603,8 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
     if stock_real is not None and stock_real < 0:
         banderas.append("STOCK_NEGATIVO")
     f = max(0.0, stock_real or 0.0)
-    ip = f - e.comprometido + e.transito
+    comprometido = e.comprometido + e.comprometido_calzado
+    ip = f - comprometido + e.transito
     color, falta = semaforo(e, cfg)
     if color == "rojo":
         banderas.append("REFERENCIAL")
@@ -586,6 +615,7 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
     modo, minimo_fijo = decision.modo, decision.minimo_fijo
     origen = "arbol"
     politica = e.politica
+    no_reponer = decision.paso != 1 and es_no_reponer(politica)
     # Paso 15: política asignada, salvo Paso 1.
     if politica is not None and decision.paso != 1:
         if politica.modo is not None:
@@ -664,7 +694,8 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
         s_alto = minimo_fijo or 0.0
     # Paso 11: piso.
     piso = None
-    if decision.paso != 1 and (modo != NO_COMPRAR or decision.paso in (3, 4)):
+    # «No reponer» de la persona (bloque 4) gana al piso y al crítico también en los Pasos 3 y 4.
+    if decision.paso != 1 and not no_reponer and (modo != NO_COMPRAR or decision.paso in (3, 4)):
         if e.es_critico:
             piso = max(piso_base or 0.0, 1.0)
         elif piso_base:
@@ -747,7 +778,7 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
     # Paso 14: quiebre antes de la llegada.
     if 14 in pasos_mod and dd > 0:
         ss = n.stock_seguridad if n else 0.0
-        if (f - e.comprometido - ss) / dd < espera + e.plazo:
+        if (f - comprometido - ss) / dd < espera + e.plazo:
             banderas.append("QUIEBRE_ANTES_DE_ETA")
     exceso_lote = max(e.compra.moq, e.compra.multiplo) or 1.0
     nivel_obj = s_alto if s_alto is not None else 0.0
@@ -777,7 +808,12 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
         "intervalo_proteccion_dias_habiles": pi,
         "stock_fisico": stock_real,
         "stock": stock_real,
-        "comprometido": e.comprometido,
+        "comprometido": comprometido,
+        "comprometido_cargado": e.comprometido,
+        "comprometido_calzado": e.comprometido_calzado,
+        "politica_motivo": politica.motivo if politica is not None and origen != "arbol" else None,
+        "politica_motivo_codigo": politica.motivo_codigo if politica is not None and origen != "arbol" else None,
+        "politica_vigente_desde": politica.vigente_desde if politica is not None and origen != "arbol" else None,
         "transito": e.transito,
         "posicion": ip,
         "clase_frecuencia": e.frecuencia.clase,

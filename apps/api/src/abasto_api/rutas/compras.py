@@ -9,7 +9,7 @@ empresa sale siempre de la sesión. TODO(definitiva): las rutas de 07 son `/orde
 from dataclasses import asdict
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -30,6 +30,7 @@ from abasto_api.compras import (
     simulacion,
 )
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
+from abasto_api.compras.no_reponer import NoReponerMarca, marca_de
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -134,6 +135,8 @@ class Sugerencia(BaseModel):
     producto_id: UUID | None = None
     modelo_elegido_por_ti: bool = False
     """El modo viene de una regla que guardó la persona (`politica_asignada.origen = 'usuario'`, confianza T4)."""
+    no_reponer: NoReponerMarca | None = None
+    """La marca «No reponer» que rige para el producto en esa sucursal (la de la sucursal o la de toda la empresa)."""
 
 
 class Formula(BaseModel):
@@ -203,7 +206,8 @@ class SugerenciasSalida(BaseModel):
 
 class AjusteEntrada(ModeloEntrada):
     cantidad: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=4)]
-    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+    motivo: Annotated[str | None, Field(max_length=300)] = None
+    """Opcional (bloque 4): comprar más o menos que lo sugerido no pide justificarse."""
 
 
 class OrdenResumen(BaseModel):
@@ -240,6 +244,22 @@ class OrdenResumen(BaseModel):
     portal_cargada_en: datetime | None = None
 
 
+class CalzadaEnLinea(BaseModel):
+    id: UUID
+    referencia_cliente: str
+    necesita_para: date
+    cantidad: float
+    estado: str
+
+
+class PedidoEnLinea(BaseModel):
+    id: UUID
+    revision: int
+    motivo: str
+    cantidad: float
+    estado: str
+
+
 class OrdenLinea(BaseModel):
     id: UUID
     revision: int
@@ -255,6 +275,11 @@ class OrdenLinea(BaseModel):
     saldo: float
     fecha_esperada: date | None
     es_atrasada: bool
+    tipo_linea: Literal["reposicion", "calzada", "pedido_sucursal"] = "reposicion"
+    calzadas: list[CalzadaEnLinea] = []
+    """En una línea calzada: los pedidos de clientes que cubre (la referencia nunca va al proveedor)."""
+    pedidos: list[PedidoEnLinea] = []
+    """En una línea de pedido de sucursal: el pedido del Encargado, para aceptarlo o rechazarlo."""
 
 
 class RecepcionResumen(BaseModel):
@@ -341,6 +366,7 @@ class LineaPorLlegar(BaseModel):
     descripcion: str
     unidad: str
     saldo: float
+    tipo_linea: Literal["reposicion", "calzada", "pedido_sucursal"] = "reposicion"
 
 
 class PreguntaRecepcionSalida(BaseModel):
@@ -495,6 +521,10 @@ async def calcular(solicitud: Request, cuerpo: CalculoEntrada) -> CalculoSalida:
         return CalculoSalida(corrida_id=await servicio.correr_calculo(sesion, parametros))
 
 
+def _sugerencia(fila: Any) -> Sugerencia:
+    return Sugerencia(**fila._mapping, motivo_texto=TEXTO_MOTIVO[fila.motivo], no_reponer=marca_de(fila))
+
+
 @enrutador.get("/sugerencias", response_model=SugerenciasSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
 async def ver_sugerencias(solicitud: Request) -> SugerenciasSalida:
     """Las sugerencias de la corrida vigente."""
@@ -505,7 +535,7 @@ async def ver_sugerencias(solicitud: Request) -> SugerenciasSalida:
         filas = await servicio.sugerencias(sesion, corrida.id)
     return SugerenciasSalida(
         corrida=Corrida(**corrida._mapping),
-        sugerencias=[Sugerencia(**f._mapping, motivo_texto=TEXTO_MOTIVO[f.motivo]) for f in filas],
+        sugerencias=[_sugerencia(f) for f in filas],
     )
 
 
@@ -529,7 +559,7 @@ async def ver_sugerencia(solicitud: Request, sugerencia_id: UUID) -> SugerenciaD
             motivo=fila.motivo_politica, fecha=fila.politica_actualizada_en.astimezone(ZONA_SANTIAGO).date()
         )
     return SugerenciaDetalle(
-        sugerencia=Sugerencia(**fila._mapping, motivo_texto=TEXTO_MOTIVO[fila.motivo]),
+        sugerencia=_sugerencia(fila),
         ventas=[VentaMes(**v) for v in ventas],
         explicacion_pasos=[PasoExplicacion(**{k: p[k] for k in ("codigo_paso", "titulo", "texto")}) for p in pasos],
         formula=Formula(**formula) if formula else None,
@@ -552,9 +582,9 @@ async def ver_tablero(solicitud: Request) -> dict[str, Any]:
     "/sugerencias/{sugerencia_id}/ajuste", status_code=204, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR)
 )
 async def ajustar(solicitud: Request, sugerencia_id: UUID, cuerpo: AjusteEntrada) -> None:
-    """Cambia la cantidad de una sugerencia, con su motivo."""
+    """Cambia la cantidad de una sugerencia; el motivo es opcional. Más del doble de lo sugerido se avisa en la pantalla."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        await servicio.ajustar(sesion, sugerencia_id, cuerpo.cantidad, cuerpo.motivo.strip())
+        await servicio.ajustar(sesion, sugerencia_id, cuerpo.cantidad, cuerpo.motivo)
 
 
 @enrutador.post("/ordenes", response_model=OrdenesArmadas, dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_EDITAR))
@@ -605,7 +635,7 @@ async def cambiar_linea(
     cuerpo: LineaEntrada,
     revision: Annotated[int, Depends(exigir_if_match)],
 ) -> None:
-    """Cambia la cantidad de una línea; si se aparta de lo sugerido pide motivo. Una OC aprobada vuelve a borrador."""
+    """Cambia la cantidad de una línea; el motivo de apartarse de lo sugerido es opcional. Una OC aprobada vuelve a borrador."""
     motivo = cuerpo.motivo.strip() if cuerpo.motivo else None
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         await ordenes.cambiar_linea(sesion, orden_id, linea_id, revision, cuerpo.cantidad, motivo or None)
@@ -741,7 +771,12 @@ async def ver_preguntas_recepcion(solicitud: Request, orden_id: UUID | None = No
                 alerta_fija=p.alerta_fija,
                 lineas=[
                     LineaPorLlegar(
-                        linea_id=x.linea_id, codigo=x.codigo, descripcion=x.descripcion, unidad=x.unidad, saldo=float(x.saldo)
+                        linea_id=x.linea_id,
+                        codigo=x.codigo,
+                        descripcion=x.descripcion,
+                        unidad=x.unidad,
+                        saldo=float(x.saldo),
+                        tipo_linea=cast("Literal['reposicion', 'calzada', 'pedido_sucursal']", x.tipo_linea),
                     )
                     for x in p.lineas
                 ],

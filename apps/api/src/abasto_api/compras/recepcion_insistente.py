@@ -142,6 +142,16 @@ class LineaSaldo:
     descripcion: str
     unidad: str
     saldo: Decimal
+    tipo_linea: str = "reposicion"
+    """De la línea de la OC (04 RF-COM-033): un producto puede venir dos veces, para reposición y para un cliente o sucursal."""
+
+    @property
+    def nombre(self) -> str:
+        """El código, con a quién va cuando no es reposición: así dos líneas del mismo producto no se confunden."""
+        return f"{self.codigo} ({PARA_QUIEN[self.tipo_linea]})" if self.tipo_linea in PARA_QUIEN else self.codigo
+
+
+PARA_QUIEN: Final = {"calzada": "para clientes", "pedido_sucursal": "para sucursal"}
 
 
 def lineas_completo(lineas: Iterable[LineaSaldo]) -> list[ordenes.LineaRecibida]:
@@ -167,7 +177,7 @@ def validar_parcial(lineas: Sequence[LineaSaldo], recibidas: Sequence[ordenes.Li
             raise ErrorAbasto(
                 CodigoError.VALIDACION,
                 mensaje=(
-                    f"En {linea.codigo} llegaron más unidades de las que faltaban ({_numero(linea.saldo)}). Revisa la cantidad."
+                    f"En {linea.nombre} llegaron más unidades de las que faltaban ({_numero(linea.saldo)}). Revisa la cantidad."
                 ),
             )
     return con_cantidad
@@ -267,10 +277,11 @@ _CANDIDATAS = text(
 )
 _LINEAS = text(
     """
-    SELECT l.orden_compra_id, l.id, p.codigo, coalesce(p.descripcion, '') AS descripcion, p.unidad_base AS unidad, l.saldo
+    SELECT l.orden_compra_id, l.id, p.codigo, coalesce(p.descripcion, '') AS descripcion, p.unidad_base AS unidad, l.saldo,
+           l.tipo_linea
       FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id
      WHERE l.orden_compra_id = ANY(CAST(:ids AS uuid[])) AND l.saldo > 0
-     ORDER BY p.codigo, l.id
+     ORDER BY p.codigo, l.tipo_linea <> 'reposicion', l.tipo_linea, l.id
     """
 )
 
@@ -280,7 +291,7 @@ async def _lineas_con_saldo(sesion: AsyncSession, orden_ids: Sequence[UUID]) -> 
     if orden_ids:
         for f in await sesion.execute(_LINEAS, {"ids": [str(x) for x in orden_ids]}):
             por_orden.setdefault(f.orden_compra_id, []).append(
-                LineaSaldo(f.id, str(f.codigo), str(f.descripcion), str(f.unidad), Decimal(f.saldo))
+                LineaSaldo(f.id, str(f.codigo), str(f.descripcion), str(f.unidad), Decimal(f.saldo), str(f.tipo_linea))
             )
     return {k: tuple(v) for k, v in por_orden.items()}
 
