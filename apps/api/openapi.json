@@ -504,6 +504,51 @@
         "title": "ActualizarSucursal",
         "type": "object"
       },
+      "AhoraNoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sin_plata",
+                  "pedido_por_fuera",
+                  "espero_precio",
+                  "otro"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "texto": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto"
+          },
+          "token": {
+            "maxLength": 100,
+            "minLength": 20,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "AhoraNoEntrada",
+        "type": "object"
+      },
       "AhorroMedidoSalida": {
         "properties": {
           "ahora": {
@@ -1941,6 +1986,34 @@
           "motivo"
         ],
         "title": "CancelarPanel",
+        "type": "object"
+      },
+      "CandidatoCompras": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "rol": {
+            "enum": [
+              "administrador",
+              "comprador"
+            ],
+            "title": "Rol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "rol"
+        ],
+        "title": "CandidatoCompras",
         "type": "object"
       },
       "CantidadLinea": {
@@ -4285,6 +4358,81 @@
         "title": "EmpresaSalida",
         "type": "object"
       },
+      "EncargadoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "principal_id": {
+            "format": "uuid",
+            "title": "Principal Id",
+            "type": "string"
+          },
+          "reemplazo_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reemplazo Id"
+          }
+        },
+        "required": [
+          "principal_id"
+        ],
+        "title": "EncargadoEntrada",
+        "type": "object"
+      },
+      "EncargadoSalida": {
+        "properties": {
+          "candidatos": {
+            "items": {
+              "$ref": "#/components/schemas/CandidatoCompras"
+            },
+            "title": "Candidatos",
+            "type": "array"
+          },
+          "por_defecto": {
+            "title": "Por Defecto",
+            "type": "boolean"
+          },
+          "principal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaCompras"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reemplazo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaCompras"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "principal",
+          "reemplazo",
+          "por_defecto",
+          "candidatos",
+          "revision"
+        ],
+        "title": "EncargadoSalida",
+        "type": "object"
+      },
       "EndpointSuscripcion": {
         "additionalProperties": false,
         "properties": {
@@ -4300,6 +4448,51 @@
           "endpoint"
         ],
         "title": "EndpointSuscripcion",
+        "type": "object"
+      },
+      "EnlaceAhoraNoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 100,
+            "minLength": 20,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "EnlaceAhoraNoEntrada",
+        "type": "object"
+      },
+      "EnlaceAhoraNoSalida": {
+        "properties": {
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "orden_id": {
+            "format": "uuid",
+            "title": "Orden Id",
+            "type": "string"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "orden_id",
+          "numero",
+          "proveedor",
+          "texto"
+        ],
+        "title": "EnlaceAhoraNoSalida",
         "type": "object"
       },
       "EnlaceEntrada": {
@@ -6698,6 +6891,14 @@
             "title": "Destacados",
             "type": "array"
           },
+          "esperas": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Esperas",
+            "type": "array"
+          },
           "hora": {
             "anyOf": [
               {
@@ -6712,6 +6913,14 @@
           "ordenes": {
             "title": "Ordenes",
             "type": "integer"
+          },
+          "preguntas": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PreguntaSalida"
+            },
+            "title": "Preguntas",
+            "type": "array"
           },
           "proveedores": {
             "items": {
@@ -6886,6 +7095,75 @@
           "token"
         ],
         "title": "MensajeWhatsApp",
+        "type": "object"
+      },
+      "MiCanalEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "canal": {
+            "enum": [
+              "app",
+              "correo",
+              "whatsapp"
+            ],
+            "title": "Canal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "canal"
+        ],
+        "title": "MiCanalEntrada",
+        "type": "object"
+      },
+      "MiCanalSalida": {
+        "properties": {
+          "canal": {
+            "enum": [
+              "app",
+              "correo",
+              "whatsapp",
+              "teams"
+            ],
+            "title": "Canal",
+            "type": "string"
+          },
+          "elegido": {
+            "anyOf": [
+              {
+                "enum": [
+                  "app",
+                  "correo",
+                  "whatsapp",
+                  "teams"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elegido"
+          },
+          "opciones": {
+            "items": {
+              "$ref": "#/components/schemas/OpcionCanal"
+            },
+            "title": "Opciones",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "canal",
+          "elegido",
+          "opciones",
+          "revision"
+        ],
+        "title": "MiCanalSalida",
         "type": "object"
       },
       "MisCanalesSalida": {
@@ -7525,6 +7803,42 @@
           "revision"
         ],
         "title": "Onboarding",
+        "type": "object"
+      },
+      "OpcionCanal": {
+        "properties": {
+          "canal": {
+            "enum": [
+              "app",
+              "correo",
+              "whatsapp",
+              "teams"
+            ],
+            "title": "Canal",
+            "type": "string"
+          },
+          "disponible": {
+            "title": "Disponible",
+            "type": "boolean"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "required": [
+          "canal",
+          "disponible",
+          "motivo"
+        ],
+        "title": "OpcionCanal",
         "type": "object"
       },
       "OpcionFilaSalida": {
@@ -8868,6 +9182,25 @@
         "title": "PersonaBreve",
         "type": "object"
       },
+      "PersonaCompras": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "title": "PersonaCompras",
+        "type": "object"
+      },
       "PersonaConCanales": {
         "properties": {
           "aprueba": {
@@ -9646,6 +9979,190 @@
           "texto"
         ],
         "title": "PreguntaAbastin",
+        "type": "object"
+      },
+      "PreguntaRespuestaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmacion": {
+            "anyOf": [
+              {
+                "const": "dale",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmacion"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sin_plata",
+                  "pedido_por_fuera",
+                  "espero_precio",
+                  "otro"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "respuesta": {
+            "enum": [
+              "dale",
+              "ajustar",
+              "ahora_no"
+            ],
+            "title": "Respuesta",
+            "type": "string"
+          },
+          "texto": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto"
+          }
+        },
+        "required": [
+          "respuesta"
+        ],
+        "title": "PreguntaRespuestaEntrada",
+        "type": "object"
+      },
+      "PreguntaRespuestaSalida": {
+        "properties": {
+          "estado_envio": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en_cola",
+                  "falta_correo",
+                  "whatsapp",
+                  "falta_whatsapp",
+                  "portal",
+                  "falta_portal",
+                  "portal_no_disponible",
+                  "sin_envio_en_plan",
+                  "correo_pausado"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado Envio"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "orden_id": {
+            "format": "uuid",
+            "title": "Orden Id",
+            "type": "string"
+          },
+          "respuesta": {
+            "enum": [
+              "dale",
+              "pidio_aprobacion",
+              "ajustar",
+              "ahora_no"
+            ],
+            "title": "Respuesta",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "respuesta",
+          "orden_id",
+          "numero",
+          "mensaje"
+        ],
+        "title": "PreguntaRespuestaSalida",
+        "type": "object"
+      },
+      "PreguntaSalida": {
+        "description": "«¿Envío la orden a X por $Y (n productos)?»: los números salen de la OC que armó el motor; el texto, de una plantilla.",
+        "properties": {
+          "dias_esperando": {
+            "title": "Dias Esperando",
+            "type": "integer"
+          },
+          "monto_clp": {
+            "title": "Monto Clp",
+            "type": "number"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "orden_id": {
+            "format": "uuid",
+            "title": "Orden Id",
+            "type": "string"
+          },
+          "pregunta_id": {
+            "format": "uuid",
+            "title": "Pregunta Id",
+            "type": "string"
+          },
+          "productos": {
+            "title": "Productos",
+            "type": "integer"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "puede_aprobar": {
+            "title": "Puede Aprobar",
+            "type": "boolean"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pregunta_id",
+          "orden_id",
+          "numero",
+          "proveedor",
+          "monto_clp",
+          "productos",
+          "texto",
+          "dias_esperando",
+          "puede_aprobar"
+        ],
+        "title": "PreguntaSalida",
         "type": "object"
       },
       "ProductoDeProveedor": {
@@ -10782,11 +11299,40 @@
             ],
             "title": "Confirmacion"
           },
+          "motivo": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sin_plata",
+                  "pedido_por_fuera",
+                  "espero_precio",
+                  "otro"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
           "respuesta": {
             "maxLength": 10,
             "minLength": 1,
             "title": "Respuesta",
             "type": "string"
+          },
+          "texto": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto"
           },
           "token": {
             "maxLength": 100,
@@ -10959,7 +11505,9 @@
           "resultado": {
             "enum": [
               "aprobada",
-              "rechazada"
+              "rechazada",
+              "pospuesta",
+              "aprobacion_pedida"
             ],
             "title": "Resultado",
             "type": "string"
@@ -14682,6 +15230,90 @@
         ]
       }
     },
+    "/api/v1/abastin/ahora_no/enlace": {
+      "post": {
+        "description": "Solo lee: el token va en el cuerpo, no en la ruta (no queda en registros de acceso ni de proxies).",
+        "operationId": "ver_enlace_ahora_no_api_v1_abastin_ahora_no_enlace_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnlaceAhoraNoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnlaceAhoraNoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Enlace Ahora No",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/ahora_no/responder": {
+      "post": {
+        "description": "«Ahora no» desde el enlace del correo: de un solo uso y vence; la orden no cambia.",
+        "operationId": "responder_ahora_no_api_v1_abastin_ahora_no_responder_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AhoraNoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreguntaRespuestaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Responder Ahora No",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
     "/api/v1/abastin/aprobacion": {
       "get": {
         "operationId": "ver_configuracion_api_v1_abastin_aprobacion_get",
@@ -14955,6 +15587,85 @@
         ]
       }
     },
+    "/api/v1/abastin/encargado": {
+      "get": {
+        "operationId": "ver_encargado_api_v1_abastin_encargado_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncargadoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Encargado",
+        "tags": [
+          "comprador digital"
+        ]
+      },
+      "put": {
+        "description": "El Administrador elige al encargado de compras y, si quiere, un reemplazo. Decide a quién le escribe Abasto: pide la\nreautenticación, igual que cambiar quiénes aprueban.",
+        "operationId": "guardar_encargado_api_v1_abastin_encargado_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncargadoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncargadoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guardar Encargado",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
     "/api/v1/abastin/equipo/canales": {
       "get": {
         "description": "Quién del equipo tiene WhatsApp o Teams conectado (sí o no, sin números). Lo ve quien ve a los usuarios.",
@@ -15042,7 +15753,7 @@
     },
     "/api/v1/abastin/matutino": {
       "get": {
-        "description": "La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abasto (decisión del 18-11-2026).",
+        "description": "La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abasto (decisión del 18-11-2026) y, desde\n«Abasto como compañero», las preguntas por orden para esta persona.",
         "operationId": "ver_matutino_api_v1_abastin_matutino_get",
         "responses": {
           "200": {
@@ -15101,6 +15812,85 @@
         "summary": "Preguntar",
         "tags": [
           "abastin"
+        ]
+      }
+    },
+    "/api/v1/abastin/mi_canal": {
+      "get": {
+        "operationId": "ver_mi_canal_api_v1_abastin_mi_canal_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiCanalSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Mi Canal",
+        "tags": [
+          "comprador digital"
+        ]
+      },
+      "put": {
+        "description": "La persona elige dónde le habla Abasto. Pasar a correo o WhatsApp pide la reautenticación (los avisos traen enlaces de\naprobación); volver a «solo en la app» no.",
+        "operationId": "guardar_mi_canal_api_v1_abastin_mi_canal_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MiCanalEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiCanalSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guardar Mi Canal",
+        "tags": [
+          "comprador digital"
         ]
       }
     },
@@ -15328,6 +16118,76 @@
           }
         },
         "summary": "Responder Enlace Whatsapp",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/preguntas/{orden_id}/responder": {
+      "post": {
+        "description": "La respuesta a «¿Envío la orden a X por $Y?» desde la tarjeta de Inicio.",
+        "operationId": "responder_pregunta_api_v1_abastin_preguntas__orden_id__responder_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreguntaRespuestaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreguntaRespuestaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Responder Pregunta",
         "tags": [
           "comprador digital"
         ]

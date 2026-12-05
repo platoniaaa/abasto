@@ -24,6 +24,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/abastin/ahora_no/enlace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ver Enlace Ahora No
+         * @description Solo lee: el token va en el cuerpo, no en la ruta (no queda en registros de acceso ni de proxies).
+         */
+        post: operations["ver_enlace_ahora_no_api_v1_abastin_ahora_no_enlace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/ahora_no/responder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Responder Ahora No
+         * @description «Ahora no» desde el enlace del correo: de un solo uso y vence; la orden no cambia.
+         */
+        post: operations["responder_ahora_no_api_v1_abastin_ahora_no_responder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/abastin/aprobacion": {
         parameters: {
             query?: never;
@@ -143,6 +183,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/abastin/encargado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Encargado */
+        get: operations["ver_encargado_api_v1_abastin_encargado_get"];
+        /**
+         * Guardar Encargado
+         * @description El Administrador elige al encargado de compras y, si quiere, un reemplazo. Decide a quién le escribe Abasto: pide la
+         *     reautenticación, igual que cambiar quiénes aprueban.
+         */
+        put: operations["guardar_encargado_api_v1_abastin_encargado_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/abastin/equipo/canales": {
         parameters: {
             query?: never;
@@ -211,7 +273,8 @@ export interface paths {
         };
         /**
          * Ver Matutino
-         * @description La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abasto (decisión del 18-11-2026).
+         * @description La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abasto (decisión del 18-11-2026) y, desde
+         *     «Abasto como compañero», las preguntas por orden para esta persona.
          */
         get: operations["ver_matutino_api_v1_abastin_matutino_get"];
         put?: never;
@@ -237,6 +300,28 @@ export interface paths {
          *     consulta no cabe ahora en él, responde 200 sin llamar al modelo.
          */
         post: operations["preguntar_api_v1_abastin_mensajes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/mi_canal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Mi Canal */
+        get: operations["ver_mi_canal_api_v1_abastin_mi_canal_get"];
+        /**
+         * Guardar Mi Canal
+         * @description La persona elige dónde le habla Abasto. Pasar a correo o WhatsApp pide la reautenticación (los avisos traen enlaces de
+         *     aprobación); volver a «solo en la app» no.
+         */
+        put: operations["guardar_mi_canal_api_v1_abastin_mi_canal_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -372,6 +457,26 @@ export interface paths {
          *     número y el código, queda en la auditoría (`canal_persona.rechazado`) y sale el correo `canal_rechazado`.
          */
         post: operations["responder_enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_responder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/preguntas/{orden_id}/responder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Responder Pregunta
+         * @description La respuesta a «¿Envío la orden a X por $Y?» desde la tarjeta de Inicio.
+         */
+        post: operations["responder_pregunta_api_v1_abastin_preguntas__orden_id__responder_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4434,6 +4539,15 @@ export interface components {
             /** Vende Al Publico */
             vende_al_publico?: boolean | null;
         };
+        /** AhoraNoEntrada */
+        AhoraNoEntrada: {
+            /** Motivo */
+            motivo?: ("sin_plata" | "pedido_por_fuera" | "espero_precio" | "otro") | null;
+            /** Texto */
+            texto?: string | null;
+            /** Token */
+            token: string;
+        };
         /** AhorroMedidoSalida */
         AhorroMedidoSalida: {
             ahora: components["schemas"]["PeriodoAhorroMedido"] | null;
@@ -4844,6 +4958,21 @@ export interface components {
         CancelarPanel: {
             /** Motivo */
             motivo: string;
+        };
+        /** CandidatoCompras */
+        CandidatoCompras: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Rol
+             * @enum {string}
+             */
+            rol: "administrador" | "comprador";
         };
         /** CantidadLinea */
         CantidadLinea: {
@@ -5673,10 +5802,50 @@ export interface components {
              */
             zona_horaria: "America/Santiago";
         };
+        /** EncargadoEntrada */
+        EncargadoEntrada: {
+            /**
+             * Principal Id
+             * Format: uuid
+             */
+            principal_id: string;
+            /** Reemplazo Id */
+            reemplazo_id?: string | null;
+        };
+        /** EncargadoSalida */
+        EncargadoSalida: {
+            /** Candidatos */
+            candidatos: components["schemas"]["CandidatoCompras"][];
+            /** Por Defecto */
+            por_defecto: boolean;
+            principal: components["schemas"]["PersonaCompras"] | null;
+            reemplazo: components["schemas"]["PersonaCompras"] | null;
+            /** Revision */
+            revision: number;
+        };
         /** EndpointSuscripcion */
         EndpointSuscripcion: {
             /** Endpoint */
             endpoint: string;
+        };
+        /** EnlaceAhoraNoEntrada */
+        EnlaceAhoraNoEntrada: {
+            /** Token */
+            token: string;
+        };
+        /** EnlaceAhoraNoSalida */
+        EnlaceAhoraNoSalida: {
+            /** Numero */
+            numero: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /** Proveedor */
+            proveedor: string;
+            /** Texto */
+            texto: string;
         };
         /** EnlaceEntrada */
         EnlaceEntrada: {
@@ -6503,10 +6672,20 @@ export interface components {
             canal: "app" | "correo" | "whatsapp" | "teams";
             /** Destacados */
             destacados: components["schemas"]["DestacadoSalida"][];
+            /**
+             * Esperas
+             * @default []
+             */
+            esperas: string[];
             /** Hora */
             hora: number | null;
             /** Ordenes */
             ordenes: number;
+            /**
+             * Preguntas
+             * @default []
+             */
+            preguntas: components["schemas"]["PreguntaSalida"][];
             /** Proveedores */
             proveedores: string[];
             /** Revisado En */
@@ -6574,6 +6753,28 @@ export interface components {
             texto: string;
             /** Token */
             token: string;
+        };
+        /** MiCanalEntrada */
+        MiCanalEntrada: {
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "app" | "correo" | "whatsapp";
+        };
+        /** MiCanalSalida */
+        MiCanalSalida: {
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "app" | "correo" | "whatsapp" | "teams";
+            /** Elegido */
+            elegido: ("app" | "correo" | "whatsapp" | "teams") | null;
+            /** Opciones */
+            opciones: components["schemas"]["OpcionCanal"][];
+            /** Revision */
+            revision: number;
         };
         /** MisCanalesSalida */
         MisCanalesSalida: {
@@ -6752,6 +6953,18 @@ export interface components {
             };
             /** Revision */
             revision: number;
+        };
+        /** OpcionCanal */
+        OpcionCanal: {
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "app" | "correo" | "whatsapp" | "teams";
+            /** Disponible */
+            disponible: boolean;
+            /** Motivo */
+            motivo: string | null;
         };
         /** OpcionFilaSalida */
         OpcionFilaSalida: {
@@ -7158,6 +7371,16 @@ export interface components {
             /** Nombre */
             nombre: string | null;
         };
+        /** PersonaCompras */
+        PersonaCompras: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
+        };
         /** PersonaConCanales */
         PersonaConCanales: {
             /** Aprueba */
@@ -7352,6 +7575,71 @@ export interface components {
             producto?: string | null;
             /** Proveedor Id */
             proveedor_id?: string | null;
+            /** Texto */
+            texto: string;
+        };
+        /** PreguntaRespuestaEntrada */
+        PreguntaRespuestaEntrada: {
+            /** Confirmacion */
+            confirmacion?: "dale" | null;
+            /** Motivo */
+            motivo?: ("sin_plata" | "pedido_por_fuera" | "espero_precio" | "otro") | null;
+            /**
+             * Respuesta
+             * @enum {string}
+             */
+            respuesta: "dale" | "ajustar" | "ahora_no";
+            /** Texto */
+            texto?: string | null;
+        };
+        /** PreguntaRespuestaSalida */
+        PreguntaRespuestaSalida: {
+            /** Estado Envio */
+            estado_envio?: ("en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible" | "sin_envio_en_plan" | "correo_pausado") | null;
+            /** Mensaje */
+            mensaje: string;
+            /** Numero */
+            numero: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /**
+             * Respuesta
+             * @enum {string}
+             */
+            respuesta: "dale" | "pidio_aprobacion" | "ajustar" | "ahora_no";
+            /** Url */
+            url?: string | null;
+        };
+        /**
+         * PreguntaSalida
+         * @description «¿Envío la orden a X por $Y (n productos)?»: los números salen de la OC que armó el motor; el texto, de una plantilla.
+         */
+        PreguntaSalida: {
+            /** Dias Esperando */
+            dias_esperando: number;
+            /** Monto Clp */
+            monto_clp: number;
+            /** Numero */
+            numero: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /**
+             * Pregunta Id
+             * Format: uuid
+             */
+            pregunta_id: string;
+            /** Productos */
+            productos: number;
+            /** Proveedor */
+            proveedor: string;
+            /** Puede Aprobar */
+            puede_aprobar: boolean;
             /** Texto */
             texto: string;
         };
@@ -7748,8 +8036,12 @@ export interface components {
             canal: "correo" | "whatsapp" | "teams";
             /** Confirmacion */
             confirmacion?: "dale" | null;
+            /** Motivo */
+            motivo?: ("sin_plata" | "pedido_por_fuera" | "espero_precio" | "otro") | null;
             /** Respuesta */
             respuesta: string;
+            /** Texto */
+            texto?: string | null;
             /** Token */
             token: string;
         };
@@ -7798,7 +8090,7 @@ export interface components {
              * Resultado
              * @enum {string}
              */
-            resultado: "aprobada" | "rechazada";
+            resultado: "aprobada" | "rechazada" | "pospuesta" | "aprobacion_pedida";
         };
         /**
          * RespuestaSalud
@@ -8933,6 +9225,72 @@ export interface operations {
             };
         };
     };
+    ver_enlace_ahora_no_api_v1_abastin_ahora_no_enlace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceAhoraNoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceAhoraNoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    responder_ahora_no_api_v1_abastin_ahora_no_responder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AhoraNoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreguntaRespuestaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ver_configuracion_api_v1_abastin_aprobacion_get: {
         parameters: {
             query?: never;
@@ -9138,6 +9496,61 @@ export interface operations {
             };
         };
     };
+    ver_encargado_api_v1_abastin_encargado_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncargadoSalida"];
+                };
+            };
+        };
+    };
+    guardar_encargado_api_v1_abastin_encargado_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EncargadoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncargadoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     canales_del_equipo_api_v1_abastin_equipo_canales_get: {
         parameters: {
             query?: never;
@@ -9251,6 +9664,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RespuestaAbastin"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_mi_canal_api_v1_abastin_mi_canal_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiCanalSalida"];
+                };
+            };
+        };
+    };
+    guardar_mi_canal_api_v1_abastin_mi_canal_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MiCanalEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiCanalSalida"];
                 };
             };
             /** @description Validation Error */
@@ -9443,6 +9911,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MisCanalesSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    responder_pregunta_api_v1_abastin_preguntas__orden_id__responder_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreguntaRespuestaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreguntaRespuestaSalida"];
                 };
             };
             /** @description Validation Error */
