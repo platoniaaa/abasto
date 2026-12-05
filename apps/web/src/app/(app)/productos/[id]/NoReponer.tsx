@@ -1,6 +1,6 @@
 import { marcarNoReponer, volverAReponer } from "../acciones";
 
-export type MarcaNoReponer = { politica_id: string | null; motivo: string; desde: string | null; sucursal_id: string | null; sucursal: string | null };
+export type MarcaNoReponer = { politica_id: string | null; motivo: string; desde: string | null; sucursal_id: string | null; sucursal: string | null; aviso?: string | null };
 type Sucursal = { id: string; nombre: string };
 
 const fechaCl = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "hoy");
@@ -21,7 +21,10 @@ export function NoReponer({ producto, marcas, sucursales, editar }: { producto: 
         <ul className="lista-limpia">
           {marcas.map((m) => (
             <li className="fila-dato" key={m.politica_id ?? m.sucursal_id ?? "empresa"}>
-              <span>{textoMarca(m)}</span>
+              <div>
+                <span>{textoMarca(m)}</span>
+                {m.aviso && <div className="aviso alerta mt" role="note"><p>{m.aviso}</p></div>}
+              </div>
               {editar && m.politica_id && (
                 <form action={volverAReponer.bind(null, producto, m.politica_id)}>
                   <button className="btn sec2 peq" type="submit">Volver a reponer</button>

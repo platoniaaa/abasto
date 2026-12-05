@@ -10,8 +10,8 @@ from uuid import uuid4
 import pytest
 
 from abasto_api.compras.indicadores_04 import LineaEnviada, adherencia
-from abasto_api.compras.motor_entrada import politicas_vigentes, separar_ventas_calzadas
-from abasto_api.compras.no_reponer import marca_de, motivo_de_la_regla
+from abasto_api.compras.motor_entrada import fecha_de_vigencia, politicas_vigentes, separar_ventas_calzadas
+from abasto_api.compras.no_reponer import marca_de, motivo_de_la_regla, texto_aviso_sucursales
 from abasto_api.compras.servicio import agrupar_por_producto, sobre_el_doble
 from abasto_api.compras.solicitudes import TEXTO_OTRA_SUCURSAL, exigir_sucursal_permitida
 from abasto_api.errores import ErrorAbasto
@@ -27,6 +27,24 @@ def test_una_regla_que_rige_desde_manana_no_se_usa_en_la_corrida_de_hoy() -> Non
     manana = SimpleNamespace(vigente_desde=date(2026, 12, 6), modo="no_comprar")
     sin_fecha = SimpleNamespace(vigente_desde=None, modo="periodico")
     assert politicas_vigentes([hoy, manana, sin_fecha], HOY) == [hoy, sin_fecha]
+
+
+def test_una_marca_hecha_hoy_rige_aunque_los_datos_sean_de_ayer() -> None:
+    ayer = date(2026, 12, 4)
+    marca_de_hoy = SimpleNamespace(vigente_desde=HOY, modo="no_comprar")
+    assert fecha_de_vigencia(ayer, HOY) == HOY
+    assert politicas_vigentes([marca_de_hoy], fecha_de_vigencia(ayer, HOY)) == [marca_de_hoy]
+    # Si los datos son más nuevos que el reloj (zona horaria, carga adelantada), manda la fecha de los datos.
+    assert fecha_de_vigencia(date(2026, 12, 6), HOY) == date(2026, 12, 6)
+
+
+def test_el_aviso_de_las_sucursales_donde_manda_otra_regla() -> None:
+    assert texto_aviso_sucursales([]) is None
+    assert texto_aviso_sucursales(["Centro"]) == (
+        "En Centro manda otra regla de este producto: ahí Abasto lo sigue reponiendo. Cámbiala en Configuración > Reglas o"
+        " marca No reponer en esa sucursal."
+    )
+    assert texto_aviso_sucursales(["Centro", "Norte", "Sur"]).startswith("En Centro, Norte y Sur mandan otras reglas")
 
 
 @pytest.mark.parametrize(

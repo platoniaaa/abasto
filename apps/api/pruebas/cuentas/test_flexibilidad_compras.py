@@ -34,12 +34,11 @@ def test_no_reponer_gana_al_calculo_se_explica_y_se_deshace(cuentas: Any) -> Non
 
     r = cuentas.cliente.post(ruta, json={"motivo_codigo": "otro"}, headers=cab)
     assert r.status_code == 422 and "pocas palabras" in r.text
-    r = cuentas.cliente.post(
-        ruta, json={"motivo_codigo": "sale_de_linea", "vigente_desde": str(HOY - timedelta(days=5))}, headers=cab
-    )
+    # Sin fecha: rige desde hoy, aunque los últimos datos cargados sean de ayer (el cálculo de hoy ya no lo pide).
+    r = cuentas.cliente.post(ruta, json={"motivo_codigo": "sale_de_linea"}, headers=cab)
     assert r.status_code == 201, r.text
     (marca,) = cuentas.cliente.get(ruta, headers=cab).json()
-    assert (marca["motivo"], marca["sucursal_id"]) == ("Sale de la línea", None)
+    assert (marca["motivo"], marca["sucursal_id"], marca["desde"]) == ("Sale de la línea", None, str(HOY))
 
     _calcular(cuentas, cab)
     a1 = _sugerencias(cuentas, cab)["A1"]
@@ -83,6 +82,56 @@ def test_no_reponer_no_pisa_otra_regla_del_producto(cuentas: Any) -> None:
         f"/api/v1/productos/{a1['producto_id']}/no-reponer", json={"motivo_codigo": "sale_de_linea"}, headers=cab
     )
     assert r.status_code == 409 and "Configuración > Reglas" in r.text
+
+
+@pytest.mark.bd
+def test_no_reponer_reutiliza_una_regla_no_comprar_de_antes(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Regla de antes", "regladeantes@abasto.test")
+    a1 = _sugerencias(cuentas, cab)["A1"]
+    (antigua,) = cuentas.fila(
+        "INSERT INTO abasto.politica_asignada (empresa_id, alcance, producto_id, modo, motivo) "
+        "VALUES (%(e)s, 'producto', %(p)s, 'no_comprar', 'Ya no lo traemos') RETURNING id",
+        e=empresa,
+        p=a1["producto_id"],
+    )
+    ruta = f"/api/v1/productos/{a1['producto_id']}/no-reponer"
+    (marca,) = cuentas.cliente.get(ruta, headers=cab).json()
+    assert (marca["politica_id"], marca["motivo"], marca["desde"]) == (str(antigua), "Ya no lo traemos", None)
+    _calcular(cuentas, cab)
+    a1 = _sugerencias(cuentas, cab)["A1"]
+    assert a1["cantidad_final"] == 0 and a1["no_reponer"]["motivo"] == "Ya no lo traemos"
+
+    # Marcarla le agrega motivo y fecha a la misma regla, sin 409 y sin crear otra.
+    r = cuentas.cliente.post(ruta, json={"motivo_codigo": "descontinuado_proveedor"}, headers=cab)
+    assert r.status_code == 201, r.text
+    (marca,) = cuentas.cliente.get(ruta, headers=cab).json()
+    assert (marca["politica_id"], marca["motivo"]) == (str(antigua), "Descontinuado por el proveedor")
+    assert cuentas.cliente.post(f"/api/v1/no-reponer/{antigua}/deshacer", headers=cab).status_code == 204
+
+
+@pytest.mark.bd
+def test_no_reponer_de_empresa_avisa_y_no_se_muestra_donde_manda_una_regla_de_sucursal(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Regla de sucursal", "reglasucursal@abasto.test")
+    a1 = _sugerencias(cuentas, cab)["A1"]
+    sucursal = cuentas.sucursal_principal(empresa)
+    (nombre,) = cuentas.fila("SELECT nombre FROM abasto.sucursal WHERE id = %(s)s", s=sucursal)
+    cuentas.ejecutar(
+        "INSERT INTO abasto.politica_asignada (empresa_id, alcance, producto_id, sucursal_id, modo, motivo) "
+        "VALUES (%(e)s, 'producto', %(p)s, %(s)s, 'minimo_maximo', 'Regla de la sucursal')",
+        e=empresa,
+        p=a1["producto_id"],
+        s=sucursal,
+    )
+    ruta = f"/api/v1/productos/{a1['producto_id']}/no-reponer"
+    r = cuentas.cliente.post(ruta, json={"motivo_codigo": "sale_de_linea"}, headers=cab)
+    assert r.status_code == 201, r.text
+    assert r.json()["aviso"].startswith(f"En {nombre} manda otra regla de este producto")
+    (marca,) = cuentas.cliente.get(ruta, headers=cab).json()
+    assert marca["aviso"] == r.json()["aviso"]
+    # En esa sucursal manda la regla de la sucursal: la fila no lleva la etiqueta «No reponer».
+    _calcular(cuentas, cab)
+    a1 = _sugerencias(cuentas, cab)["A1"]
+    assert a1["modo"] != "no_comprar" and a1["no_reponer"] is None
 
 
 @pytest.mark.bd

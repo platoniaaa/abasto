@@ -201,7 +201,9 @@ async def leer_entrada(
     }
     comprometidos = await _comprometidos(sesion, fecha_datos)
     calzados = await _comprometidos_calzados(sesion)
-    asignadas = await _politicas(sesion, fecha_datos)
+    from abasto_api.compras.servicio import hoy  # noqa: PLC0415 -- servicio importa este módulo
+
+    asignadas = await _politicas(sesion, fecha_de_vigencia(fecha_datos, hoy()))
     nombres = {str(s.id): s.nombre for s in await sesion.execute(text("SELECT id, nombre FROM abasto.sucursal"))}
     codigos = {str(p.id): p.codigo for p in await sesion.execute(text("SELECT id, codigo FROM abasto.producto"))}
     items = []
@@ -368,6 +370,16 @@ async def _politicas(sesion: AsyncSession, fecha_datos: date) -> list[Any]:
         )
     )
     return politicas_vigentes(list(filas), fecha_datos)
+
+
+def fecha_de_vigencia(fecha_datos: date, hoy: date) -> date:
+    """La fecha contra la que se mira `vigente_desde`: el día en que se decide la compra, no el de los últimos datos.
+
+    Los datos casi siempre son de ayer o antes (la carga es diaria, semanal o mensual). Una marca «No reponer» hecha hoy con la
+    fecha propuesta (hoy) debe regir en el cálculo de hoy; si se comparara con la fecha de los datos, el producto se seguiría
+    sugiriendo hasta la próxima carga.
+    """
+    return max(fecha_datos, hoy)
 
 
 def politicas_vigentes(politicas: Sequence[Any], fecha_datos: date) -> list[Any]:

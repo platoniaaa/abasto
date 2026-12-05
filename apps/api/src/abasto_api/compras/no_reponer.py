@@ -27,8 +27,10 @@ TEXTO_OTRA_REGLA: Final = (
 )
 TEXTO_FALTA_MOTIVO: Final = "Cuéntanos en pocas palabras por qué no lo repones."
 
-ES_NO_REPONER: Final = "alcance = 'producto' AND modo = 'no_comprar' AND motivo_codigo IS NOT NULL AND eliminado_en IS NULL"
-"""Filtro SQL de las reglas «No reponer» vigentes (una `no_comprar` de producto sin código es una regla de antes)."""
+ES_NO_REPONER: Final = "alcance = 'producto' AND modo = 'no_comprar' AND eliminado_en IS NULL"
+"""Filtro SQL de las reglas «No reponer» vigentes. Incluye las `no_comprar` de producto creadas antes en Configuración > Reglas
+(con su motivo, sin código ni fecha): el motor ya las trata como «No reponer», así que la pantalla las muestra igual y se
+pueden completar."""
 
 
 class NoReponerMarca(BaseModel):
@@ -40,6 +42,8 @@ class NoReponerMarca(BaseModel):
     desde: date | None
     sucursal_id: UUID | None
     sucursal: str | None = None
+    aviso: str | None = None
+    """Solo en la marca de toda la empresa: las sucursales donde otra regla del producto manda y Abasto lo sigue reponiendo."""
 
 
 def marca_de(fila: Any) -> NoReponerMarca | None:
@@ -86,10 +90,39 @@ async def _producto_existente(sesion: AsyncSession, producto_id: UUID) -> None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
 
 
+_REGLAS_DE_SUCURSAL_QUE_MANDAN = text(
+    """
+    SELECT s.nombre FROM abasto.politica_asignada pa JOIN abasto.sucursal s ON s.id = pa.sucursal_id
+     WHERE pa.eliminado_en IS NULL AND pa.alcance = 'producto' AND pa.producto_id = :producto
+       AND pa.sucursal_id IS NOT NULL AND pa.modo IS NOT NULL AND pa.modo <> 'no_comprar'
+     ORDER BY s.nombre
+    """
+)
+
+
+def texto_aviso_sucursales(sucursales: list[str]) -> str | None:
+    """El aviso de la marca de toda la empresa cuando en alguna sucursal manda otra regla más específica del producto."""
+    if not sucursales:
+        return None
+    if len(sucursales) == 1:
+        donde = f"En {sucursales[0]} manda otra regla de este producto"
+    else:
+        donde = f"En {', '.join(sucursales[:-1])} y {sucursales[-1]} mandan otras reglas de este producto"
+    return f"{donde}: ahí Abasto lo sigue reponiendo. Cámbiala en Configuración > Reglas o marca No reponer en esa sucursal."
+
+
+async def _aviso_empresa(sesion: AsyncSession, producto_id: UUID) -> str | None:
+    filas = await sesion.execute(_REGLAS_DE_SUCURSAL_QUE_MANDAN, {"producto": producto_id})
+    return texto_aviso_sucursales([f.nombre for f in filas])
+
+
 async def marcas(sesion: AsyncSession, producto_id: UUID) -> list[NoReponerMarca]:
     """Las marcas «No reponer» vigentes del producto: la de toda la empresa primero y luego las de cada sucursal."""
     await _producto_existente(sesion, producto_id)
-    return [NoReponerMarca(**f._mapping) for f in await sesion.execute(text(_MARCAS), {"producto": producto_id})]
+    salida = [NoReponerMarca(**f._mapping) for f in await sesion.execute(text(_MARCAS), {"producto": producto_id})]
+    if salida and salida[0].sucursal_id is None:
+        salida[0].aviso = await _aviso_empresa(sesion, producto_id)
+    return salida
 
 
 def _auditable(fila: Any) -> dict[str, Any]:
@@ -107,8 +140,9 @@ async def marcar(
 ) -> NoReponerMarca:
     """Marca el producto como «No reponer» en toda la empresa o en una sucursal.
 
-    Si ya está marcado en ese alcance, actualiza el motivo y la fecha. Si en ese alcance hay otra regla (otro modo, CSL o piso),
-    responde 409: no se pisa una regla que la persona armó con otro fin.
+    Si ya está marcado en ese alcance (también con una `no_comprar` de antes, sin código), la reutiliza: actualiza el motivo y
+    la fecha. Si en ese alcance hay otra regla (otro modo, CSL o piso), responde 409: no se pisa una regla que la persona armó
+    con otro fin. Si se marca en toda la empresa y en alguna sucursal manda otra regla del producto, la marca lo avisa.
     """
     motivo = motivo_de_la_regla(motivo_codigo, motivo_texto)
     from abasto_api.compras.servicio import hoy  # noqa: PLC0415 -- servicio importa productos, que importa este módulo
@@ -128,7 +162,7 @@ async def marcar(
             {"p": producto_id, "s": sucursal_id},
         )
     ).first()
-    if actual is not None and not (actual.modo == "no_comprar" and actual.motivo_codigo is not None):
+    if actual is not None and actual.modo != "no_comprar":
         raise ErrorAbasto(CodigoError.CONFLICTO_UNICIDAD, mensaje=TEXTO_OTRA_REGLA)
     datos = {"p": producto_id, "s": sucursal_id, "motivo": motivo, "codigo": motivo_codigo, "desde": desde}
     if actual is None:
@@ -154,7 +188,10 @@ async def marcar(
         ).one()
         antes = _auditable(actual)
     await registrar_auditoria(sesion, AccionAuditada.NO_REPONER_MARCADO, "politica_asignada", fila.id, antes, _auditable(fila))
-    return NoReponerMarca(politica_id=fila.id, motivo=motivo, motivo_codigo=motivo_codigo, desde=desde, sucursal_id=sucursal_id)
+    aviso = await _aviso_empresa(sesion, producto_id) if sucursal_id is None else None
+    return NoReponerMarca(
+        politica_id=fila.id, motivo=motivo, motivo_codigo=motivo_codigo, desde=desde, sucursal_id=sucursal_id, aviso=aviso
+    )
 
 
 async def deshacer(sesion: AsyncSession, politica_id: UUID) -> None:

@@ -1162,14 +1162,17 @@ _SUGERENCIAS = text(
                      ELSE true END
            LIMIT 1
       ) pol ON r.origen_politica IS NOT NULL AND r.origen_politica <> 'arbol'
-      -- La marca «No reponer» que rige en la sucursal (bloque 4): la de la sucursal gana a la de toda la empresa.
+      -- La marca «No reponer» (bloque 4), solo si fue la que mandó en esta fila: el motor dejó el modo `no_comprar` desde el
+      -- alcance de producto (con o sin sucursal). Así no aparece la etiqueta donde otra regla de la sucursal le ganó, ni con
+      -- una marca que todavía no rige (fecha futura). También cuenta una `no_comprar` de antes, sin código.
       LEFT JOIN LATERAL (
           SELECT nrp.motivo, nrp.vigente_desde, nrp.sucursal_id FROM abasto.politica_asignada nrp
            WHERE nrp.eliminado_en IS NULL AND nrp.alcance = 'producto' AND nrp.modo = 'no_comprar'
-             AND nrp.motivo_codigo IS NOT NULL AND nrp.producto_id = r.producto_id
-             AND (nrp.sucursal_id IS NULL OR nrp.sucursal_id = r.sucursal_id)
-           ORDER BY nrp.sucursal_id NULLS LAST LIMIT 1
-      ) nr ON true
+             AND nrp.producto_id = r.producto_id
+             AND CASE WHEN r.origen_politica = 'producto_sucursal' THEN nrp.sucursal_id = r.sucursal_id
+                      ELSE nrp.sucursal_id IS NULL END
+           LIMIT 1
+      ) nr ON r.modo = 'no_comprar' AND r.origen_politica IN ('producto', 'producto_sucursal')
      WHERE r.corrida_id = :corrida
      ORDER BY r.es_riesgo_quiebre DESC, coalesce(a.cantidad, r.sugerido) * coalesce(r.costo_unitario_clp, 0) DESC,
               p.codigo, s.nombre

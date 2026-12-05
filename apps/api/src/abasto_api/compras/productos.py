@@ -282,11 +282,12 @@ _LISTA: Final = (
           FROM abasto.producto p
           LEFT JOIN abasto.producto_proveedor pp ON pp.producto_id = p.id AND pp.es_principal AND pp.eliminado_en IS NULL
           LEFT JOIN abasto.proveedor pv ON pv.id = pp.proveedor_id
-          -- «No reponer» (bloque 4): la de toda la empresa primero; si no, la de alguna sucursal.
+          -- «No reponer» (bloque 4) que ya rige: la de toda la empresa primero; si no, la de alguna sucursal. Una marca con
+          -- fecha futura todavía no sale en la lista (la ficha sí la muestra con su fecha).
           LEFT JOIN LATERAL (
               SELECT pa.motivo, pa.vigente_desde, pa.sucursal_id FROM abasto.politica_asignada pa
-               WHERE pa.eliminado_en IS NULL AND pa.alcance = 'producto' AND pa.modo = 'no_comprar'
-                 AND pa.motivo_codigo IS NOT NULL AND pa.producto_id = p.id
+               WHERE pa.eliminado_en IS NULL AND pa.alcance = 'producto' AND pa.modo = 'no_comprar' AND pa.producto_id = p.id
+                 AND (pa.vigente_desde IS NULL OR pa.vigente_desde <= (now() AT TIME ZONE 'America/Santiago')::date)
                ORDER BY pa.sucursal_id NULLS FIRST LIMIT 1
           ) nr ON true
          WHERE p.eliminado_en IS NULL
