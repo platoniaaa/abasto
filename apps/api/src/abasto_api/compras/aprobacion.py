@@ -6,8 +6,9 @@ uso con vencimiento. Responder «dale» por ese enlace aprueba con el mismo cont
 persona, `ordenes_compra.aprobar`, que sea una de las aprobadoras y la misma marca `confirmacion = "dale"`. La RLS de
 `orden_compra` hace que un enlace de otra empresa no se encuentre. Nada sale al proveedor sin esa aprobación.
 
-Se guarda solo el SHA-256 del token; cualquier respuesta por el enlace («dale», «Ahora no» o el «dale» de quien solo pide la
-aprobación) lo borra, así que un enlace usado no vuelve a servir.
+El enlace es de cada persona y de lo que se le preguntó (`pregunta_compra.referencia_hash`, solo su SHA-256): cualquier respuesta
+de esa persona lo borra, lo que responde otra no lo toca, y si la orden cambió de monto o de productos desde que se le preguntó
+(Abasto la rehízo o el Comprador la ajustó) ya no aprueba lo nuevo.
 """
 
 import hashlib
@@ -67,15 +68,17 @@ async def canales_permitidos(sesion: AsyncSession) -> tuple[str, ...]:
     return CANALES if await funcion_habilitada(sesion, ClaveFuncion.CANALES_MENSAJERIA) else CANALES_SOLO_APP
 
 
-async def leer(sesion: AsyncSession) -> ConfigAprobacion:
-    """La configuración vigente. Si el plan ya no permite el canal guardado (bajó de plan o venció la prueba), rige `app`."""
+async def leer(sesion: AsyncSession, *, bloquear: bool = False) -> ConfigAprobacion:
+    """La configuración vigente. Si el plan ya no permite el canal guardado (bajó de plan o venció la prueba), rige `app`.
+
+    `bloquear` toma la fila de la empresa (`FOR UPDATE`): para guardar, de modo que la revisión que se compara sea la última."""
     f = (
         await sesion.execute(
             text(
                 "SELECT abastin_canal_aprobacion AS canal, abastin_aprobadores AS aprobadores, "
                 "abastin_monto_maximo_clp AS monto, abastin_dias_revision AS dias, abastin_revision_hora AS hora, "
                 "abastin_revision_ultima_en AS ultima_en, abastin_aprobacion_revision AS revision "
-                "FROM abasto.empresa WHERE id = app.empresa_actual()"
+                "FROM abasto.empresa WHERE id = app.empresa_actual()" + (" FOR UPDATE" if bloquear else "")
             )
         )
     ).one()
@@ -129,7 +132,7 @@ async def guardar(
             raise ErrorAbasto(
                 CodigoError.VALIDACION, mensaje="Solo pueden aprobar personas de tu empresa con permiso para aprobar órdenes."
             )
-    antes = await leer(sesion)
+    antes = await leer(sesion, bloquear=True)
     if revision is not None:
         comprobar_revision(antes.revision, revision)
     await sesion.execute(
@@ -320,33 +323,44 @@ async def _puede_abrir(sesion: AsyncSession, usuario_id: UUID) -> None:
     raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje="El dueño no te dejó como persona que aprueba los pedidos de Abasto.")
 
 
-async def buscar_enlace(sesion: AsyncSession, token: str, usuario_id: UUID) -> EnlaceVigente:
-    """La propuesta del enlace, si sigue vigente y la persona puede abrirla. La RLS deja fuera las de otras empresas."""
+_ENLACE_DE_LA_PERSONA = """
+    SELECT o.id, o.numero, o.monto_total_clp, pv.nombre AS proveedor, q.monto_clp AS monto_preguntado,
+           q.productos AS productos_preguntados,
+           (SELECT count(*) FROM abasto.orden_compra_linea l WHERE l.orden_compra_id = o.id) AS productos
+      FROM abasto.pregunta_compra q
+      JOIN abasto.orden_compra o ON o.id = q.orden_compra_id
+      JOIN abasto.proveedor pv ON pv.id = o.proveedor_id
+     WHERE {donde} AND q.usuario_id = :u AND q.respondida_en IS NULL AND q.referencia_hash IS NOT NULL AND q.vence_en > now()
+       AND o.origen = 'abastin' AND o.estado = ANY(CAST(:estados AS text[]))
+     ORDER BY q.dia DESC LIMIT 1 FOR UPDATE OF o
+"""
+TEXTO_ORDEN_CAMBIO: Final = (
+    "Esta orden cambió desde que te preguntamos (otro monto o otros productos). Revísala en Abasto y responde ahí."
+)
+
+
+async def _enlace_vigente(sesion: AsyncSession, donde: str, parametros: dict[str, Any], usuario_id: UUID) -> EnlaceVigente:
+    """La pregunta de esta persona que sigue sin responder, con su enlace vigente y la orden tal como se le preguntó.
+
+    El enlace es de la persona y de lo que se le preguntó: si la orden cambió de monto o de productos después (Abasto la rehízo
+    o el Comprador la ajustó), no aprueba lo nuevo, que la persona no vio."""
     fila = (
         await sesion.execute(
-            text(
-                "SELECT o.id, o.numero, o.monto_total_clp, pv.nombre AS proveedor FROM abasto.orden_compra o "
-                "JOIN abasto.proveedor pv ON pv.id = o.proveedor_id "
-                "WHERE o.aprobacion_token_hash = :h AND o.aprobacion_token_vence_en > now() AND o.origen = 'abastin' "
-                "AND o.estado = ANY(CAST(:estados AS text[])) FOR UPDATE OF o"
-            ),
-            {"h": hash_de(token), "estados": list(comprador.ESTADOS_PROPUESTA)},
+            text(_ENLACE_DE_LA_PERSONA.format(donde=donde)),
+            {**parametros, "u": usuario_id, "estados": list(comprador.ESTADOS_PROPUESTA)},
         )
     ).first()
     if fila is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=TEXTO_ENLACE_INVALIDO)
     await _puede_abrir(sesion, usuario_id)
+    if fila.monto_total_clp != fila.monto_preguntado or int(fila.productos) != int(fila.productos_preguntados):
+        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje=TEXTO_ORDEN_CAMBIO)
     return EnlaceVigente(fila.id, fila.numero, fila.proveedor, comprador.texto_clp(fila.monto_total_clp))
 
 
-async def _quemar_si_no_aprobo(sesion: AsyncSession, hecho: Any) -> None:
-    """El enlace de la orden es de un solo uso con cualquier respuesta, no solo con «dale» (que ya lo quema al aprobar).
-
-    «Ahora no» o el «dale» de quien no aprueba (pide la aprobación) también lo dejan sin efecto: el mismo enlace, reenviado o
-    vuelto a abrir, no sirve para aprobar después. El día siguiente Abasto deja uno nuevo si vuelve a preguntar.
-    """
-    if hecho.respuesta != "dale":
-        await comprador.quemar_enlace(sesion, hecho.orden_id)
+async def buscar_enlace(sesion: AsyncSession, token: str, usuario_id: UUID) -> EnlaceVigente:
+    """La propuesta del enlace de esta persona, si sigue vigente. La RLS deja fuera las de otras empresas."""
+    return await _enlace_vigente(sesion, "q.referencia_hash = :h", {"h": hash_de(token)}, usuario_id)
 
 
 Resuelta = Literal["aprobada", "pospuesta", "aprobacion_pedida"]
@@ -391,7 +405,6 @@ async def responder(
         texto_libre=texto_libre,
         canal=canal,
     )
-    await _quemar_si_no_aprobo(sesion, hecho)
     return _RESUELTA[hecho.respuesta], hecho.envio, enlace
 
 
@@ -426,22 +439,8 @@ async def nuevo_aviso_canal(sesion: AsyncSession, canal: str, usuario_id: UUID, 
 
 
 async def buscar_por_orden(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> EnlaceVigente:
-    """Como `buscar_enlace`, pero por la OC del `aviso_canal`: la propuesta debe seguir con su enlace vigente (no usada)."""
-    fila = (
-        await sesion.execute(
-            text(
-                "SELECT o.id, o.numero, o.monto_total_clp, pv.nombre AS proveedor FROM abasto.orden_compra o "
-                "JOIN abasto.proveedor pv ON pv.id = o.proveedor_id "
-                "WHERE o.id = :id AND o.aprobacion_token_hash IS NOT NULL AND o.aprobacion_token_vence_en > now() "
-                "AND o.origen = 'abastin' AND o.estado = ANY(CAST(:estados AS text[])) FOR UPDATE OF o"
-            ),
-            {"id": orden_id, "estados": list(comprador.ESTADOS_PROPUESTA)},
-        )
-    ).first()
-    if fila is None:
-        raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=TEXTO_ENLACE_INVALIDO)
-    await _puede_abrir(sesion, usuario_id)
-    return EnlaceVigente(fila.id, fila.numero, fila.proveedor, comprador.texto_clp(fila.monto_total_clp))
+    """Como `buscar_enlace`, pero por la OC del `aviso_canal`: la persona debe tener su pregunta sin responder y vigente."""
+    return await _enlace_vigente(sesion, "o.id = :orden", {"orden": orden_id}, usuario_id)
 
 
 def palabra_de(respuesta: str) -> Literal["dale", "no"] | None:
@@ -515,5 +514,4 @@ async def responder_por_aviso(
         puede_aprobar=puede_aprobar,
         canal=canal,
     )
-    await _quemar_si_no_aprobo(sesion, hecho)
     return _RESUELTA[hecho.respuesta], hecho.envio, enlace

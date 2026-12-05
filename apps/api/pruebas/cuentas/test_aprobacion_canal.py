@@ -107,10 +107,11 @@ def test_whatsapp_dale_aprueba_y_el_enlace_es_de_un_solo_uso(
     (msj,) = [m for m in mensajes if m["orden_id"] == uno["id"]]
     token = _token(msj)
 
-    # El Comprador no aprueba por enlace (mismo permiso que el botón); sin la marca «dale» tampoco.
+    # El enlace es de la persona a quien se le preguntó: otra persona de la empresa, aunque sea Compradora, no lo encuentra.
     comprador = cuentas.persona("carla.canal2@abasto.test", "Carla Compras")
     cuentas.miembro(empresa, comprador, "comprador")
-    assert _responder(cuentas, cuentas.cabeceras(comprador, empresa), token).status_code == 403
+    assert _responder(cuentas, cuentas.cabeceras(comprador, empresa), token).status_code == 404
+    # Sin la marca «dale» tampoco aprueba.
     assert _responder(cuentas, cab, token, confirmacion=None).status_code == 422
     # Otra empresa no encuentra el enlace (la RLS lo deja fuera).
     _, cab_otra = _empresa(cuentas, "Canal Dos Otra", "otra.canal2@abasto.test")
@@ -150,7 +151,7 @@ def test_enlace_vencido_rechazado_y_monto_maximo(cuentas: Any, whatsapp: WhatsAp
     _revisar(cuentas, cab)
     (primero, *_) = whatsapp.leer(empresa)
     cuentas.ejecutar(
-        "UPDATE abasto.orden_compra SET aprobacion_token_vence_en = now() - interval '1 minute' WHERE id = %(o)s",
+        "UPDATE abasto.pregunta_compra SET vence_en = now() - interval '1 minute' WHERE orden_compra_id = %(o)s",
         o=primero["orden_id"],
     )
     assert _responder(cuentas, cab, _token(primero)).status_code == 404
@@ -233,8 +234,9 @@ def test_ajuste_del_comprador_anula_el_enlace_y_respeta_el_maximo(cuentas: Any, 
         ruta, json={"cantidad": "999999", "motivo": "Viene la temporada"}, headers=_con_revision(cuentas, ruta, cab)
     )
     assert r.status_code == 204, r.text
-    # El enlace del mensaje quedó sin efecto.
-    assert _responder(cuentas, cab, _token(msj)).status_code == 404
+    # El enlace del mensaje quedó sin efecto: está atado al monto que se preguntó y la orden ya es otra.
+    r = _responder(cuentas, cab, _token(msj))
+    assert r.status_code == 409 and "cambió desde que te preguntamos" in r.json()["error"]["mensaje"], r.text
     # Y por la app tampoco se aprueba sobre el máximo.
     r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{orden_id}/aprobar", json={"confirmacion": "dale"}, headers=cab)
     assert r.status_code == 409, r.text
@@ -268,5 +270,4 @@ def test_la_ruta_de_oc_respeta_el_maximo_y_quema_el_enlace_de_una_propuesta(cuen
     assert r.status_code == 409 and "monto máximo" in r.json()["error"]["mensaje"]
     cuentas.ejecutar("UPDATE abasto.empresa SET abastin_monto_maximo_clp = NULL WHERE id = %(e)s", e=empresa)
     assert cuentas.cliente.post(f"/api/v1/ordenes/{orden}/aprobar", headers=cab).status_code == 204
-    assert cuentas.valor("SELECT aprobacion_token_hash FROM abasto.orden_compra WHERE id = %(o)s", o=orden) is None
     assert _responder(cuentas, cab, _token(primero)).status_code == 404

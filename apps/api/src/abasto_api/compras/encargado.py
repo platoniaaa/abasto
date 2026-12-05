@@ -98,6 +98,10 @@ _EMPRESA = text(
 )
 
 
+_EMPRESA_BLOQUEADA = text(str(_EMPRESA) + " FOR UPDATE")
+"""Para guardar: la fila de la empresa se bloquea antes de comparar la revisión, así dos guardados a la vez no pasan los dos."""
+
+
 async def miembros(sesion: AsyncSession) -> list[Miembro]:
     """Las personas activas que pueden ser encargadas de compras (la RLS deja solo las de la empresa del contexto)."""
     return [
@@ -125,7 +129,7 @@ async def guardar(
     validos = {m.id for m in await miembros(sesion)}
     if principal not in validos or (reemplazo is not None and reemplazo not in validos):
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_ROL_INVALIDO)
-    antes = (await sesion.execute(_EMPRESA)).one()
+    antes = (await sesion.execute(_EMPRESA_BLOQUEADA)).one()
     if revision_vista is not None:
         comprobar_revision(antes.revision, revision_vista)
     await sesion.execute(

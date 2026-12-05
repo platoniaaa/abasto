@@ -238,6 +238,7 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
         "traslado",
         "politica_asignada",
         "compra_calzada",
+        "pregunta_compra",
         "reunion",
         "cobro",
     ):
@@ -251,13 +252,13 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
     def de(tabla: str) -> str:
         return str(cuentas.valor(f"SELECT id FROM abasto.{tabla} WHERE empresa_id = %(e)s LIMIT 1", e=a))  # noqa: S608
 
-    # El enlace de aprobación de una OC de A (05 §3.15.2): Beto no debe encontrarlo.
+    # El enlace de aprobación de una pregunta de A (05 §3.15.2): Beto no debe encontrarlo.
     token = "barrido-" + uuid4().hex
     cuentas.ejecutar(
-        "UPDATE abasto.orden_compra SET aprobacion_token_hash = encode(sha256(convert_to(%(t)s, 'UTF8')), 'hex'), "
-        "aprobacion_token_vence_en = now() + interval '1 day' WHERE id = %(o)s",
+        "UPDATE abasto.pregunta_compra SET referencia_hash = encode(sha256(convert_to(%(t)s, 'UTF8')), 'hex'), "
+        "vence_en = now() + interval '1 day' WHERE empresa_id = %(e)s",
         t=token,
-        o=de("orden_compra"),
+        e=a,
     )
     # Una carga en dos pasos de A, a medio subir (02 RF-DAT-040): Beto no debe verla, analizarla ni subirle partes.
     carga = cuentas.valor(

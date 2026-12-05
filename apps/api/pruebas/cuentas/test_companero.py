@@ -7,11 +7,14 @@ los dos días hábiles. Nada sale al proveedor sin el «dale» de una persona qu
 """
 
 import asyncio
+import threading
+import time
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+import psycopg
 import pytest
 from cuentas.test_aprobacion_canal import _con_correo_pv1, _config, _empresa
 from cuentas.test_canales_b10 import _admin, _boton, _texto, _verificar_whatsapp, _webhook, whatsapp  # noqa: F401
@@ -464,3 +467,159 @@ def test_el_resumen_por_correo_no_duplica_el_mensaje_de_abasto(cuentas: Any) -> 
     resumenes = [e for e in envios if e.plantilla == "resumen_matutino"]
     # La encargada recibe solo el mensaje de Abasto, a la hora de la revisión.
     assert admin.usuario_id not in {e.usuario_id for e in resumenes}
+
+
+def _tokens_de_aprobar(cuentas: Any) -> dict[str, list[str]]:
+    """Los enlaces «Dale» de los correos de Abasto, por destinatario y en el orden en que salieron."""
+    salida: dict[str, list[str]] = {}
+    for c in cuentas.correos():
+        if c["tipo"] == "abastin_aprobacion":
+            for e in c["enlaces"]:
+                if "/aprobar/" in e:
+                    salida.setdefault(c["destinatario"], []).append(e.rsplit("/", 1)[-1])
+    return salida
+
+
+def _responder_enlace(cuentas: Any, cab: dict[str, str], token: str, respuesta: str) -> Any:
+    cuerpo = {"token": token, "respuesta": respuesta, "canal": "correo"}
+    if respuesta == "dale":
+        cuerpo["confirmacion"] = "dale"
+    return cuentas.cliente.post("/api/v1/abastin/aprobacion/responder", json=cuerpo, headers=cab)
+
+
+@pytest.mark.bd
+def test_lo_que_responde_una_persona_no_quema_el_enlace_de_la_otra(cuentas: Any) -> None:
+    """Hallazgo 13: el enlace es de cada persona; la respuesta del encargado no le quita el suyo al reemplazo."""
+    empresa, cab = _empresa(cuentas, "Compañero Trece", "companero13@abasto.test")
+    assert _config(cuentas, cab, canal="correo").status_code == 200
+    admin = _admin(cuentas, empresa)
+    carla = cuentas.persona("carla.companero13@abasto.test", "Carla Compras")
+    cuentas.miembro(empresa, carla, "comprador")
+    cab_c = cuentas.cabeceras(carla, empresa)
+    assert _guardar_encargado(cuentas, cab, carla.usuario_id, admin.usuario_id).status_code == 200
+    _revisar(cuentas, cab)
+    # Al día siguiente sin respuesta, la re-pregunta les llega a los dos con enlaces propios.
+    cuentas.ejecutar("UPDATE abasto.pregunta_compra SET dia = dia - 1 WHERE empresa_id = %(e)s", e=empresa)
+    _revisar(cuentas, cab)
+    tokens = _tokens_de_aprobar(cuentas)
+    de_carla, del_admin = tokens[carla.correo][-2:], tokens[admin.correo]
+    assert len(del_admin) == 2 and not set(de_carla) & set(del_admin)
+    # El Administrador lee el suyo para saber de qué orden es.
+    numero = cuentas.cliente.post("/api/v1/abastin/aprobacion/enlace", json={"token": del_admin[0]}, headers=cab).json()["numero"]
+    carla_misma = next(
+        t
+        for t in de_carla
+        if cuentas.cliente.post("/api/v1/abastin/aprobacion/enlace", json={"token": t}, headers=cab_c).json()["numero"] == numero
+    )
+    # Carla dice «Ahora no» y su «dale» posterior no sirve, pero el enlace del Administrador sigue vivo y aprueba.
+    assert _responder_enlace(cuentas, cab_c, carla_misma, "no").status_code == 200
+    assert _responder_enlace(cuentas, cab_c, carla_misma, "dale").status_code == 404
+    r = _responder_enlace(cuentas, cab, del_admin[0], "dale")
+    assert r.status_code == 200 and r.json()["resultado"] == "aprobada", r.text
+
+
+@pytest.mark.bd
+def test_el_enlace_no_aprueba_una_orden_que_cambio_de_monto(cuentas: Any) -> None:
+    """Hallazgo 16: rehacer o ajustar la orden no deja viva la aprobación de lo que la persona ya no está viendo."""
+    empresa, cab = _empresa(cuentas, "Compañero Dieciséis", "companero16@abasto.test")
+    assert _config(cuentas, cab, canal="correo").status_code == 200
+    _revisar(cuentas, cab)
+    (token, *_) = _tokens_de_aprobar(cuentas)[next(iter(_tokens_de_aprobar(cuentas)))]
+    orden = cuentas.cliente.post("/api/v1/abastin/aprobacion/enlace", json={"token": token}, headers=cab).json()
+    cuentas.ejecutar(
+        "UPDATE abasto.orden_compra SET monto_total_clp = monto_total_clp + 1000 WHERE empresa_id = %(e)s AND numero = %(n)s",
+        e=empresa,
+        n=orden["numero"],
+    )
+    r = _responder_enlace(cuentas, cab, token, "dale")
+    assert r.status_code == 409 and "cambió desde que te preguntamos" in r.json()["error"]["mensaje"], r.text
+    assert cuentas.cliente.post("/api/v1/abastin/aprobacion/enlace", json={"token": token}, headers=cab).status_code == 409
+    assert (
+        cuentas.valor(
+            "SELECT estado FROM abasto.orden_compra WHERE empresa_id = %(e)s AND numero = %(n)s", e=empresa, n=orden["numero"]
+        )
+        == "borrador"
+    )
+
+
+@pytest.mark.bd
+def test_el_boton_de_whatsapp_no_aprueba_una_orden_que_cambio_de_monto(cuentas: Any, whatsapp: WhatsAppSimulado) -> None:  # noqa: F811
+    empresa, cab = _empresa(cuentas, "Compañero Dieciséis WA", "companero16wa@abasto.test")
+    admin = _admin(cuentas, empresa)
+    _verificar_whatsapp(cuentas, whatsapp, empresa, admin, cab)
+    assert _config(cuentas, cab, canal="whatsapp").status_code == 200
+    _revisar(cuentas, cab)
+    (aviso, *_) = [m for m in whatsapp.leer(empresa) if "Si respondes «dale»" in m["texto"]]
+    cuentas.ejecutar(
+        "UPDATE abasto.orden_compra SET monto_total_clp = monto_total_clp + 1000 WHERE id = %(o)s", o=aviso["orden_id"]
+    )
+    _webhook(cuentas, [_boton(aviso["referencia"], "dale")])
+    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=aviso["orden_id"]) == "borrador"
+
+
+@pytest.mark.bd
+def test_si_el_encargado_no_aprueba_y_su_reemplazo_si_a_el_le_llega_la_orden_por_aprobar(cuentas: Any) -> None:
+    """Hallazgo 15: antes no se le preguntaba a nadie y la orden quedaba parada sin aviso."""
+    empresa, cab = _empresa(cuentas, "Compañero Quince", "companero15@abasto.test")
+    admin = _admin(cuentas, empresa)
+    carla = cuentas.persona("carla.companero15@abasto.test", "Carla Compras")
+    cuentas.miembro(empresa, carla, "comprador")
+    cab_c = cuentas.cabeceras(carla, empresa)
+    assert _guardar_encargado(cuentas, cab, carla.usuario_id, admin.usuario_id).status_code == 200
+    _revisar(cuentas, cab)
+    orden = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]["id"]
+    assert _responder(cuentas, cab_c, orden, "dale").json()["respuesta"] == "pidio_aprobacion"
+    cuentas.ejecutar("UPDATE abasto.pregunta_compra SET dia = dia - 1 WHERE empresa_id = %(e)s", e=empresa)
+    _revisar(cuentas, cab)
+    nuevas = [f for f in _preguntas(cuentas, empresa) if str(f[0]) == orden and f[2] == servicio.hoy()]
+    assert [(f[1], f[3]) for f in nuevas] == [(admin.usuario_id, 1)]
+    assert orden in {p["orden_id"] for p in cuentas.cliente.get(MATUTINO, headers=cab).json()["preguntas"]}
+
+
+@pytest.mark.bd
+def test_dos_guardados_a_la_vez_con_la_misma_revision_no_pisan_al_primero(cuentas: Any) -> None:
+    """Hallazgo 14: la revisión se compara con la fila bloqueada; el que llega segundo recibe 412 y no pisa al primero."""
+    empresa, cab = _empresa(cuentas, "Compañero Catorce", "companero14@abasto.test")
+    admin = _admin(cuentas, empresa)
+    carla = cuentas.persona("carla.companero14@abasto.test", "Carla Compras")
+    cuentas.miembro(empresa, carla, "comprador")
+    vista = cuentas.cliente.get(ENCARGADO, headers=cab).json()["revision"]
+    aprobacion = cuentas.cliente.get("/api/v1/abastin/aprobacion", headers=cab).json()
+    cuerpo_aprobacion = {k: aprobacion[k] for k in ("canal", "aprobadores", "monto_maximo_clp", "dias", "hora")}
+    respuestas: dict[str, Any] = {}
+    with psycopg.connect(cuentas.base.admin) as otra:  # el primer guardado: toma la fila, sube la revisión y confirma después
+        otra.execute("SELECT 1 FROM abasto.empresa WHERE id = %s FOR UPDATE", (empresa,))
+        otra.execute(
+            "UPDATE abasto.empresa SET abastin_aprobacion_revision = abastin_aprobacion_revision + 1, "
+            "encargado_compras_id = %s WHERE id = %s",
+            (admin.usuario_id, empresa),
+        )
+        hilos = [
+            threading.Thread(
+                target=lambda: respuestas.__setitem__(
+                    "encargado",
+                    cuentas.cliente.put(
+                        ENCARGADO,
+                        json={"principal_id": str(carla.usuario_id), "reemplazo_id": None},
+                        headers={**cab, "If-Match": f'"{vista}"'},
+                    ),
+                )
+            ),
+            threading.Thread(
+                target=lambda: respuestas.__setitem__(
+                    "aprobacion",
+                    cuentas.cliente.put(
+                        "/api/v1/abastin/aprobacion", json=cuerpo_aprobacion, headers={**cab, "If-Match": f'"{vista}"'}
+                    ),
+                )
+            ),
+        ]
+        for hilo in hilos:
+            hilo.start()
+        time.sleep(2)
+        otra.commit()
+        for hilo in hilos:
+            hilo.join(30)
+    assert respuestas["encargado"].status_code == 412, respuestas["encargado"].text
+    assert respuestas["aprobacion"].status_code == 412, respuestas["aprobacion"].text
+    assert cuentas.valor("SELECT encargado_compras_id FROM abasto.empresa WHERE id = %(e)s", e=empresa) == admin.usuario_id

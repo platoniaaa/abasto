@@ -290,13 +290,21 @@ def test_los_enlaces_del_correo_dicen_lo_que_pasa_y_ajustar_queda_anotado() -> N
 
 
 def test_resumen_por_correo_un_mensaje_de_la_manana_aunque_el_ciclo_pase_antes() -> None:
-    from abasto_api.trabajos.correos_ciclo import recibe_resumen_por_correo
+    from types import SimpleNamespace
 
-    de_abasto = (PRINCIPAL, REEMPLAZO)
+    from abasto_api.trabajos.correos_ciclo import con_mensaje_de_abasto, recibe_resumen_por_correo
+
+    de_abasto = con_mensaje_de_abasto(
+        SimpleNamespace(
+            principal=SimpleNamespace(id=PRINCIPAL), reemplazo=SimpleNamespace(id=REEMPLAZO), ids=(PRINCIPAL, REEMPLAZO)
+        )
+    )
+    assert de_abasto == (PRINCIPAL,) and con_mensaje_de_abasto(None) == ()
     otro = UUID(int=9)
     # El encargado con correo: su mensaje de la mañana es el de Abasto, aunque la revisión sea más tarde que el ciclo.
     assert not recibe_resumen_por_correo(PRINCIPAL, "correo", de_abasto, True, set())
-    assert not recibe_resumen_por_correo(REEMPLAZO, "correo", de_abasto, True, set())
+    # Su reemplazo solo recibe el de Abasto los días con preguntas propias: los demás días necesita el resumen del ciclo.
+    assert recibe_resumen_por_correo(REEMPLAZO, "correo", de_abasto, True, set())
     # Si hoy Abasto no revisa, sí le llega el resumen.
     assert recibe_resumen_por_correo(PRINCIPAL, "correo", de_abasto, False, set())
     # Con WhatsApp propio (aunque la empresa elija correo), no por correo.

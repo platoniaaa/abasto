@@ -231,14 +231,22 @@ def _envio(
     )
 
 
+def con_mensaje_de_abasto(destinatarios: Any) -> tuple[UUID, ...]:
+    """Quienes seguro reciben el mensaje de la mañana de Abasto: el encargado de compras.
+
+    Su reemplazo solo lo recibe los días en que tiene preguntas propias (`matutino.avisos`), y eso no se sabe antes de la
+    revisión: los demás días necesita el resumen del ciclo."""
+    return () if destinatarios is None else (destinatarios.principal.id,)
+
+
 def recibe_resumen_por_correo(
     usuario_id: UUID, canal: str, de_abasto: Sequence[UUID], revisa_hoy: bool, ya_recibieron: set[UUID]
 ) -> bool:
     """Si a esta persona le toca el resumen de la mañana por correo (05 RF-ABA-153: un mensaje de la mañana por persona y día).
 
     No le toca si ya recibió hoy el mensaje de Abasto, si su canal es WhatsApp o Teams (ahí le habla Abasto), ni si es el
-    encargado de compras o su reemplazo con un canal propio (correo) y Abasto revisa hoy: su mensaje de la mañana es el de Abasto,
-    que sale a la hora de la revisión aunque este ciclo pase antes. Con «solo en la app» sigue recibiéndolo, como antes.
+    encargado de compras con un canal propio (correo) y Abasto revisa hoy: su mensaje de la mañana es el de Abasto, que sale a la
+    hora de la revisión aunque este ciclo pase antes. Con «solo en la app» sigue recibiéndolo, como antes.
     """
     if usuario_id in ya_recibieron or canal in CANALES_CON_MENSAJERIA:
         return False
@@ -333,7 +341,7 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
         if por_aprobar or quiebres or entregas:
             ya_recibieron = {UUID(str(f.usuario_id)) for f in await sesion.execute(_MATUTINO_DE_HOY, {"hoy": hoy})}
             destinatarios = await encargado.destinatarios_de_compras(sesion)
-            de_abasto = destinatarios.ids if destinatarios is not None else ()
+            de_abasto = con_mensaje_de_abasto(destinatarios)
             revisa_hoy = empresa.abastin_revision_hora is not None and hoy.isoweekday() in (empresa.abastin_dias_revision or ())
             aprobadores = await aprobacion.personas_que_aprueban(sesion)
             canales = await preferencia.canales_de_personas(sesion, [UUID(str(p.id)) for p in aprobadores])

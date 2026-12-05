@@ -339,12 +339,25 @@ async def canal_proveedor_de(sesion: AsyncSession, orden_id: UUID) -> str:
     return str(valor or "correo")
 
 
+def _grupo_que_aprueba(estado: str, destinatarios: Any, aprobadores: Mapping[UUID, Any]) -> tuple[UUID, ...] | None:
+    """A quién se le pregunta por una orden que espera el «dale» de un Administrador; `None` si rige lo de siempre.
+
+    Si el encargado aprueba, rige lo de siempre (él y, en la re-pregunta, su reemplazo). Si no, solo sirve preguntarles
+    a quienes sí aprueban: el reemplazo, si aprueba, y si no, todos los aprobadores. Antes, con un encargado que no aprueba y
+    un reemplazo que sí, no se le preguntaba a nadie."""
+    if estado != "por_aprobar" or destinatarios.principal.id in aprobadores:
+        return None
+    entre_los_suyos = tuple(u for u in destinatarios.ids if u in aprobadores)
+    return entre_los_suyos or tuple(aprobadores) or None
+
+
 async def preparar(sesion: AsyncSession, hoy: date | None = None) -> Preparacion:
     """Hace las preguntas de hoy por las órdenes que esperan (05 RF-ABA-152 y 153) y devuelve las recién hechas.
 
     Inserta con `ON CONFLICT DO NOTHING`: si ya se preguntó hoy a esa persona por esa orden (otra revisión, manual o automática),
-    no hace nada. A quien le llega por correo, WhatsApp o Teams le deja el enlace de aprobación de un solo uso de la orden
-    (`aprobacion_token_hash`), el enlace «Ahora no» de su pregunta y, en WhatsApp o Teams, la referencia de los botones.
+    no hace nada. A quien le llega por correo, WhatsApp o Teams le deja su enlace de un solo uso (el mismo para «Dale»,
+    «Ahora no» y «Quiero ajustarla», atado al monto y los productos que se le preguntaron) y, en WhatsApp o Teams, la
+    referencia de los botones.
 
     Una orden que espera el «dale» de un Administrador (`por_aprobar`) se le pregunta solo a quien puede aprobarla: al encargado
     o al reemplazo si aprueban y, si ninguno de los dos aprueba, a quienes aprueban.
@@ -371,9 +384,7 @@ async def preparar(sesion: AsyncSession, hoy: date | None = None) -> Preparacion
     hechas: list[PreguntaPreparada] = []
     esperas: dict[UUID, list[str]] = {}
     for propuesta in pendientes:
-        grupo: tuple[UUID, ...] | None = None
-        if propuesta.estado == "por_aprobar" and not any(u in aprobadores for u in destinatarios.ids):
-            grupo = tuple(aprobadores) or None
+        grupo = _grupo_que_aprueba(propuesta.estado, destinatarios, aprobadores)
         decision = decidir(propuesta.id, previas.get(propuesta.id, ()), destinatarios.principal.id, reemplazo, hoy, contar, grupo)
         productos = len(propuesta.lineas)
         if decision.con_espera:
@@ -385,6 +396,8 @@ async def preparar(sesion: AsyncSession, hoy: date | None = None) -> Preparacion
                 continue  # ya espera el «dale» de un Administrador: quien no aprueba no tiene qué responder
             persona = personas[uid]
             canal = canales[uid]
+            # El enlace de la persona: uno por pregunta, y es el mismo para «Dale», «Ahora no» y «Quiero ajustarla» de su correo.
+            # Lo que responde otra persona no lo quema.
             token_ahora_no = secrets.token_urlsafe(32) if canal.canal != "app" else None
             from abasto_api.compras.aprobacion import hash_de  # noqa: PLC0415 -- aprobacion importa este módulo
 
@@ -421,38 +434,32 @@ async def preparar(sesion: AsyncSession, hoy: date | None = None) -> Preparacion
                     canal.canal,
                     canal.destino,
                     token_ahora_no=token_ahora_no,
+                    token_aprobar=token_ahora_no,
                     canal_proveedor=propuesta.canal_pedido,
                     dias_esperando=decision.dias_esperando,
                     aprueba=uid in aprobadores,
                     envia=envia(plan_envia, propuesta.canal_pedido),
                 )
             )
-        hechas.extend(await _con_enlaces(sesion, nuevas))
+        hechas.extend(await _con_referencias(sesion, nuevas))
     return Preparacion(tuple(hechas), {u: tuple(v) for u, v in esperas.items()})
 
 
-async def _con_enlaces(sesion: AsyncSession, nuevas: list[PreguntaPreparada]) -> list[PreguntaPreparada]:
-    """El enlace de aprobación de la orden (uno por orden y pasada) y la referencia de los botones de cada persona."""
-    if not any(p.canal != "app" for p in nuevas):
-        return nuevas
+async def _con_referencias(sesion: AsyncSession, nuevas: list[PreguntaPreparada]) -> list[PreguntaPreparada]:
+    """La referencia de los botones «Dale» y «No» de cada persona que recibe por WhatsApp o Teams (`aviso_canal`).
+
+    El enlace de aprobación ya no es uno por orden: cada pregunta trae el suyo (`referencia_hash`), atado al monto y los
+    productos que se preguntaron. Lo que responde otra persona no lo quema y, si la orden cambia, no aprueba lo nuevo."""
     from dataclasses import replace  # noqa: PLC0415
 
     from abasto_api.compras import aprobacion  # noqa: PLC0415 -- aprobacion importa este módulo
 
-    token = secrets.token_urlsafe(32)
-    await sesion.execute(
-        text("UPDATE abasto.orden_compra SET aprobacion_token_hash = :h, aprobacion_token_vence_en = now() + :v WHERE id = :id"),
-        {"h": aprobacion.hash_de(token), "v": aprobacion.VIGENCIA_ENLACE, "id": nuevas[0].orden_id},
-    )
     salida = []
     for p in nuevas:
-        if p.canal == "app":
-            salida.append(p)
-            continue
-        referencia = None
         if p.canal in ("whatsapp", "teams") and p.destino:
             referencia = await aprobacion.nuevo_aviso_canal(sesion, p.canal, p.usuario_id, p.orden_id, p.destino)
-        salida.append(replace(p, token_aprobar=token, referencia=referencia))
+            p = replace(p, referencia=referencia)
+        salida.append(p)
     return salida
 
 
@@ -640,6 +647,14 @@ async def responder(
     ).first()
     if marcada is None:
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje=TEXTO_YA_RESPONDIDA)
+    # Responder gasta los enlaces de esta persona para esta orden (también el de una pregunta de ayer), y solo los suyos.
+    await sesion.execute(
+        text(
+            "UPDATE abasto.pregunta_compra SET referencia_hash = NULL "
+            "WHERE orden_compra_id = :o AND usuario_id = :u AND referencia_hash IS NOT NULL"
+        ),
+        {"o": orden_id, "u": usuario_id},
+    )
     await registrar_auditoria(
         sesion,
         AccionAuditada.ABASTIN_PREGUNTA_RESPONDIDA,
