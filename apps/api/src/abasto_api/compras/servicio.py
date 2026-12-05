@@ -17,6 +17,7 @@ from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras import fechas_especiales, hilos, motor_entrada, transito, traslados
 from abasto_api.compras import productos as productos_temporada
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
+from abasto_api.compras.lector import reparar_texto
 from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, MarcaTemporada, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
@@ -97,6 +98,21 @@ async def _sucursales(sesion: AsyncSession) -> tuple[dict[str, UUID], UUID | Non
     for fila in filas:
         mapa[normalizar(fila.codigo)] = fila.id
     return mapa, filas[0].id if filas else None
+
+
+def buscar_sucursal(mapa: dict[str, UUID], nombre: str) -> tuple[UUID | None, str | None]:
+    """(sucursal, nombre corregido). Se busca por el nombre o código tal cual viene (sin mayúsculas, espacios ni tildes). Si no
+    está y el nombre parece tener letras mal guardadas («BODEGA DAÃ‘ADOS»), se prueba con el corregido («BODEGA DAÑADOS»): si
+    calza, es la sucursal y el segundo valor dice con qué texto; si no, el segundo valor es lo que se propone a la persona."""
+    if (encontrada := mapa.get(normalizar(nombre))) is not None:
+        return encontrada, None
+    reparado = (reparar_texto(nombre) or "").strip() or None
+    if reparado is not None and (encontrada := mapa.get(normalizar(reparado))) is not None:
+        return encontrada, reparado
+    return None, reparado
+
+
+MAX_AVISOS_SUCURSAL: Final = 10
 
 
 def _codigo(texto: str) -> str:
@@ -443,9 +459,17 @@ async def _resolver_hechos(sesion: AsyncSession, lectura: Lectura) -> list[tuple
                 )
             )
         nombre = fila.get("sucursal")
-        sucursal = primera if nombre is None else sucursales.get(normalizar(nombre))
+        sucursal, reparada = (primera, None) if nombre is None else buscar_sucursal(sucursales, nombre)
         if sucursal is None:
-            lectura.errores.append(ErrorFila(numero, "Sucursal", f"No encontramos la sucursal {nombre}."))
+            sugerencia = f" (¿será {reparada}?)" if reparada else ""
+            lectura.errores.append(ErrorFila(numero, "Sucursal", f"No encontramos la sucursal {nombre}{sugerencia}."))
+        elif reparada:
+            aviso = (
+                f"La sucursal «{nombre}» del archivo parece tener letras mal guardadas: la reconocimos como «{reparada}», "
+                "que ya tienes."
+            )
+            if aviso not in lectura.avisos and len(lectura.avisos) < MAX_AVISOS_SUCURSAL:
+                lectura.avisos.append(aviso)
         fecha = fila.get("fecha")
         if fecha is not None and fecha > hoy():
             lectura.errores.append(ErrorFila(numero, "Fecha", "La fecha no puede ser posterior a hoy."))
@@ -609,7 +633,7 @@ async def pares_de_ventas(sesion: AsyncSession, filas: Sequence[dict[str, Any]])
     salida = []
     for fila in filas:
         codigo, nombre = fila.get("codigo_producto"), fila.get("sucursal")
-        sucursal = primera if nombre is None else sucursales.get(normalizar(nombre))
+        sucursal = primera if nombre is None else buscar_sucursal(sucursales, nombre)[0]
         ids = [] if codigo is None else productos.get(_codigo(codigo), [])
         salida.append(frozenset() if sucursal is None else frozenset((sucursal, p) for p in ids))
     return salida

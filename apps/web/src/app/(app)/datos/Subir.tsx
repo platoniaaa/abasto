@@ -149,7 +149,8 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
     }
     const a = estado.analisis;
     setAnalisis(a);
-    setOpciones({ hoja: a.hoja, fila_encabezado: a.fila_encabezado, mapeo: { ...mapeoInicial(a.columnas), ...cuerpo.mapeo }, fusiones: cuerpo.fusiones });
+    // La elección de las ventas sin Cantidad sigue puesta: con ella se revisó.
+    setOpciones({ hoja: a.hoja, fila_encabezado: a.fila_encabezado, mapeo: { ...mapeoInicial(a.columnas), ...cuerpo.mapeo }, fusiones: cuerpo.fusiones, ...(cuerpo.sin_cantidad ? { sin_cantidad: cuerpo.sin_cantidad } : {}) });
     setFase("revision");
   }
 

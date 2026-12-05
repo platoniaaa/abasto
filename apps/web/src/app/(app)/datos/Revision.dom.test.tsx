@@ -199,3 +199,70 @@ test("un stock con fecha en el archivo no pregunta", () => {
   expect(campoFecha()).toBeNull();
   expect(boton().disabled).toBe(false);
 });
+
+// --- Cargas sin trabas (04-12-2026): problemas agrupados, orden de las planillas, ventas sin Cantidad y fecha opcional
+
+test("los problemas se ven agrupados y lo que falta dejar listo va primero", () => {
+  const analisis: Analisis = {
+    ...LISTA,
+    tipo: "stock",
+    lista_para_confirmar: false,
+    total_errores: 56312,
+    errores: [{ fila: 2, columna: "Código producto", mensaje: "El producto X no existe. Súbelo primero en la planilla de productos." }],
+    grupos_errores: [
+      { tipo: "producto", columna: "Código producto", titulo: "Productos que no están en Abasto", texto: "28.156 filas con 900 códigos…", cantidad: 28156, distintos: 900, filas: [2, 3] },
+      { tipo: "sucursal", columna: "Sucursal", titulo: "Sucursales que no están creadas", texto: "28.156 filas de 2 sucursales…", cantidad: 28156, distintos: 2, filas: [2, 3] },
+    ],
+    aviso_orden: { titulo: "Primero sube tus productos y crea tus sucursales", texto: "No es un problema de los datos del archivo.", pasos: ["Sucursales: …", "Productos: …"], filas: 28156 },
+  };
+  act(() => raiz.render(<Vivo analisis={analisis} alConfirmar={vi.fn()} />));
+  expect(contenedor.querySelector('[role="alert"]')?.textContent).toContain("Primero sube tus productos y crea tus sucursales");
+  expect([...contenedor.querySelectorAll('[aria-label="Lo que falta dejar listo"] li')].map((l) => l.textContent)).toEqual(["Sucursales: …", "Productos: …"]);
+  expect(contenedor.textContent).toContain("56.312 problemas de 2 tipos");
+  expect(contenedor.querySelectorAll('[aria-label="Problemas por tipo"] li')).toHaveLength(2);
+  expect(contenedor.textContent).not.toContain("Fila 2:");
+  expect(boton().disabled).toBe(true);
+});
+
+test("las ventas sin Cantidad se omiten si no eliges otra cosa; dejarlas en cero pide revisar de nuevo", () => {
+  const alConfirmar = vi.fn();
+  act(() => raiz.render(<Vivo analisis={{ ...LISTA, sin_cantidad: { filas: 6051, eleccion: "omitir" } }} alConfirmar={alConfirmar} />));
+  expect(contenedor.textContent).toContain("6.051 filas de ventas vienen sin Cantidad");
+  expect(opcion("Omitir esas filas (no se guardan)").checked).toBe(true);
+  expect(boton().disabled).toBe(false);
+  act(() => opcion("Dejarlas en cero").click());
+  expect(boton().disabled).toBe(true);
+  expect([...contenedor.querySelectorAll("button")].some((b) => b.textContent === "Revisar con estos cambios")).toBe(true);
+});
+
+test("revisado con cero, se confirma con cero", () => {
+  const alConfirmar = vi.fn();
+  function ConCero() {
+    const [o, setO] = useState<Opciones>({ ...INICIAL, sin_cantidad: "cero" });
+    return <Revision archivo="v.xlsx" analisis={{ ...LISTA, sin_cantidad: { filas: 1, eleccion: "cero" } }} opciones={o} error={null} alCambiar={setO} alRevisar={vi.fn()} alConfirmar={alConfirmar} alDescartar={vi.fn()} />;
+  }
+  act(() => raiz.render(<ConCero />));
+  expect(opcion("Dejarlas en cero").checked).toBe(true);
+  act(() => boton().click());
+  expect(alConfirmar).toHaveBeenCalledWith({ ...INICIAL, sin_cantidad: "cero" });
+});
+
+test("con la fecha del stock opcional se confirma sin elegirla y dice que vale la de hoy", () => {
+  const aviso = "El archivo no trae Fecha: si no eliges otra, guardamos el stock con la de hoy, 04-12-2026.";
+  const analisis: Analisis = { ...SIN_FECHA, fecha_stock: { pregunta: PREGUNTA, maxima: "2026-12-04", opcional: true, por_omision: "2026-12-04", aviso } };
+  const alConfirmar = vi.fn();
+  act(() => raiz.render(<Vivo analisis={analisis} alConfirmar={alConfirmar} />));
+  expect(campoFecha()?.required).toBe(false);
+  expect(contenedor.textContent).toContain(aviso);
+  expect(boton().disabled).toBe(false);
+  escribirFecha("2026-12-01");
+  expect(contenedor.textContent).not.toContain(aviso);
+  act(() => boton().click());
+  expect(alConfirmar).toHaveBeenCalledWith({ ...INICIAL, fecha_stock: "2026-12-01" });
+});
+
+test("las columnas obligatorias llevan * en la ayuda de columnas", () => {
+  pintar({ mapeo: {}, fusiones: [] });
+  expect(contenedor.textContent).toContain("Las columnas con * son obligatorias.");
+  expect([...contenedor.querySelectorAll('[aria-label="Columnas de la planilla"] strong')].map((s) => s.textContent)).toEqual(["Código producto *", "Unidad"]);
+});

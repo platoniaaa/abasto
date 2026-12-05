@@ -24,6 +24,51 @@ _FIN_DE_CADENA: Final = 0xFFFFFFFE
 _LIBRE: Final = 0xFFFFFFFF
 _FECHAS_INTERNAS: Final = frozenset({14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47})
 _SIN_LITERALES = re.compile(r'"[^"]*"|\[[^\]]*\]|\\.|_.|\*.')
+_COMO_DIVIDIR: Final = {
+    "ventas": (
+        "Divídelo en varios archivos más chicos y súbelos uno por uno, cada uno con la fila de títulos y con fechas que no se "
+        "repitan en los otros: por ejemplo, las ventas de 3 en 3 meses. Cada archivo de ventas reemplaza las ventas de las "
+        "fechas que trae, así que si repites fechas el último que subas pisa al anterior. En Excel: filtra la columna Fecha "
+        "(o Mes) por un rango, copia esas filas junto con la fila de títulos a un libro nuevo y guárdalo."
+    ),
+    "stock": (
+        "Divídelo en varios archivos más chicos y súbelos uno por uno, cada uno con la fila de títulos: por ejemplo, un archivo "
+        "por sucursal. Las filas de un mismo producto en una misma sucursal (y fecha) tienen que ir en el mismo archivo: si las "
+        "separas, el archivo que subas después reemplaza el stock del anterior en vez de sumarlo."
+    ),
+    "productos": (
+        "Divídelo en varios archivos más chicos, cada uno con la fila de títulos y con otras filas, y súbelos uno por uno. "
+        "Deja cada código de producto en un solo archivo."
+    ),
+    "proveedores": (
+        "Divídelo en varios archivos más chicos, cada uno con la fila de títulos y con otras filas, y súbelos uno por uno. "
+        "Deja cada código de proveedor en un solo archivo."
+    ),
+}
+_COMO_DIVIDIR_SIN_TIPO: Final = (
+    "Divídelo en varios archivos más chicos y súbelos uno por uno, cada uno con la fila de títulos. En ventas, no repitas "
+    "fechas entre archivos (cada archivo reemplaza las fechas que trae); en stock, no separes las filas de un mismo producto "
+    "y sucursal; en productos y proveedores, deja cada código en un solo archivo."
+)
+
+
+def como_dividir(tipo: str | None = None) -> str:
+    """Cómo partir un archivo demasiado grande según la planilla que se sube (`None`: un consejo para todas)."""
+    return _COMO_DIVIDIR.get(tipo or "", _COMO_DIVIDIR_SIN_TIPO)
+
+
+def mensaje_libro_grande(tipo: str | None = None) -> str:
+    """Lo que ve la persona cuando un libro pasa el tope (.xlsx descomprimido o .xls). No sugiere CSV: revisar el CSV de los
+    mismos datos ocupa la misma memoria (medido el 04-12-2026, unos 760 bytes por fila); dividir sí la acota.
+
+    Los consejos salen del guardado: ventas reemplaza por sucursal las fechas que trae el archivo (`_borrar_ventas`), y el
+    stock suma las filas de un producto, sucursal y fecha dentro de un archivo, pero un archivo posterior pisa al anterior
+    (`ON CONFLICT ... DO UPDATE` de `_cargar_stock`)."""
+    return "Este Excel es demasiado grande para revisarlo de una sola vez. " + como_dividir(tipo)
+
+
+MENSAJE_LIBRO_GRANDE: Final = mensaje_libro_grande()
+"""El mensaje cuando no se sabe qué planilla se sube."""
 
 
 class XlsInvalido(ValueError):  # noqa: N818 -- el nombre dice lo que pasó
@@ -70,9 +115,7 @@ class _Compuesto:
 
     def flujo(self, inicio: int, tamano: int, tope: int) -> bytes:
         if tamano > tope:
-            raise XlsInvalido(
-                "ARCHIVO_DEMASIADO_GRANDE", "El libro es demasiado grande. Divídelo en archivos más chicos o súbelo como .csv."
-            )
+            raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)  # neutro: `lector` pone el de su planilla
         if tamano < self.corte_mini:
             sectores = self._cadena(inicio, self.minifat, len(self.mini_flujo) // self.mini_sector + 1)
             datos = b"".join(self.mini_flujo[s * self.mini_sector : (s + 1) * self.mini_sector] for s in sectores)
@@ -351,9 +394,7 @@ def leer(
 ) -> list[HojaXls]:
     """Las hojas visibles (o todas, si ninguna lo es) con sus filas y las celdas combinadas ya rellenadas."""
     if len(contenido) > max_bytes:
-        raise XlsInvalido(
-            "ARCHIVO_DEMASIADO_GRANDE", "El libro es demasiado grande. Divídelo en archivos más chicos o súbelo como .csv."
-        )
+        raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)  # neutro: `lector` pone el de su planilla
     try:
         compuesto = _compuesto(contenido, max_bytes)
         nombres = {e[0] for e in compuesto.entradas}

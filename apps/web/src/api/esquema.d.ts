@@ -6839,6 +6839,8 @@ export interface components {
             };
             /** Reemplazar */
             reemplazar?: ("periodo" | "pares") | null;
+            /** Sin Cantidad */
+            sin_cantidad?: ("omitir" | "cero") | null;
         };
         /** OrdenDetalle */
         OrdenDetalle: {

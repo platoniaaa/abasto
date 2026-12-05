@@ -1,7 +1,8 @@
 """La fecha del stock (especificación del 26-11-2026, secciones 7.3 y 7.6, tarea T3).
 
-A mano: si el archivo no trae Fecha, la vista previa la pregunta y no se confirma sin ella. La web publicada hoy, que no sabe
-preguntar, el POST directo y el receptor siguen guardando con la fecha de hoy. Por carpeta o URL, un archivo sin Fecha idéntico
+A mano: si el archivo no trae Fecha, la vista previa ofrece elegirla, pero no la exige: sin elegir, el stock queda con la fecha
+de hoy en Chile y el resumen lo dice (decisión del fundador del 04-12-2026). El POST directo y el receptor también guardan con
+la fecha de hoy. Por carpeta o URL, un archivo sin Fecha idéntico
 a uno ya tomado no vuelve a guardarse como la foto de hoy. Datos sintéticos.
 """
 
@@ -81,19 +82,26 @@ def _fotos(cuentas: Any, empresa: UUID) -> list[tuple[str, date, int]]:
 
 
 @pytest.mark.bd
-def test_sin_columna_fecha_se_pregunta_y_no_se_confirma_sin_elegirla(cuentas: Any) -> None:
+def test_sin_columna_fecha_se_ofrece_elegirla_y_sin_elegir_queda_la_de_hoy(cuentas: Any) -> None:
     cab, empresa = _empresa(cuentas, "pregunta@abasto.test", "Pregunta")
     ruta, analisis = _previa(cuentas, cab, _xlsx(SIN_FECHA, [["A", 3], ["B", 4]]), elige_fecha_stock=True)
-    assert (analisis["fecha_stock"]["pregunta"], analisis["fecha_stock"]["maxima"]) == (PREGUNTA, HOY.isoformat())
+    fecha = analisis["fecha_stock"]
+    assert (fecha["pregunta"], fecha["maxima"], fecha["por_omision"]) == (PREGUNTA, HOY.isoformat(), HOY.isoformat())
+    assert fecha["opcional"] is True and f"{HOY:%d-%m-%Y}" in fecha["aviso"]
     assert analisis["lista_para_confirmar"]
     r = _confirmar(cuentas, cab, ruta, elige_fecha_stock=True)
-    assert (r["confirmada"], r["estado"]) == (False, "lista"), r
-    estado = _ok(cuentas.cliente.get(ruta, headers=cab))
-    assert estado["estado"] == "lista" and estado["analisis"]["fecha_stock_pendiente"] is True
-    assert estado["analisis"]["fecha_stock"]["pregunta"] == PREGUNTA
-    assert _fotos(cuentas, empresa) == []
+    assert r["confirmada"] and r["resultado"]["filas_guardadas"] == 2, r
+    assert f"2 filas sin Fecha: guardamos el stock con la de hoy, {HOY:%d-%m-%Y}." in r["resultado"]["resumen"]
+    assert _fotos(cuentas, empresa) == [("A", HOY, 3), ("B", HOY, 4)]
+
+
+@pytest.mark.bd
+def test_sin_columna_fecha_la_elegida_manda(cuentas: Any) -> None:
+    cab, empresa = _empresa(cuentas, "elegida@abasto.test", "Elegida")
+    ruta, _ = _previa(cuentas, cab, _xlsx(SIN_FECHA, [["A", 3], ["B", 4]]), elige_fecha_stock=True)
     r = _confirmar(cuentas, cab, ruta, elige_fecha_stock=True, fecha_stock=ANTES.isoformat())
     assert r["confirmada"] and r["resultado"]["filas_guardadas"] == 2, r
+    assert f"2 filas sin Fecha: guardamos el stock con la que elegiste, {ANTES:%d-%m-%Y}." in r["resultado"]["resumen"]
     assert _fotos(cuentas, empresa) == [("A", ANTES, 3), ("B", ANTES, 4)]
 
 
@@ -146,11 +154,10 @@ def test_con_la_columna_completa_no_pregunta_y_manda_la_del_archivo(cuentas: Any
 
 @pytest.mark.bd
 def test_las_celdas_de_fecha_vacias_toman_la_elegida(cuentas: Any) -> None:
-    """La plantilla trae la columna Fecha: dejarla vacía también obliga a elegir, solo para esas filas."""
+    """La plantilla trae la columna Fecha: la fecha elegida vale solo para las celdas vacías."""
     cab, empresa = _empresa(cuentas, "vacias@abasto.test", "Vacías")
     ruta, analisis = _previa(cuentas, cab, _xlsx(CON_FECHA, [["A", 3, AYER], ["B", 4, None]]), elige_fecha_stock=True)
     assert analisis["fecha_stock"]["pregunta"] == PREGUNTA
-    assert _confirmar(cuentas, cab, ruta, elige_fecha_stock=True)["confirmada"] is False
     assert _confirmar(cuentas, cab, ruta, elige_fecha_stock=True, fecha_stock=ANTES.isoformat())["confirmada"]
     assert _fotos(cuentas, empresa) == [("A", AYER, 3), ("B", ANTES, 4)]
 
@@ -166,7 +173,7 @@ def test_una_web_que_no_sabe_preguntar_sigue_subiendo_stock_con_la_fecha_de_hoy(
 
 
 @pytest.mark.bd
-def test_en_segundo_plano_tambien_pregunta_y_una_falla_no_repite_la_pregunta(
+def test_en_segundo_plano_una_falla_no_guarda_y_el_reintento_usa_la_fecha_elegida(
     cuentas: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cab, empresa = _empresa(cuentas, "grande@abasto.test", "Grande")
@@ -182,8 +189,7 @@ def test_en_segundo_plano_tambien_pregunta_y_una_falla_no_repite_la_pregunta(
         _ok(cuentas.cliente.post(f"{ruta}/{accion}", json=cuerpo, headers=cab), 202)
         return _ok(cuentas.cliente.get(ruta, headers=cab))
 
-    paso("analizar")
-    assert paso("confirmar")["analisis"]["fecha_stock_pendiente"] is True
+    assert paso("analizar")["analisis"]["fecha_stock"]["por_omision"] == HOY.isoformat()
 
     async def fallar(*_: Any, **__: Any) -> int:
         raise RuntimeError("falla sintética")
@@ -192,7 +198,7 @@ def test_en_segundo_plano_tambien_pregunta_y_una_falla_no_repite_la_pregunta(
         parche.setattr(cargas_previas, "_probar_guardado", fallar)
         estado = paso("confirmar", fecha_stock=AYER.isoformat())
     assert estado["mensaje_error"] == "No pudimos terminar de revisar el archivo. Inténtalo de nuevo."
-    assert "fecha_stock_pendiente" not in estado["analisis"]
+    assert _fotos(cuentas, empresa) == []
     assert paso("confirmar", fecha_stock=AYER.isoformat())["estado"] == "confirmada"
     assert _fotos(cuentas, empresa) == [("A", AYER, 3)]
 
@@ -211,12 +217,13 @@ def test_el_post_directo_y_el_receptor_siguen_usando_hoy(cuentas: Any) -> None:
 
 
 @pytest.mark.bd
-def test_la_plantilla_dice_que_se_preguntara_la_fecha(cuentas: Any) -> None:
+def test_la_plantilla_dice_que_sin_fecha_vale_la_de_hoy(cuentas: Any) -> None:
     cab, _ = _empresa(cuentas, "plantilla@abasto.test", "Plantilla")
     r = cuentas.cliente.get("/api/v1/cargas/plantillas/stock", headers=cab)
     assert r.status_code == 200, r.text
     ayudas = {fila[0]: fila[2] for fila in load_workbook(io.BytesIO(r.content))["Instrucciones"].values}
-    assert ayudas["Fecha"] == "Si la dejas vacía, te preguntamos la fecha al subir."
+    assert ayudas["Fecha"] == "El día en que contaste el stock. Si la dejas vacía, usamos la fecha de hoy."
+    assert "Código producto *" in ayudas
 
 
 # --- Carpeta o URL: la misma foto sin fecha no se vuelve a tomar ----------------------------------------------------------

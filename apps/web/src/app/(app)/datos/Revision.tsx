@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 
-import { type Analisis, GRANULARIDAD, ORIGEN, type Opciones, avisoDeMeses, faltantes, repetidos } from "./carga";
+import { type Analisis, GRANULARIDAD, ORIGEN, type Opciones, type SinCantidad, avisoDeMeses, faltantes, repetidos, textoDuplicado } from "./carga";
+
+const SIN_CANTIDAD: { valor: SinCantidad; texto: string }[] = [
+  { valor: "omitir", texto: "Omitir esas filas (no se guardan)" },
+  { valor: "cero", texto: "Dejarlas en cero" },
+];
 
 type Props = {
   archivo: string;
@@ -24,13 +29,19 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
   const hojaCambio = opciones.hoja !== a.hoja || opciones.fila_encabezado !== a.fila_encabezado;
   const pendientes = faltantes(a.campos, opciones.mapeo, a.tipo);
   const dobles = repetidos(opciones.mapeo);
-  const hayCambios = mapeoCambio || fusionCambio || hojaCambio;
+  // Sin elegir, las ventas sin Cantidad se omiten: es lo más seguro. Cambiarlo pide revisar de nuevo, como el mapeo.
+  const sinCantidad = opciones.sin_cantidad ?? "omitir";
+  const sinCantidadCambio = Boolean(a.sin_cantidad) && sinCantidad !== (a.sin_cantidad?.eleccion ?? "omitir");
+  const hayCambios = mapeoCambio || fusionCambio || hojaCambio || sinCantidadCambio;
   const [sucursalConfirmada, setSucursalConfirmada] = useState(false);
   const elegida = a.reemplazo?.opciones.find((o) => o.valor === opciones.reemplazar);
   // Las fechas van como aaaa-mm-dd: se comparan como texto. El límite lo pone la API.
   const fechaAntigua = Boolean(opciones.fecha_stock && a.fecha_stock?.minima && opciones.fecha_stock < a.fecha_stock.minima);
+  // Con `opcional` la fecha del stock no se exige: sin elegir, la API guarda la de hoy y lo dice en el resumen.
+  const fechaObligatoria = Boolean(a.fecha_stock) && !a.fecha_stock?.opcional;
   const faltaDecidir =
-    (Boolean(a.reemplazo) && !elegida) || (Boolean(a.aviso_sucursal) && !sucursalConfirmada) || (Boolean(a.fecha_stock) && (!opciones.fecha_stock || fechaAntigua));
+    (Boolean(a.reemplazo) && !elegida) || (Boolean(a.aviso_sucursal) && !sucursalConfirmada) || (fechaObligatoria && !opciones.fecha_stock) || fechaAntigua;
+  const grupos = a.grupos_errores ?? [];
   const puedeConfirmar = a.lista_para_confirmar && !hayCambios && !faltaDecidir && pendientes.length === 0 && dobles.length === 0;
   const meses = elegida ?? a;
   const avisoMeses = a.tipo === "ventas" ? avisoDeMeses(meses) : null;
@@ -97,6 +108,13 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
           </tbody>
         </table>
       </div>
+      <p className="sec">Las columnas con * son obligatorias.</p>
+      <details className="mt">
+        <summary>Qué columnas lee esta planilla</summary>
+        <ul aria-label="Columnas de la planilla">
+          {a.campos.map((c) => <li key={c.nombre}><strong>{c.encabezado}{c.obligatorio ? " *" : ""}</strong>{c.ayuda ? `: ${c.ayuda}` : ""}</li>)}
+        </ul>
+      </details>
       {pendientes.length > 0 && <p className="error-campo" role="status">Falta elegir la columna de: {pendientes.join(", ")}.</p>}
       {dobles.length > 0 && <p className="error-campo" role="status">Elegiste {dobles.map((d) => nombreCampo[d]).join(", ")} para dos columnas; deja solo una.</p>}
 
@@ -110,23 +128,54 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
       {a.duplicados.length > 0 && (
         <>
           <h3>Códigos que parecen el mismo</h3>
-          <p className="sec">No los junto solo: marca los que quieras fusionar.</p>
+          <p className="sec">No los junto solo: marca los que quieras juntar.</p>
           <ul className="lista-limpia">
             {a.duplicados.map((d) => (
               <li key={d.clave} className="check">
                 <input id={`dup-${d.clave}`} type="checkbox" checked={fusionesActuales.has(d.propuesto)} onChange={(e) => fusionar(d.variantes, d.propuesto, e.target.checked)} />
-                <label htmlFor={`dup-${d.clave}`}>Fusionar {d.variantes.map((v) => `«${v}»`).join(", ")} en «{d.propuesto}»{d.existente ? " (ya está en Abasto)" : ""}</label>
+                <label htmlFor={`dup-${d.clave}`}>{textoDuplicado(d)}</label>
               </li>
             ))}
           </ul>
         </>
       )}
 
-      {a.errores.length > 0 && (
-        <div className="aviso error" role="alert">
+      {a.aviso_orden && (
+        <div className="aviso alerta" role="alert" aria-labelledby="t-orden">
           <div>
-            <p><strong>{a.total_errores.toLocaleString("es-CL")} problemas.</strong> Con errores no guardo ninguna fila.</p>
-            <ul>{a.errores.slice(0, 10).map((e) => <li key={`${e.fila}-${e.columna}-${e.mensaje}`}>{e.fila > 0 ? `Fila ${e.fila}: ` : ""}{e.mensaje}</li>)}</ul>
+            <p id="t-orden"><strong>{a.aviso_orden.titulo}</strong></p>
+            <p>{a.aviso_orden.texto}</p>
+            {a.aviso_orden.pasos.length > 0 && <ol aria-label="Lo que falta dejar listo">{a.aviso_orden.pasos.map((p) => <li key={p}>{p}</li>)}</ol>}
+          </div>
+        </div>
+      )}
+
+      {a.errores.length > 0 && (
+        <div className="aviso error" role={a.aviso_orden ? "status" : "alert"}>
+          <div>
+            <p>
+              <strong>{a.total_errores.toLocaleString("es-CL")} {a.total_errores === 1 ? "problema" : "problemas"}</strong>
+              {grupos.length > 1 ? ` de ${grupos.length} tipos` : ""}. Con errores no guardo ninguna fila.
+            </p>
+            {grupos.length > 0 ? (
+              <ul aria-label="Problemas por tipo">{grupos.map((g) => <li key={`${g.tipo}-${g.columna}-${g.titulo}`}><strong>{g.titulo}.</strong> {g.texto}</li>)}</ul>
+            ) : (
+              <ul>{a.errores.slice(0, 10).map((e) => <li key={`${e.fila}-${e.columna}-${e.mensaje}`}>{e.fila > 0 ? `Fila ${e.fila}: ` : ""}{e.mensaje}</li>)}</ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {a.sin_cantidad && (
+        <div className="aviso alerta mt">
+          <div role="radiogroup" aria-labelledby="t-sin-cantidad">
+            <p id="t-sin-cantidad">{a.sin_cantidad.filas.toLocaleString("es-CL")} {a.sin_cantidad.filas === 1 ? "fila de ventas viene" : "filas de ventas vienen"} sin Cantidad. ¿Qué hago con ellas?</p>
+            {SIN_CANTIDAD.map((o) => (
+              <label className="check" key={o.valor}>
+                <input type="radio" name="sin-cantidad" value={o.valor} checked={sinCantidad === o.valor} onChange={() => alCambiar({ ...opciones, sin_cantidad: o.valor })} />
+                <span>{o.texto}</span>
+              </label>
+            ))}
           </div>
         </div>
       )}
@@ -152,7 +201,8 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
       {a.fecha_stock && (
         <div className="campo mt">
           <label htmlFor="fecha-stock">{a.fecha_stock.pregunta}</label>
-          <input id="fecha-stock" type="date" required min={a.fecha_stock.minima} max={a.fecha_stock.maxima} value={opciones.fecha_stock ?? ""} onChange={(e) => alCambiar({ ...opciones, fecha_stock: e.target.value || undefined })} />
+          <input id="fecha-stock" type="date" required={fechaObligatoria} min={a.fecha_stock.minima} max={a.fecha_stock.maxima} value={opciones.fecha_stock ?? ""} onChange={(e) => alCambiar({ ...opciones, fecha_stock: e.target.value || undefined })} />
+          {a.fecha_stock.aviso && !opciones.fecha_stock && <p className="sec" role="status">{a.fecha_stock.aviso}</p>}
           {fechaAntigua && <p className="error-campo" role="status">{a.fecha_stock.aviso_minima}</p>}
         </div>
       )}
