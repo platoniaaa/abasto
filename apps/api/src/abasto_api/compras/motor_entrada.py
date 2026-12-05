@@ -162,6 +162,7 @@ async def leer_entrada(
             valor = getattr(v, campo)
             if valor:
                 ventas[clave][campo][v.fecha] = float(valor)
+    separar_ventas_calzadas(ventas, await _calzadas_entregadas(sesion, desde, fecha_datos))
     fotos: dict[tuple[str, str], dict[date, float]] = defaultdict(dict)
     for f in await sesion.execute(
         text("SELECT producto_id, sucursal_id, fecha_datos, stock_fisico FROM abasto.foto_stock WHERE fecha_datos >= :desde"),
@@ -199,7 +200,8 @@ async def leer_entrada(
         )
     }
     comprometidos = await _comprometidos(sesion, fecha_datos)
-    asignadas = await _politicas(sesion)
+    calzados = await _comprometidos_calzados(sesion)
+    asignadas = await _politicas(sesion, fecha_datos)
     nombres = {str(s.id): s.nombre for s in await sesion.execute(text("SELECT id, nombre FROM abasto.sucursal"))}
     codigos = {str(p.id): p.codigo for p in await sesion.execute(text("SELECT id, codigo FROM abasto.producto"))}
     items = []
@@ -252,6 +254,7 @@ async def leer_entrada(
                 vida_util_dias_corridos=p.vida_util_dias_corridos if p else None,
                 comprometido=comprometidos.get(clave, 0.0),
                 comprometido_informado=clave in comprometidos,
+                comprometido_calzado=calzados.get(clave, 0.0),
                 asignadas=_asignadas_del_item(asignadas, clave[0], clave[1], fila.proveedor_id),
             )
         )
@@ -295,6 +298,60 @@ async def _comprometidos(sesion: AsyncSession, fecha_datos: date) -> dict[tuple[
     return {(str(f.producto_id), str(f.sucursal_id)): float(f.cantidad) for f in filas}
 
 
+ESTADOS_OC_CALZADA_COMPROMETIDA = ("enviada", "recepcion_parcial", "cerrada", "cerrada_con_faltante")
+"""La calzada suma al comprometido desde que su orden se envía (y su línea suma al tránsito) hasta que se marca entregada."""
+
+
+async def _comprometidos_calzados(sesion: AsyncSession) -> dict[tuple[str, str], float]:
+    """Lo reservado para compras calzadas en órdenes ya enviadas y aún no entregadas al cliente, por producto × sucursal."""
+    filas = await sesion.execute(
+        text(
+            "SELECT cc.producto_id, cc.sucursal_id, sum(cc.cantidad) AS cantidad FROM abasto.compra_calzada cc "
+            "JOIN abasto.orden_compra_linea l ON l.id = cc.orden_compra_linea_id "
+            "JOIN abasto.orden_compra o ON o.id = l.orden_compra_id "
+            "WHERE cc.estado = 'en_orden' AND o.estado = ANY(:estados) GROUP BY 1, 2"
+        ),
+        {"estados": list(ESTADOS_OC_CALZADA_COMPROMETIDA)},
+    )
+    return {(str(f.producto_id), str(f.sucursal_id)): float(f.cantidad) for f in filas}
+
+
+async def _calzadas_entregadas(sesion: AsyncSession, desde: date, hasta: date) -> list[tuple[tuple[str, str], date, float]]:
+    filas = await sesion.execute(
+        text(
+            "SELECT producto_id, sucursal_id, entregada_en, sum(cantidad) AS cantidad FROM abasto.compra_calzada "
+            "WHERE estado = 'entregada' AND entregada_en BETWEEN :desde AND :hasta GROUP BY 1, 2, 3"
+        ),
+        {"desde": desde, "hasta": hasta},
+    )
+    return [((str(f.producto_id), str(f.sucursal_id)), f.entregada_en, float(f.cantidad)) for f in filas]
+
+
+def separar_ventas_calzadas(
+    ventas: Mapping[tuple[str, str], dict[str, dict[date, float]]], entregas: Sequence[tuple[tuple[str, str], date, float]]
+) -> None:
+    """La venta del día en que se entregó una compra calzada es del cliente que la encargó, no demanda normal.
+
+    Mueve mín(cantidad entregada, venta base del día) de las ventas base a las especiales del par. Se calcula al leer, así
+    sobrevive a una recarga de ventas.
+    """
+    for clave, dia, cantidad in entregas:
+        par = ventas.get(clave)
+        if par is None:
+            continue
+        base = par.get("base", {})
+        mover = min(cantidad, base.get(dia, 0.0))
+        if mover <= 0:
+            continue
+        resto = base[dia] - mover
+        if resto > 0:
+            base[dia] = resto
+        else:
+            del base[dia]
+        especiales = par.setdefault("especial", {})
+        especiales[dia] = especiales.get(dia, 0.0) + mover
+
+
 async def _equivalencias(sesion: AsyncSession) -> list[Equivalencia]:
     filas = await sesion.execute(
         text("SELECT producto_antiguo_id, producto_nuevo_id, factor FROM abasto.producto_equivalencia WHERE eliminado_en IS NULL")
@@ -302,15 +359,28 @@ async def _equivalencias(sesion: AsyncSession) -> list[Equivalencia]:
     return [Equivalencia(str(f.producto_antiguo_id), str(f.producto_nuevo_id), float(f.factor)) for f in filas]
 
 
-async def _politicas(sesion: AsyncSession) -> list[Any]:
-    return list(
-        await sesion.execute(
-            text(
-                "SELECT alcance, sucursal_id, segmento_codigo, proveedor_id, producto_id, modo, csl_objetivo, minimo_fijo, "
-                "piso, motivo FROM abasto.politica_asignada WHERE eliminado_en IS NULL ORDER BY creado_en, id"
-            )
+async def _politicas(sesion: AsyncSession, fecha_datos: date) -> list[Any]:
+    filas = await sesion.execute(
+        text(
+            "SELECT alcance, sucursal_id, segmento_codigo, proveedor_id, producto_id, modo, csl_objetivo, minimo_fijo, "
+            "piso, motivo, motivo_codigo, vigente_desde FROM abasto.politica_asignada WHERE eliminado_en IS NULL "
+            "ORDER BY creado_en, id"
         )
     )
+    return politicas_vigentes(list(filas), fecha_datos)
+
+
+def politicas_vigentes(politicas: Sequence[Any], fecha_datos: date) -> list[Any]:
+    """Una regla con `vigente_desde` posterior a la fecha de los datos aún no rige en esa corrida («No reponer desde…»).
+
+    `politica_asignada` no es una tabla versionada (cada alcance tiene una sola regla vigente): la fecha solo pospone la regla.
+    """
+
+    def rige(p: Any) -> bool:
+        desde: date | None = getattr(p, "vigente_desde", None)
+        return desde is None or fecha_datos >= desde
+
+    return [p for p in politicas if rige(p)]
 
 
 def _asignadas_del_item(politicas: list[Any], producto_id: str, sucursal_id: str, proveedor_id: Any) -> tuple[Asignada, ...]:
@@ -339,6 +409,8 @@ def _asignadas_del_item(politicas: list[Any], producto_id: str, sucursal_id: str
                 minimo_fijo=_f(p.minimo_fijo),
                 motivo=p.motivo,
                 segmento_codigo=p.segmento_codigo,
+                motivo_codigo=getattr(p, "motivo_codigo", None),
+                vigente_desde=getattr(p, "vigente_desde", None),
             )
         )
     return tuple(salida)
