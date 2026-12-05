@@ -99,6 +99,7 @@ def aplicar(items: Sequence[Item], equivalencias: Sequence[Equivalencia]) -> tup
             transito=b.transito + r * item.transito,
             comprometido=b.comprometido + r * item.comprometido,
             comprometido_informado=b.comprometido_informado or item.comprometido_informado,
+            comprometido_calzado=b.comprometido_calzado + r * item.comprometido_calzado,
         )
         reemplazados.add((item.producto_id, item.sucursal_id))
     salida = []
