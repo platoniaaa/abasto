@@ -143,3 +143,20 @@ it("sin pregunta o sin permiso para registrar recepciones, no aparece la secció
   expect(doc.querySelector("#pregunta-recepcion")).toBeNull();
   expect(llamarApi).not.toHaveBeenCalledWith("/api/v1/recepciones/preguntas?orden_id=o1");
 });
+
+it("el formato para tu sistema (CSV, Excel y JSON) aparece solo en las OC aprobadas o que ya siguieron su camino", async () => {
+  const enlaces = async (estado: string) => {
+    llamarApi.mockImplementation(async () => ({ ok: true, estado: 200, datos: { orden: { ...ORDEN, estado }, detalle: [LINEA], recepciones: [] } }));
+    const html = renderToStaticMarkup(await Orden({ params: Promise.resolve({ id: "o1" }), searchParams: Promise.resolve({}) }));
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    return [...doc.querySelectorAll(".para-tu-sistema a")].map((a) => [a.textContent, a.getAttribute("href")]);
+  };
+  for (const estado of ["aprobada", "enviada", "recepcion_parcial", "cerrada", "cerrada_con_faltante"]) {
+    expect(await enlaces(estado)).toEqual([
+      ["CSV", "/flujo/archivo/ordenes/o1/sistema?formato=csv"],
+      ["Excel", "/flujo/archivo/ordenes/o1/sistema?formato=xlsx"],
+      ["JSON", "/flujo/archivo/ordenes/o1/sistema?formato=json"],
+    ]);
+  }
+  for (const estado of ["borrador", "por_aprobar", "anulada"]) expect(await enlaces(estado)).toEqual([]);
+});

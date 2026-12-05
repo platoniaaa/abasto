@@ -71,6 +71,11 @@
     "ordenes_compra.aprobar": [
       "administrador"
     ],
+    "ordenes_compra.descargar_sistema": [
+      "administrador",
+      "comprador",
+      "encargado_sucursal"
+    ],
     "ordenes_compra.editar": [
       "administrador",
       "comprador"
@@ -209,6 +214,7 @@
     "motor.ver": "ver las políticas y la configuración del motor",
     "no_reponer.editar": "marcar un producto como No reponer",
     "ordenes_compra.aprobar": "aprobar órdenes de compra",
+    "ordenes_compra.descargar_sistema": "descargar órdenes de compra para tu sistema",
     "ordenes_compra.editar": "armar o cambiar órdenes de compra",
     "ordenes_compra.enviar": "enviar órdenes de compra",
     "plan.ver": "ver el plan y su uso",

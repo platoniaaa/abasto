@@ -189,8 +189,9 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
 
 
 async def _ficha_desde_planilla(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
-    """Costo de pedir, contacto, días de despacho y forma de envío (confianza T3): sin la columna, queda lo que tenía."""
-    campos = ("costo_pedir", "contacto", "telefono", "dias_despacho", "forma_envio")
+    """Costo de pedir, contacto, días de despacho, forma de envío (confianza T3) y RUT (bloque 5): sin la columna, queda lo que
+    tenía."""
+    campos = ("costo_pedir", "contacto", "telefono", "dias_despacho", "forma_envio", "rut")
     con_dato = [f for f in filas if any(f.get(c) is not None for c in campos)]
     if not con_dato:
         return
@@ -202,10 +203,12 @@ async def _ficha_desde_planilla(sesion: AsyncSession, filas: list[dict[str, Any]
                 contacto_nombre = coalesce(t.contacto, p.contacto_nombre),
                 contacto_telefono = coalesce(t.telefono, p.contacto_telefono),
                 dias_despacho = coalesce(CAST(t.despacho AS smallint[]), p.dias_despacho),
-                forma_envio = coalesce(t.forma, p.forma_envio)
+                forma_envio = coalesce(t.forma, p.forma_envio),
+                rut = coalesce(t.rut, p.rut)
               FROM unnest(CAST(:codigos AS text[]), CAST(:costos AS numeric[]), CAST(:contactos AS text[]),
-                          CAST(:telefonos AS text[]), CAST(:despachos AS text[]), CAST(:formas AS text[]))
-                   AS t(codigo, costo, contacto, telefono, despacho, forma)
+                          CAST(:telefonos AS text[]), CAST(:despachos AS text[]), CAST(:formas AS text[]),
+                          CAST(:ruts AS text[]))
+                   AS t(codigo, costo, contacto, telefono, despacho, forma, rut)
              WHERE p.codigo = t.codigo AND p.eliminado_en IS NULL
             """
         ),
@@ -216,6 +219,7 @@ async def _ficha_desde_planilla(sesion: AsyncSession, filas: list[dict[str, Any]
             "telefonos": [f.get("telefono") for f in con_dato],
             "despachos": [_arreglo_pg(f["dias_despacho"]) if f.get("dias_despacho") else None for f in con_dato],
             "formas": [f.get("forma_envio") for f in con_dato],
+            "ruts": [f.get("rut") for f in con_dato],
         },
     )
 
@@ -308,14 +312,21 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
         await sesion.execute(
             text(
                 """
-                INSERT INTO abasto.producto_proveedor (producto_id, proveedor_id, moq, multiplo, factor, unidad_compra)
+                INSERT INTO abasto.producto_proveedor (producto_id, proveedor_id, moq, multiplo, factor, unidad_compra,
+                                                       codigo_proveedor)
                 SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:proveedores AS uuid[]), CAST(:minimos AS numeric[]),
-                                     CAST(:multiplos AS numeric[]), CAST(:factores AS numeric[]), CAST(:unidades AS text[]))
+                                     CAST(:multiplos AS numeric[]), CAST(:factores AS numeric[]), CAST(:unidades AS text[]),
+                                     CAST(:codigos_proveedor AS text[]))
                 ON CONFLICT (empresa_id, producto_id) WHERE es_principal AND eliminado_en IS NULL DO UPDATE SET
                     proveedor_id = EXCLUDED.proveedor_id, moq = EXCLUDED.moq, multiplo = EXCLUDED.multiplo,
                     -- Sin la columna, la unidad de compra que ya tenía se queda.
                     factor = coalesce(EXCLUDED.factor, producto_proveedor.factor),
-                    unidad_compra = coalesce(EXCLUDED.unidad_compra, producto_proveedor.unidad_compra)
+                    unidad_compra = coalesce(EXCLUDED.unidad_compra, producto_proveedor.unidad_compra),
+                    -- El código en el proveedor se queda si no viene, pero no pasa a otro proveedor.
+                    codigo_proveedor = CASE
+                        WHEN EXCLUDED.codigo_proveedor IS NOT NULL THEN EXCLUDED.codigo_proveedor
+                        WHEN producto_proveedor.proveedor_id = EXCLUDED.proveedor_id THEN producto_proveedor.codigo_proveedor
+                    END
                 """
             ),
             {
@@ -325,6 +336,7 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
                 "multiplos": [f.get("multiplo") for f in con_proveedor],
                 "factores": [f.get("factor") for f in con_proveedor],
                 "unidades": [f.get("unidad_compra") for f in con_proveedor],
+                "codigos_proveedor": [f.get("codigo_proveedor") for f in con_proveedor],
             },
         )
     return len(filas)

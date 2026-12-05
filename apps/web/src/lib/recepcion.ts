@@ -25,7 +25,7 @@ export const RUTA_SEGUIMIENTO = "/abastin#t-seguimiento";
 export const MAX_EN_INICIO = 5;
 
 /** El rótulo de una línea por llegar: con a quién va cuando no es reposición, porque un producto puede venir dos veces en la OC
- * (para reposición y para un cliente o una sucursal, 04 RF-COM-033) y cada línea se recibe por separado. */
+ * (para reposición y para un cliente o una sucursal, 04 RF-COM-036 y RF-COM-037) y cada línea se recibe por separado. */
 export function nombreLinea(l: { codigo?: string | null; descripcion?: string | null; tipo_linea?: string | null }): string {
   const base = [l.codigo, l.descripcion].filter(Boolean).join(" ");
   if (l.tipo_linea === "calzada") return `${base} (para clientes)`;

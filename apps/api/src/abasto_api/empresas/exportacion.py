@@ -91,6 +91,7 @@ _INTERNAS_DE_EMPRESA = frozenset(
         "eliminacion_filas",
         "corrida_vigente_id",
         "abastin_aprobacion_revision",
+        "formato_oc_sistema_revision",
     }
 )
 _PROPIAS = "usuario_id = app.usuario_actual()"

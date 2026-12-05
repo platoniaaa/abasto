@@ -44,7 +44,9 @@ from abasto_api.compras.planillas import (
     Lectura,
     TipoPlanilla,
     ValorInvalido,
+    alias_ajustados,
     campos_faltantes,
+    completar_rut,
     normalizar,
 )
 
@@ -532,7 +534,8 @@ def proponer_columnas(
 
     Un campo se asigna a una sola columna: la primera que lo reclama. Las propuestas por similitud no se asignan solas.
     """
-    alias = _alias(tipo)
+    claves = {normalizar(reparar_texto(str(c).strip()) or str(c).strip()) for c in encabezados if not _vacia(c)}
+    alias = alias_ajustados(tipo, _alias(tipo), claves)
     por_nombre = {c.nombre: c for c in CAMPOS[tipo]}
     elegido = elegido or {}
     usados: set[str] = {c for c in elegido.values() if c}
@@ -693,6 +696,8 @@ def leer_filas(
     asignadas = {c.posicion: por_nombre[c.campo] for c in columnas if c.campo in por_nombre}
     lectura.columnas_ignoradas = [c.encabezado for c in columnas if c.campo not in por_nombre]
     codigo_pos = next((p for p, c in asignadas.items() if c.nombre in ("codigo_producto", "codigo")), None)
+    encabezado_codigo = next((c.encabezado for c in columnas if c.campo == "codigo"), None)
+    hay_columna_rut = any(c.nombre == "rut" for c in asignadas.values())
     limpieza.fila_encabezado = indice_encabezado + 1
     limpieza.filas_antes_del_encabezado = indice_encabezado
     for numero, fila in enumerate(filas[indice_encabezado + 1 :], start=indice_encabezado + 2):
@@ -744,6 +749,7 @@ def leer_filas(
             ya_explicado = any(e.columna in ("Fecha", "Mes") for e in errores)
             if not ya_explicado and any(c.nombre in ("fecha", "periodo") for c in asignadas.values()):
                 errores.append(ErrorFila(numero, "Fecha", "Falta Fecha (o Mes)."))
+        completar_rut(tipo, encabezado_codigo, hay_columna_rut, limpia)
         lectura.errores.extend(errores)
         lectura.filas.append((numero, limpia))
     if tipo == "ventas" and "periodo" in {c.nombre for c in asignadas.values()}:

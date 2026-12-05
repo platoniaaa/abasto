@@ -166,6 +166,7 @@ class Empresa(BloqueAutoriaEditable, Base):
             "jsonb_typeof(fechas_especiales) = 'array' AND jsonb_array_length(fechas_especiales) <= 30",
             name="fechas_especiales_lista",
         ),
+        CheckConstraint("jsonb_typeof(formato_oc_sistema) = 'object'", name="formato_oc_sistema_objeto"),
         Index("ix_empresa_estado", "estado"),
         Index("ix_empresa_ultima_actividad_en", "ultima_actividad_en"),
         Index("ix_empresa_rut", "rut", postgresql_where=text("estado <> 'eliminada'")),
@@ -216,3 +217,7 @@ class Empresa(BloqueAutoriaEditable, Base):
     )
     abastin_aprobacion_revision: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     """La del `If-Match` de `PUT /abastin/aprobacion`; sube solo al guardar esa configuración."""
+    formato_oc_sistema: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """Cómo salen las OC «para tu sistema» (columnas, separador, fechas, decimales); nulo = los valores por defecto de Chile."""
+    formato_oc_sistema_revision: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    """La del `If-Match` de `PUT /empresa/formato-oc`; sube solo al guardar ese formato."""

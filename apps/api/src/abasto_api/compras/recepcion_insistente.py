@@ -143,7 +143,8 @@ class LineaSaldo:
     unidad: str
     saldo: Decimal
     tipo_linea: str = "reposicion"
-    """De la línea de la OC (04 RF-COM-033): un producto puede venir dos veces, para reposición y para un cliente o sucursal."""
+    """De la línea de la OC (04 RF-COM-036 y RF-COM-037): un producto puede venir dos veces, para reposición y para un cliente
+    o una sucursal."""
 
     @property
     def nombre(self) -> str:

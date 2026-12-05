@@ -546,7 +546,7 @@ El PDF, el Excel y el correo muestran los mismos datos de la OC en el momento de
   3. **CA3 (no deseado).** Si la OC no está en esos estados, entonces la API debe rechazar la descarga como en RF-COM-009.CA2; y si la generación falla, Abasto debe mostrar "No pude generar el Excel. Intenta de nuevo." sin cambiar el estado.
   4. **CA4 (ubicuo).** Abasto debe generar la planilla con las reglas de 06 RF-SEG-016: todo texto escrito como texto (`write_string`), sin fórmulas ni URL; y en una exportación a CSV, todo texto que empiece con `=`, `+`, `-` o `@` precedido de un apóstrofo.
 - **Fuentes:** [ESP Recorrido 6]; [EXP §9.2] (Excel borra los ceros a la izquierda de los códigos); 06 RF-SEG-016.
-- **Relacionados:** RNF-COM-001.
+- **Relacionados:** RNF-COM-001; RF-COM-038 (la misma OC en el formato del sistema de la pyme, no del proveedor).
 
 #### RF-COM-011 · Envío de la OC por correo al proveedor
 
@@ -791,8 +791,26 @@ El pie es fijo y nadie lo edita. `correo_contacto_plataforma` es la dirección d
   4. **CA4 (ubicuo).** Abasto debe mostrar en el detalle solo las acciones que la máquina de estados (00 §6.1) y el rol del usuario permiten en ese momento.
   5. **CA5 (por estado).** Mientras el usuario sea Encargado, Abasto debe mostrarle solo las OC cuya sucursal de destino sea una de las suyas, en solo lectura salvo "Registrar recepción" y la respuesta a recepciones inferidas.
   6. **CA6 (por evento).** Cuando el usuario pulsa "Exportar a Excel" en la lista, Abasto debe generar con `documentos.exportar` y las reglas de 06 RF-SEG-016 un .xlsx con todas las OC filtradas y una fila por línea.
+  7. **CA7 (por evento).** Cuando el usuario pulsa "Descargar varias OC" en la lista, Abasto debe llevarlo al formulario de RF-COM-038.CA3; esa descarga es para el sistema de la pyme y no reemplaza la exportación de CA6.
 - **Fuentes:** 00 §6.1 y §9; [EXP §7.2] (cada línea con estado, saldo y fecha esperada).
-- **Relacionados:** RF-COM-020.
+- **Relacionados:** RF-COM-020, RF-COM-038.
+
+#### RF-COM-038 · OC en formato para tu sistema
+
+- **Etapa:** 1 · **Plan:** Todos (Gratis para siempre, Premium y Corporativo)
+- **Descripción:** el encargado de compras aprueba la OC en Abasto y la tiene que registrar también en su sistema de compras o contabilidad. Abasto le entrega la OC, o varias, en un archivo plano con las columnas que su sistema espera, para que no la vuelva a tipear. No supone un sistema en particular: el formato lo elige la pyme.
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando un Administrador, un Comprador o un Encargado (de sus sucursales) pide "Para tu sistema" en una OC `aprobada`, `enviada`, `recepcion_parcial`, `cerrada` o `cerrada_con_faltante`, Abasto debe entregar un archivo CSV, Excel o JSON con una fila por línea de la OC y las columnas del formato de la empresa (CA4). Un producto que va en la OC para reposición y para un cliente o una sucursal (RF-COM-036, RF-COM-037) sale en dos filas; la columna opcional "Tipo de línea" dice "Reposición", "Para cliente" o "Pedido de sucursal" (en el JSON, `tipo_linea`), sin la referencia del cliente ni motivos internos. Las OC hechas fuera de Abasto (RF-COM-022) también se pueden bajar una por una.
+  2. **CA2 (no deseado).** Si la OC está en `borrador` o `por_aprobar`, entonces la API debe responder 409 con "Esta OC todavía no está aprobada."; si está `anulada`, con "Esta OC está anulada.".
+  3. **CA3 (por evento).** Cuando el usuario pide "Descargar varias OC" con un rango de fechas (a lo más 92 días) y, si quiere, una sucursal y un proveedor, Abasto debe entregar en un solo archivo las OC descargables de CA1 de ese rango que el usuario puede ver, sin las hechas fuera de Abasto (ya están en su sistema), cada línea una sola vez y respetando el historial visible del plan.
+  4. **CA4 (ubicuo).** El formato de la empresa debe tener: plantilla (`chile`: punto y coma, `dd-mm-aaaa`, coma decimal; `generica`: coma, `aaaa-mm-dd`, punto decimal), columnas elegidas y ordenadas de entre 18 (número de OC, fecha, sucursal, RUT, código y nombre del proveedor, código propio, código en el proveedor, descripción, unidad, cantidad, precio unitario neto, total neto, fecha esperada, tipo de línea, observación y aviso) con su nombre en el archivo, y si va la fila de encabezado. Número de OC, código del producto, cantidad y aviso siempre van (el aviso es la única forma de que el CSV diga qué le falta a una línea; se puede renombrar y mover). En la plantilla de Chile, el código del proveedor se llama "Código proveedor" y el código del producto en el proveedor, "Código del producto en el proveedor". La pantalla muestra qué dato lleva cada columna y una vista previa del CSV con una línea de ejemplo. Sin formato guardado se usa la plantilla de Chile; un formato guardado sin la columna Aviso la recibe al final.
+  5. **CA5 (no deseado).** Si el formato repite una columna, le pone el mismo nombre a dos columnas, quita una obligatoria o separa columnas y decimales con coma, entonces la API debe rechazarlo con un texto que diga qué corregir ("Si separas las columnas con coma, los decimales deben ir con punto."); si otra persona lo cambió entretanto, con "Otra persona cambió este formato recién. Revisa y vuelve a guardar.".
+  6. **CA6 (ubicuo).** El CSV debe salir en UTF-8 con BOM y fin de línea CRLF; los códigos y textos deben salir como texto (sin perder ceros a la izquierda) y con las reglas de 06 RF-SEG-016 contra fórmulas; las cantidades y montos, como números con el separador decimal del formato; el Excel debe traer una hoja "Órdenes" y, si hay, una hoja "Avisos".
+  7. **CA7 (ubicuo).** Cuando a una línea le falta el RUT del proveedor o el código del producto en el proveedor, Abasto debe entregarla igual, con el aviso en la columna Aviso ("Falta el RUT del proveedor", "Falta el código del proveedor para este producto"), y nunca omitirla. Si al armar el archivo se cambió un texto (apóstrofo de RF-SEG-016 en el CSV, caracteres invisibles quitados), también va un aviso. La hoja "Avisos" del Excel trae un resumen por tipo y el detalle, primero lo que cambió en el archivo y después los datos que faltan.
+  8. **CA8 (no deseado).** Si el lote pasa de 20.000 líneas, entonces la API debe responder 422 con "Son demasiadas órdenes para un solo archivo. Elige un rango de fechas más corto." y no entregar un archivo cortado; si no hay órdenes, 404 con "No hay órdenes aprobadas en ese rango." (al Encargado, con "(solo se buscan las de tus sucursales)").
+  9. **CA9 (por evento).** Cuando el Administrador cambia el formato en Configuración → "Formato de órdenes para tu sistema", Abasto debe guardarlo con revisión, auditarlo y usarlo desde la descarga siguiente; "Volver a la plantilla de Chile" borra el formato guardado.
+- **Fuentes:** decisión del fundador (Abasto como comprador digital que trabaja con el encargado de compras: la OC aprobada tiene que llegar a su sistema sin tipearla de nuevo); [EXP §9.2] (ceros a la izquierda); 06 RF-SEG-016.
+- **Relacionados:** RF-COM-010, RF-COM-021.CA7, RNF-COM-001; 02 RF-DAT-013.CA9 y RF-DAT-014.CA8; 07 RF-API-017.CA6.
 
 #### RF-COM-022 · OC hechas fuera de Abasto
 
@@ -1205,6 +1223,7 @@ Los tiempos, volúmenes y la disponibilidad los fija solo 06.
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Abasto debe mostrar, para una misma OC y estado, las mismas líneas, cantidades, precios por unidad de compra, subtotales y totales en el PDF, el Excel, el correo y la pantalla. Se verifica con una prueba automática que los compara campo a campo.
   2. **CA2 (ubicuo).** Abasto debe calcular los totales con los montos sin redondear y redondear solo al mostrar, de modo que total neto + IVA = total con IVA al peso en las cuatro salidas.
+  3. **CA3 (ubicuo).** El archivo para el sistema de la pyme (RF-COM-038) debe traer las mismas cantidades y precios netos por unidad de compra que el Excel de la OC; el total neto de cada línea es cantidad × precio sin redondear. El Excel para el proveedor suma por producto las líneas de reposición, calzadas y de pedidos de sucursal (RF-COM-037.CA4); el archivo para el sistema deja una fila por línea, y sus filas de un producto suman lo mismo que la fila del Excel.
 - **Fuentes:** 00 §3.3.
 
 #### RNF-IND-001 · Indicadores reproducibles y línea base inmutable
@@ -1400,7 +1419,8 @@ Además de toda transición de estado hecha por una persona (00 §6), quedan en 
 | `linea_base` | Iniciar modo sombra, congelar (con las definiciones confirmadas), descartar, crear desde historia |
 | `proveedor` | Guardar el correo de pedidos desde el envío (RF-COM-011.CA4); cambiar el canal de pedido (`proveedor.canal_cambiado`, sin guardar el número ni la dirección; RF-COM-025) |
 | `orden_compra` (proveedor y portal) | Confirmación y despacho del proveedor por su enlace (`orden_compra.confirmada_por_proveedor`, `orden_compra.despachada_por_proveedor`; RF-COM-026) y "Ya lo cargué" en el portal (`orden_compra.cargada_en_portal`; RF-COM-025.CA3) |
-| `empresa` | Pausar el envío de OC por correo (sistema, RF-COM-024.CA4) y reanudarlo (super-admin, 01) |
+| `empresa` | Pausar el envío de OC por correo (sistema, RF-COM-024.CA4) y reanudarlo (super-admin, 01); cambiar o borrar el formato de OC para su sistema (`empresa.datos_actualizados`, RF-COM-038.CA9) |
+| `orden_compra` (para tu sistema) | Descargar una o varias OC para el sistema de la pyme (`exportacion.generada` con tipo, formato, órdenes, líneas, avisos, filtros e IP; RF-COM-038) |
 
 Las acciones del super-admin con acceso de soporte quedan con su `acceso_soporte_id` (00 §6.6).
 
@@ -1489,7 +1509,7 @@ Requisitos cortos; se detallan al planificar su etapa.
   4. **CA4 (ubicuo).** Las listas de sugerencias y de productos deben mostrar la etiqueta neutra «No reponer»; el Encargado la ve pero no la cambia.
 - **Relacionados:** 03 RF-MOT-075.CA6 y CA7; `GET|POST /api/v1/productos/{id}/no-reponer`, `POST /api/v1/no-reponer/{politica_id}/deshacer`.
 
-#### RF-COM-035 · Compra calzada para el pedido de un cliente
+#### RF-COM-037 · Compra calzada para el pedido de un cliente
 
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** el Comprador o el Administrador compra algo para un pedido confirmado de un cliente. La compra va a la orden del proveedor como línea «Calzada», queda reservada para el cliente y su venta no ensucia el pronóstico (decisión del fundador, bloque 4).

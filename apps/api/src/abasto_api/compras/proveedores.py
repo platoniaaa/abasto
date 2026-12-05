@@ -29,6 +29,7 @@ from abasto_api.correo.mensaje import ErrorDestinatario
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.tipos import CANTIDAD_MAXIMA, MONTO_CLP_MAXIMO
+from abasto_api.rut import RutInvalido, normalizar_rut
 from abasto_motor.arbol import configuracion_desde
 from abasto_motor.frecuencia import Frecuencia, calcular_frecuencias
 from abasto_motor.motor import Entrada
@@ -129,6 +130,8 @@ class CambioProveedor(ModeloEntrada):
     cambia: la planilla identifica al proveedor por código."""
 
     nombre: Annotated[str | None, Field(max_length=LARGO_NOMBRE)] = None
+    rut: Annotated[str | None, Field(max_length=20)] = None
+    """Opcional: sale en las OC «para tu sistema». Acepta puntos y guion; se guarda como `76123451-K`."""
     contacto_nombre: Annotated[str | None, Field(max_length=120)] = None
     contacto_telefono: Annotated[str | None, Field(max_length=30)] = None
     correo_pedidos: Annotated[str | None, Field(max_length=254)] = None
@@ -181,6 +184,16 @@ def _correo(valor: str) -> str:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Escribe un solo correo, por ejemplo pedidos@proveedor.cl.") from None
 
 
+TEXTO_RUT_INVALIDO: Final = "Revisa el RUT: no es válido."
+
+
+def _rut(valor: str) -> str:
+    try:
+        return normalizar_rut(valor)
+    except RutInvalido:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_RUT_INVALIDO) from None
+
+
 def _texto(valor: str | None) -> str | None:
     return valor.strip() or None if valor is not None else None
 
@@ -207,6 +220,8 @@ def normalizar(
                 valor = _texto(valor)
                 if valor is None:
                     raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Escribe el nombre del proveedor.")
+            elif campo == "rut":
+                valor = None if not _texto(valor) else _rut(str(valor))
             elif campo == "contacto_nombre":
                 valor = _texto(valor)
             elif campo == "contacto_telefono":
@@ -262,7 +277,7 @@ def _para_auditoria(valores: Mapping[str, Any]) -> dict[str, Any]:
 
 _PROVEEDOR: Final = text(
     """
-    SELECT id, revision, codigo, nombre, contacto_nombre, contacto_telefono, correo_pedidos, canal_pedido, whatsapp_pedidos,
+    SELECT id, revision, codigo, nombre, rut, contacto_nombre, contacto_telefono, correo_pedidos, canal_pedido, whatsapp_pedidos,
            portal_url, plazo_declarado_dias_corridos, dias_pedido, dias_despacho, cada_dias_habiles, monto_minimo_clp,
            moq_defecto, multiplo_defecto, forma_envio, costo_flete_clp, es_importado, monto_minimo_respondido
       FROM abasto.proveedor WHERE eliminado_en IS NULL AND (CAST(:id AS uuid) IS NULL OR id = :id)

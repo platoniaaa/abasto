@@ -150,6 +150,7 @@ Maestros (producto, proveedor, producto × proveedor, códigos equivalentes, cal
   6. **CA6 (ubicuo).** La ficha del proveedor (`/datos/proveedores/{id}`) debe mostrar sus condiciones, sus días de pedido por sucursal (RF-DAT-017), sus productos con condiciones de compra y la fuente de su plazo según 03 (medido, declarado o por defecto, con el número de recepciones).
   7. **CA7 (por estado).** Mientras el usuario sea Comprador, Abasto debe mostrar el proveedor sin acciones de edición de sus condiciones.
   8. **CA8 (ubicuo).** Abasto debe guardar en cada proveedor, editables por el Administrador, `entrega_solo_en_central` (el proveedor despacha solo a la bodega central; lo usa 03 en el Paso 12, plan Pago) y `es_pedido_agrupado` (la pyme junta todo lo del proveedor en una sola OC; lo usa 03 en el Paso 8), ambos con valor por defecto "no".
+  9. **CA9 (ubicuo).** Abasto debe guardar el `rut` del proveedor (opcional) desde la ficha ("RUT (opcional)", con "Revisa el RUT: no es válido." si no cumple el dígito verificador) o desde el archivo de proveedores (columna "RUT proveedor"; una columna "RUT" sola se guarda también como RUT cuando es válido), sin borrar uno guardado cuando la fila no lo trae; lo usa el archivo para el sistema de la pyme (04 RF-COM-038).
 - **Fuentes:** [ESP Recorrido 2]; [EXP §4.8 regla 5]; [EXP §7.5]; [EXP §11 preguntas 22 a 25]; 00 §9 (configurar proveedores: Administrador).
 - **Relacionados:** entidad `proveedor`; RF-DAT-017; 03 (plazo vigente).
 
@@ -165,6 +166,7 @@ Maestros (producto, proveedor, producto × proveedor, códigos equivalentes, cal
   5. **CA5 (ubicuo).** Abasto debe registrar la advertencia `MOQ_NO_MULTIPLO` cuando MOQ > 0, múltiplo > 1 y el MOQ no es múltiplo del múltiplo, y la advertencia `MULTIPLO_NO_CALZA_FACTOR` cuando f > 1 y el múltiplo no es múltiplo de f.
   6. **CA6 (por evento).** Cuando un archivo de productos trae `proveedor_principal` y no existe el producto × proveedor, Abasto debe crearlo con los valores por defecto de CA1 y `es_principal` = sí.
   7. **CA7 (ubicuo).** Abasto debe mostrar en la ficha del producto, por proveedor, "Se compra en {unidad_compra} de {f} {unidad_base}; mínimo {moq}; múltiplo {multiplo}; costo ${costo} por {unidad_compra}".
+  8. **CA8 (por evento).** Cuando un archivo de productos trae la columna "Código en el proveedor" (también "SKU del proveedor", "Código producto proveedor" o "Código artículo proveedor"; a lo más 60 caracteres), Abasto debe guardarla como `codigo_proveedor` del producto × proveedor principal, y conservar el código anterior solo si el proveedor no cambió y la fila no lo trae; lo usa el archivo para el sistema de la pyme (04 RF-COM-038).
 - **Fuentes:** [ESP Motor]; [EXP §7.7] (factor por producto × proveedor, versionado por fecha); [EXP §9.5]; [EXP §13.2 punto 3] (plazo buscado por el proveedor deducido); [PMC §2.3].
 - **Relacionados:** entidad `producto_proveedor`; RF-DAT-001; 03 (redondeo); 04 (líneas de OC).
 
@@ -1209,7 +1211,7 @@ Los controles corren solo sobre cargas sin errores bloqueantes. Abasto evalúa t
   3. **CA3 (por evento).** Cuando `comprometido_fuente` = `columna_stock` y se acepta una foto de stock sin `comprometido` asignado, Abasto debe registrar `COMPROMETIDO_FALTANTE` y entregar esa foto como "sin dato de comprometido".
   4. **CA4 (por evento).** Cuando `comprometido_fuente` = `stock_disponible` y un mapeo de stock asigna `stock_fisico`, Abasto debe preguntar en la confirmación "Declaraste que tu stock viene descontado: ¿este archivo trae stock disponible?".
   5. **CA5 (por evento).** Cuando cambia `comprometido_fuente`, Abasto debe registrarlo en `auditoria` como una versión nueva de `configuracion_motor` y solicitar una corrida (03 RF-MOT-002, fila 3: configuración). Por excepción, `PUT /api/v1/comprometido_fuente` crea esa versión sin vista previa (07 RF-API-011; 03 RF-MOT-141.CA4) [PROPUESTA].
-  6. **CA6 (ubicuo).** Al comprometido cargado el motor debe sumar lo reservado para compras calzadas en OC enviadas y aún no entregadas (04 RF-COM-035); la pantalla de compras calzadas advierte «Si tu sistema ya descuenta este pedido como comprometido, no lo registres aquí.» para no restarlo dos veces.
+  6. **CA6 (ubicuo).** Al comprometido cargado el motor debe sumar lo reservado para compras calzadas en OC enviadas y aún no entregadas (04 RF-COM-037); la pantalla de compras calzadas advierte «Si tu sistema ya descuenta este pedido como comprometido, no lo registres aquí.» para no restarlo dos veces.
 - **Fuentes:** [ESP Motor] (posición con el comprometido); [EXP §2.1] (si el ERP ya entrega el disponible, no se resta de nuevo); [EXP §9.4]; [EXP §12 brecha 7]; [EXP §11 pregunta 10]; [EXP §10.5] (Bsale entrega `quantityAvailable`).
 - **Relacionados:** clave nueva `comprometido_fuente`; RF-DAT-071.
 

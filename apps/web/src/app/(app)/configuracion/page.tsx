@@ -157,6 +157,14 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
           </ul>
         </section>
       )}
+      {editaEmpresa && (
+        <section className="tarjeta mb" aria-labelledby="t-oc-sistema">
+          <h2 id="t-oc-sistema">Órdenes de compra</h2>
+          <ul className="lista-limpia">
+            <li className="fila-dato"><Link href="/configuracion/formato-oc">Formato de órdenes para tu sistema</Link><span className="sec">Cómo salen las columnas, fechas y decimales cuando descargas tus OC.</span></li>
+          </ul>
+        </section>
+      )}
       {arranque?.ok && (
         <section className="tarjeta mb" id="afinar" aria-labelledby="t-afinar">
           <h2 id="t-afinar">Afinar las sugerencias</h2>
