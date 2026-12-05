@@ -92,6 +92,7 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "empresa_actual": contexto,
         "empresas_del_usuario": puerta_sql,
         "es_plataforma": contexto,
+        "empresa_eliminada_sin_encargado": disparador,  # compañero: deja nulos el encargado de compras y su reemplazo
         "espejo_miembro": puerta_plpgsql,
         "espejo_organizacion": puerta_plpgsql,
         "espejo_usuario": puerta_plpgsql,
