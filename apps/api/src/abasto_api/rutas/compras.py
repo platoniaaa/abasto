@@ -16,9 +16,22 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from abasto_api import planes
+from abasto_api.auditoria.acciones import Accion as AccionAuditada
+from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
+from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.bd.adaptador import RolContexto
-from abasto_api.compras import ahorro, ahorro_medido, hilos, indicadores, lector, ordenes, servicio, simulacion
+from abasto_api.compras import (
+    ahorro,
+    ahorro_medido,
+    formato_sistema,
+    hilos,
+    indicadores,
+    lector,
+    ordenes,
+    servicio,
+    simulacion,
+)
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
@@ -26,6 +39,7 @@ from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
+from abasto_api.ip_cliente import ip_del_cliente
 from abasto_api.permisos import Accion
 from abasto_api.revision_fila import exigir_if_match
 from abasto_api.rutas.comprador import encolar_correo_oc
@@ -496,6 +510,98 @@ async def listar(solicitud: Request) -> list[OrdenResumen]:
         return [_resumen(f) for f in await servicio.listar_ordenes(sesion, await planes.desde_historial(sesion))]
 
 
+# OC en formato para tu sistema (bloque 5): CSV, Excel o JSON con una fila por línea, para el sistema de compras o contabilidad.
+
+_ARCHIVOS_SISTEMA: dict[int | str, dict[str, Any]] = {
+    200: {
+        "content": {tipo: {} for tipo in formato_sistema.TIPO_DE_CONTENIDO.values()},
+        "description": "El archivo: CSV, Excel o JSON",
+    }
+}
+
+
+def _archivo_privado(contenido: bytes, formato: formato_sistema.FormatoArchivo, nombre: str) -> Response:
+    return Response(
+        contenido,
+        media_type=formato_sistema.TIPO_DE_CONTENIDO[formato],
+        headers={"Content-Disposition": f'attachment; filename="{nombre}.{formato}"', "Cache-Control": "no-store"},
+    )
+
+
+async def _auditar_descarga(
+    solicitud: Request,
+    sesion: Any,
+    orden_id: UUID | None,
+    formato: str,
+    filas: list[formato_sistema.FilaSistema],
+    filtros: dict[str, str | None] | None = None,
+) -> None:
+    """Cada descarga queda en la auditoría (`exportacion.generada`, con la IP), en la misma transacción."""
+    detalle: dict[str, object] = {
+        "tipo": "oc_para_sistema",
+        "formato": formato,
+        "ordenes": formato_sistema.cuantas_ordenes(filas),
+        "lineas": len(filas),
+        "avisos": formato_sistema.cuantas_con_aviso(filas),
+    }
+    if filtros is not None:
+        detalle["filtros"] = filtros
+    await registrar_auditoria(
+        sesion,
+        AccionAuditada.EXPORTACION_GENERADA,
+        "orden_compra",
+        orden_id,
+        None,
+        None,
+        detalle,
+        ip_origen=ip_del_cliente(solicitud),
+    )
+
+
+@enrutador.get(
+    "/ordenes/sistema",
+    response_class=Response,
+    responses=_ARCHIVOS_SISTEMA,
+    dependencies=[
+        *dependencias_de_empresa(Accion.PRODUCTOS_VER),
+        Depends(exigir_tasa("tasa_exportaciones_por_hora")),
+    ],
+)
+async def descargar_lote_sistema(
+    solicitud: Request,
+    desde: date,
+    hasta: date,
+    formato: formato_sistema.FormatoArchivo = "csv",
+    sucursal_id: UUID | None = None,
+    proveedor_id: UUID | None = None,
+) -> Response:
+    """Todas las OC aprobadas o enviadas (y las ya recibidas o cerradas) de un rango de hasta 3 meses, en un solo archivo.
+
+    No incluye las anuladas ni las importadas desde el sistema del cliente. El Encargado solo ve las de sus sucursales.
+    """
+    identidad = _identidad(solicitud)
+    formato_sistema.validar_rango(desde, hasta)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        filas = await formato_sistema.filas_de_lote(
+            sesion, desde, hasta, sucursal_id, proveedor_id, await planes.desde_historial(sesion)
+        )
+        if not filas:
+            mensaje = formato_sistema.TEXTO_SIN_ORDENES
+            if identidad.contexto.rol == RolContexto.ENCARGADO_SUCURSAL:
+                mensaje = mensaje.removesuffix(".") + formato_sistema.TEXTO_SIN_ORDENES_ENCARGADO + "."
+            raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=mensaje)
+        configuracion = await formato_sistema.leer_formato(sesion)
+        filtros = {
+            "desde": desde.isoformat(),
+            "hasta": hasta.isoformat(),
+            "sucursal_id": None if sucursal_id is None else str(sucursal_id),
+            "proveedor_id": None if proveedor_id is None else str(proveedor_id),
+        }
+        await _auditar_descarga(solicitud, sesion, None, formato, filas, filtros)
+    contenido = formato_sistema.archivo(filas, formato, configuracion)
+    return _archivo_privado(contenido, formato, f"ordenes_compra_{desde.isoformat()}_{hasta.isoformat()}")
+
+
 @enrutador.get("/ordenes/{orden_id}", response_model=OrdenDetalle, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
 async def ver(solicitud: Request, orden_id: UUID) -> OrdenDetalle:
     """Una orden con sus líneas, lo recibido y sus recepciones."""
@@ -647,6 +753,22 @@ async def descargar_pdf(solicitud: Request, orden_id: UUID) -> Response:
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         orden = await servicio.orden_para_documento(sesion, orden_id)
     return _adjunto(orden_a_pdf(orden), "application/pdf", f"orden_compra_{orden.numero}.pdf")
+
+
+@enrutador.get(
+    "/ordenes/{orden_id}/sistema",
+    response_class=Response,
+    responses=_ARCHIVOS_SISTEMA,
+    dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER),
+)
+async def descargar_sistema(solicitud: Request, orden_id: UUID, formato: formato_sistema.FormatoArchivo = "csv") -> Response:
+    """La orden en formato para tu sistema: una fila por línea, con las columnas que configuró el Administrador."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        orden = await formato_sistema.filas_de_orden(sesion, orden_id)
+        configuracion = await formato_sistema.leer_formato(sesion)
+        await _auditar_descarga(solicitud, sesion, orden_id, formato, orden.filas)
+    contenido = formato_sistema.archivo(orden.filas, formato, configuracion)
+    return _archivo_privado(contenido, formato, f"oc_{orden.numero}_para_tu_sistema")
 
 
 # Prueba con el pasado (confianza T5)

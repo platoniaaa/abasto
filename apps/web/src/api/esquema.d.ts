@@ -1280,6 +1280,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/empresa/formato-oc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver
+         * @description El formato con que salen las descargas, si es el de por defecto y las plantillas para partir de ellas.
+         */
+        get: operations["ver_api_v1_empresa_formato_oc_get"];
+        /**
+         * Cambiar
+         * @description Reemplaza el formato entero; `formato: null` vuelve a la plantilla de Chile. Vale para las próximas descargas.
+         */
+        put: operations["cambiar_api_v1_empresa_formato_oc_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/empresa/solicitar_eliminacion": {
         parameters: {
             query?: never;
@@ -1872,6 +1896,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ordenes/sistema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descargar Lote Sistema
+         * @description Todas las OC aprobadas o enviadas (y las ya recibidas o cerradas) de un rango de hasta 3 meses, en un solo archivo.
+         *
+         *     No incluye las anuladas ni las importadas desde el sistema del cliente. El Encargado solo ve las de sus sucursales.
+         */
+        get: operations["descargar_lote_sistema_api_v1_ordenes_sistema_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ordenes/{orden_id}": {
         parameters: {
             query?: never;
@@ -2152,6 +2198,26 @@ export interface paths {
          * @description `por_aprobar` → `borrador`, por quien la creó o un Administrador (04 RF-COM-006.CA4).
          */
         post: operations["retirar_api_v1_ordenes__orden_id__retirar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}/sistema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descargar Sistema
+         * @description La orden en formato para tu sistema: una fila por línea, con las columnas que configuró el Administrador.
+         */
+        get: operations["descargar_sistema_api_v1_ordenes__orden_id__sistema_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4750,6 +4816,10 @@ export interface components {
             /** Fechas */
             fechas: components["schemas"]["FechaEntrada"][] | null;
         };
+        /** CambioFormato */
+        CambioFormato: {
+            formato: components["schemas"]["FormatoOC"] | null;
+        };
         /**
          * CambioProveedor
          * @description Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional. El código no se
@@ -4955,6 +5025,16 @@ export interface components {
         CodigoTeamsSalida: {
             /** Codigo */
             codigo: string;
+        };
+        /** Columna */
+        Columna: {
+            /**
+             * Clave
+             * @enum {string}
+             */
+            clave: "numero_oc" | "fecha_oc" | "sucursal_codigo" | "sucursal_nombre" | "proveedor_rut" | "proveedor_codigo" | "proveedor_nombre" | "producto_codigo" | "codigo_proveedor" | "descripcion" | "unidad" | "cantidad" | "precio_unitario_neto" | "total_neto" | "fecha_esperada" | "observacion" | "aviso";
+            /** Nombre */
+            nombre: string;
         };
         /** ComprasLineasSalida */
         ComprasLineasSalida: {
@@ -6139,6 +6219,45 @@ export interface components {
             /** Unidad */
             unidad: string;
         };
+        /**
+         * FormatoOC
+         * @description Cómo salen las OC «para tu sistema» en CSV y Excel.
+         */
+        FormatoOC: {
+            /** Columnas */
+            columnas: components["schemas"]["Columna"][];
+            /** Encabezado */
+            encabezado: boolean;
+            /**
+             * Formato Fecha
+             * @enum {string}
+             */
+            formato_fecha: "dd-mm-aaaa" | "aaaa-mm-dd";
+            /**
+             * Plantilla
+             * @enum {string}
+             */
+            plantilla: "chile" | "generica";
+            /**
+             * Separador
+             * @enum {string}
+             */
+            separador: ";" | ",";
+            /**
+             * Separador Decimal
+             * @enum {string}
+             */
+            separador_decimal: "," | ".";
+        };
+        /** FormatoSalida */
+        FormatoSalida: {
+            /** Es Por Defecto */
+            es_por_defecto: boolean;
+            formato: components["schemas"]["FormatoOC"];
+            plantillas: components["schemas"]["Plantillas"];
+            /** Revision */
+            revision: number;
+        };
         /** Formula */
         Formula: {
             /** Con Numeros */
@@ -7177,6 +7296,11 @@ export interface components {
             usuario_id: string;
             /** Whatsapp */
             whatsapp: boolean;
+        };
+        /** Plantillas */
+        Plantillas: {
+            chile: components["schemas"]["FormatoOC"];
+            generica: components["schemas"]["FormatoOC"];
         };
         /** PoliticaCambio */
         PoliticaCambio: {
@@ -10841,6 +10965,61 @@ export interface operations {
             };
         };
     };
+    ver_api_v1_empresa_formato_oc_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatoSalida"];
+                };
+            };
+        };
+    };
+    cambiar_api_v1_empresa_formato_oc_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioFormato"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     solicitar_api_v1_empresa_solicitar_eliminacion_post: {
         parameters: {
             query?: never;
@@ -11813,6 +11992,43 @@ export interface operations {
             };
         };
     };
+    descargar_lote_sistema_api_v1_ordenes_sistema_get: {
+        parameters: {
+            query: {
+                desde: string;
+                hasta: string;
+                formato?: "csv" | "xlsx" | "json";
+                sucursal_id?: string | null;
+                proveedor_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El archivo: CSV, Excel o JSON */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                    "text/csv; charset=utf-8": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ver_api_v1_ordenes__orden_id__get: {
         parameters: {
             query?: never;
@@ -12275,6 +12491,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    descargar_sistema_api_v1_ordenes__orden_id__sistema_get: {
+        parameters: {
+            query?: {
+                formato?: "csv" | "xlsx" | "json";
+            };
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El archivo: CSV, Excel o JSON */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                    "text/csv; charset=utf-8": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

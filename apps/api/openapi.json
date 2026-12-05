@@ -1511,6 +1511,26 @@
         "title": "CambioFechas",
         "type": "object"
       },
+      "CambioFormato": {
+        "additionalProperties": false,
+        "properties": {
+          "formato": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormatoOC"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "formato"
+        ],
+        "title": "CambioFormato",
+        "type": "object"
+      },
       "CambioProveedor": {
         "additionalProperties": false,
         "description": "Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional. El código no se\ncambia: la planilla identifica al proveedor por código.",
@@ -2248,6 +2268,46 @@
           "codigo"
         ],
         "title": "CodigoTeamsSalida",
+        "type": "object"
+      },
+      "Columna": {
+        "additionalProperties": false,
+        "properties": {
+          "clave": {
+            "enum": [
+              "numero_oc",
+              "fecha_oc",
+              "sucursal_codigo",
+              "sucursal_nombre",
+              "proveedor_rut",
+              "proveedor_codigo",
+              "proveedor_nombre",
+              "producto_codigo",
+              "codigo_proveedor",
+              "descripcion",
+              "unidad",
+              "cantidad",
+              "precio_unitario_neto",
+              "total_neto",
+              "fecha_esperada",
+              "observacion",
+              "aviso"
+            ],
+            "title": "Clave",
+            "type": "string"
+          },
+          "nombre": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clave",
+          "nombre"
+        ],
+        "title": "Columna",
         "type": "object"
       },
       "ComprasLineasSalida": {
@@ -5657,6 +5717,93 @@
         "title": "FilaVentas",
         "type": "object"
       },
+      "FormatoOC": {
+        "additionalProperties": false,
+        "description": "Cómo salen las OC «para tu sistema» en CSV y Excel.",
+        "properties": {
+          "columnas": {
+            "items": {
+              "$ref": "#/components/schemas/Columna"
+            },
+            "maxItems": 17,
+            "minItems": 3,
+            "title": "Columnas",
+            "type": "array"
+          },
+          "encabezado": {
+            "title": "Encabezado",
+            "type": "boolean"
+          },
+          "formato_fecha": {
+            "enum": [
+              "dd-mm-aaaa",
+              "aaaa-mm-dd"
+            ],
+            "title": "Formato Fecha",
+            "type": "string"
+          },
+          "plantilla": {
+            "enum": [
+              "chile",
+              "generica"
+            ],
+            "title": "Plantilla",
+            "type": "string"
+          },
+          "separador": {
+            "enum": [
+              ";",
+              ","
+            ],
+            "title": "Separador",
+            "type": "string"
+          },
+          "separador_decimal": {
+            "enum": [
+              ",",
+              "."
+            ],
+            "title": "Separador Decimal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plantilla",
+          "columnas",
+          "separador",
+          "formato_fecha",
+          "separador_decimal",
+          "encabezado"
+        ],
+        "title": "FormatoOC",
+        "type": "object"
+      },
+      "FormatoSalida": {
+        "properties": {
+          "es_por_defecto": {
+            "title": "Es Por Defecto",
+            "type": "boolean"
+          },
+          "formato": {
+            "$ref": "#/components/schemas/FormatoOC"
+          },
+          "plantillas": {
+            "$ref": "#/components/schemas/Plantillas"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "formato",
+          "es_por_defecto",
+          "plantillas"
+        ],
+        "title": "FormatoSalida",
+        "type": "object"
+      },
       "Formula": {
         "properties": {
           "con_numeros": {
@@ -8910,6 +9057,22 @@
           "soy_yo"
         ],
         "title": "PersonaConCanales",
+        "type": "object"
+      },
+      "Plantillas": {
+        "properties": {
+          "chile": {
+            "$ref": "#/components/schemas/FormatoOC"
+          },
+          "generica": {
+            "$ref": "#/components/schemas/FormatoOC"
+          }
+        },
+        "required": [
+          "chile",
+          "generica"
+        ],
+        "title": "Plantillas",
         "type": "object"
       },
       "PoliticaCambio": {
@@ -17329,6 +17492,86 @@
         ]
       }
     },
+    "/api/v1/empresa/formato-oc": {
+      "get": {
+        "description": "El formato con que salen las descargas, si es el de por defecto y las plantillas para partir de ellas.",
+        "operationId": "ver_api_v1_empresa_formato_oc_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormatoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "empresa"
+        ]
+      },
+      "put": {
+        "description": "Reemplaza el formato entero; `formato: null` vuelve a la plantilla de Chile. Vale para las próximas descargas.",
+        "operationId": "cambiar_api_v1_empresa_formato_oc_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioFormato"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormatoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar",
+        "tags": [
+          "empresa"
+        ]
+      }
+    },
     "/api/v1/empresa/solicitar_eliminacion": {
       "post": {
         "description": "01 RF-PLAT-081.CA2: programa el borrado con el nombre escrito exactamente.",
@@ -18872,6 +19115,107 @@
         ]
       }
     },
+    "/api/v1/ordenes/sistema": {
+      "get": {
+        "description": "Todas las OC aprobadas o enviadas (y las ya recibidas o cerradas) de un rango de hasta 3 meses, en un solo archivo.\n\nNo incluye las anuladas ni las importadas desde el sistema del cliente. El Encargado solo ve las de sus sucursales.",
+        "operationId": "descargar_lote_sistema_api_v1_ordenes_sistema_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "desde",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Desde",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hasta",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Hasta",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "formato",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx",
+                "json"
+              ],
+              "title": "Formato",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sucursal_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sucursal Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "proveedor_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Proveedor Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {},
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {},
+              "text/csv; charset=utf-8": {}
+            },
+            "description": "El archivo: CSV, Excel o JSON"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Descargar Lote Sistema",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
     "/api/v1/ordenes/{orden_id}": {
       "get": {
         "description": "Una orden con sus líneas, lo recibido y sus recepciones.",
@@ -19590,6 +19934,63 @@
           }
         },
         "summary": "Retirar",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}/sistema": {
+      "get": {
+        "description": "La orden en formato para tu sistema: una fila por línea, con las columnas que configuró el Administrador.",
+        "operationId": "descargar_sistema_api_v1_ordenes__orden_id__sistema_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "formato",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx",
+                "json"
+              ],
+              "title": "Formato",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {},
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {},
+              "text/csv; charset=utf-8": {}
+            },
+            "description": "El archivo: CSV, Excel o JSON"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Descargar Sistema",
         "tags": [
           "compras"
         ]
