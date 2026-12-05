@@ -2,11 +2,14 @@
 
 // Las acciones de la bandeja «Abasto te trae». La API vuelve a comprobar cada permiso; aprobar pide la marca «dale», que solo
 // manda el botón que aprieta la persona (05 RF-ABA-141).
+import { randomUUID } from "node:crypto";
+
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
 import { verificarCodigoDeLaSesion } from "../../../lib/auth/codigo_sesion";
 
+import { type RespuestaPregunta, TEXTO_ELIGE_CANAL } from "./companero";
 import type { Envio } from "./tipos";
 
 type Resultado = { ok: true; datos?: unknown } | { ok: false; error: { mensaje: string; campos?: { mensaje: string }[] } };
@@ -99,11 +102,70 @@ export async function guardarAprobacion(datos: FormData) {
   volver(r, "Guardé cómo apruebas las propuestas de Abasto.");
 }
 
-/** «dale» o «no» desde un enlace (correo o WhatsApp). La API exige tu sesión, tu permiso de aprobar y la misma marca que el botón. */
-export async function responderEnlace(token: string, respuesta: "dale" | "no", canal: "correo" | "whatsapp" | "teams", destino: string) {
+function motivoDe(datos?: FormData): { motivo: string | null; texto: string | null } {
+  const motivo = String(datos?.get("motivo") ?? "").trim();
+  const texto = String(datos?.get("texto") ?? "").trim();
+  return { motivo: motivo || null, texto: texto || null };
+}
+
+/** «dale» o «ahora no» desde un enlace (correo o WhatsApp). La API exige tu sesión y la misma marca que el botón; si no
+ * apruebas, tu «dale» le pide el visto bueno a un Administrador. «No» ya no descarta: es «Ahora no» (05 RF-ABA-146). */
+export async function responderEnlace(
+  token: string,
+  respuesta: "dale" | "no",
+  canal: "correo" | "whatsapp" | "teams",
+  destino: string,
+  datos?: FormData,
+) {
   const r = await llamarApi<{ mensaje: string }>("/api/v1/abastin/aprobacion/responder", {
     metodo: "POST",
-    cuerpo: { token, respuesta, canal, confirmacion: respuesta === "dale" ? "dale" : null },
+    cuerpo: { token, respuesta, canal, confirmacion: respuesta === "dale" ? "dale" : null, ...(respuesta === "no" ? motivoDe(datos) : {}) },
   });
   volver(r, r.ok ? r.datos.mensaje : "", destino);
+}
+
+/** La respuesta a «¿Envío la orden a X por $Y?» (05 RF-ABA-152). «Dale» manda la marca que solo pone este botón. */
+export async function responderPregunta(orden: string, respuesta: RespuestaPregunta, destino: string, datos?: FormData) {
+  const r = await llamarApi<{ mensaje: string; url: string | null }>(`/api/v1/abastin/preguntas/${orden}/responder`, {
+    metodo: "POST",
+    cuerpo: { respuesta, confirmacion: respuesta === "dale" ? "dale" : null, ...(respuesta === "ahora_no" ? motivoDe(datos) : {}) },
+    idempotencia: randomUUID(),
+  });
+  if (r.ok && respuesta === "ajustar") redirect(`/ordenes/${orden}`);
+  volver(r, r.ok ? r.datos.mensaje : "", destino);
+}
+
+/** «Ahora no» desde el enlace del correo: de un solo uso y vence; la orden no cambia. */
+export async function responderAhoraNo(token: string, datos: FormData) {
+  const r = await llamarApi<{ mensaje: string }>("/api/v1/abastin/ahora_no/responder", {
+    metodo: "POST",
+    cuerpo: { token, ...motivoDe(datos) },
+  });
+  volver(r, r.ok ? r.datos.mensaje : "", `/ahora-no/${token}`);
+}
+
+/** El Administrador elige al encargado de compras y su reemplazo (05 RF-ABA-150). Pide confirmar que eres tú. */
+export async function guardarEncargado(revision: number, datos: FormData) {
+  const codigo = await verificarCodigoDeLaSesion(String(datos.get("codigo_2fa") ?? ""));
+  if (codigo && !codigo.ok) redirect(`/configuracion?error=${encodeURIComponent(codigo.error)}`);
+  const reemplazo = String(datos.get("reemplazo_id") ?? "");
+  const r = await llamarApi("/api/v1/abastin/encargado", {
+    metodo: "PUT",
+    cuerpo: { principal_id: String(datos.get("principal_id") ?? ""), reemplazo_id: reemplazo || null },
+    revision,
+  });
+  volver(r, "Guardé el encargado de compras. Abasto le hablará primero a esa persona.", "/configuracion");
+}
+
+/** Dónde te habla Abasto (05 RF-ABA-151): solo en la app, correo o WhatsApp. Cada persona elige el suyo. */
+export async function guardarMiCanal(revision: number, datos: FormData) {
+  // El perfil usa `ok` y `error` para sus correos: este bloque responde con los suyos.
+  const codigo = await verificarCodigoDeLaSesion(String(datos.get("codigo_2fa") ?? ""));
+  if (codigo && !codigo.ok) redirect(`/perfil?canal_error=${encodeURIComponent(codigo.error)}#mi-canal`);
+  // Sin una opción marcada no se guarda nada: antes se guardaba «app» y la persona dejaba de recibir por su canal sin decidirlo.
+  const canal = datos.get("canal");
+  if (!canal) redirect(`/perfil?canal_error=${encodeURIComponent(TEXTO_ELIGE_CANAL)}#mi-canal`);
+  const r = await llamarApi("/api/v1/abastin/mi_canal", { metodo: "PUT", cuerpo: { canal: String(canal) }, revision });
+  if (!r.ok) redirect(`/perfil?canal_error=${encodeURIComponent(r.error.campos?.[0]?.mensaje ?? r.error.mensaje)}#mi-canal`);
+  redirect("/perfil?canal=ok#mi-canal");
 }

@@ -45,7 +45,6 @@ from abasto_api.correo.programacion import (
     etapa_recordatorio_pago,
     etapa_renovacion,
     fecha_local,
-    resumen_por_correo,
     un_anio_despues,
 )
 from abasto_api.monitoreo import capturar_excepcion
@@ -179,7 +178,8 @@ async def _persona(sesion: AsyncSession, usuario_id: UUID) -> Persona | None:
 
 
 _EMPRESA = text(
-    "SELECT nombre_fantasia, estado, creado_en, abastin_canal_aprobacion FROM abasto.empresa WHERE id = app.empresa_actual()"
+    "SELECT nombre_fantasia, estado, creado_en, abastin_canal_aprobacion, abastin_revision_hora, abastin_dias_revision "
+    "FROM abasto.empresa WHERE id = app.empresa_actual()"
 )
 
 
@@ -202,6 +202,7 @@ _QUIEBRES = text(
     "SELECT count(*) FROM abasto.resultado_motor r WHERE r.es_riesgo_quiebre AND r.corrida_id = "
     "(SELECT c.id FROM abasto.corrida_motor c ORDER BY c.creado_en DESC LIMIT 1)"
 )
+_MATUTINO_DE_HOY = text("SELECT usuario_id FROM abasto.matutino_persona WHERE dia = :hoy")
 _ENTREGAS_HOY = text(
     "SELECT count(*) FROM abasto.orden_compra o WHERE o.estado IN ('enviada', 'recepcion_parcial') AND "
     "(o.proveedor_fecha_entrega = :hoy OR EXISTS (SELECT 1 FROM abasto.orden_compra_linea l "
@@ -228,6 +229,20 @@ def _envio(
         entidad=entidad,
         entidad_id=entidad_id if entidad_id is not None else empresa_id,
     )
+
+
+def recibe_resumen_por_correo(
+    usuario_id: UUID, canal: str, de_abasto: Sequence[UUID], revisa_hoy: bool, ya_recibieron: set[UUID]
+) -> bool:
+    """Si a esta persona le toca el resumen de la mañana por correo (05 RF-ABA-153: un mensaje de la mañana por persona y día).
+
+    No le toca si ya recibió hoy el mensaje de Abasto, si su canal es WhatsApp o Teams (ahí le habla Abasto), ni si es el
+    encargado de compras o su reemplazo con un canal propio (correo) y Abasto revisa hoy: su mensaje de la mañana es el de Abasto,
+    que sale a la hora de la revisión aunque este ciclo pase antes. Con «solo en la app» sigue recibiéndolo, como antes.
+    """
+    if usuario_id in ya_recibieron or canal in CANALES_CON_MENSAJERIA:
+        return False
+    return not (revisa_hoy and canal != "app" and usuario_id in de_abasto)
 
 
 async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora: datetime) -> list[EnvioCiclo]:
@@ -304,16 +319,29 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
                 "enlace": f"{web}/datos",
             }
             envios.append(_envio(empresa_id, a, "datos_sin_actualizar", etapa_datos, datos))
-    # TODO(definitiva): la verificación de WhatsApp o Teams es por persona; en esta rama el canal es de la empresa (simulado).
-    if resumen_por_correo(str(empresa.abastin_canal_aprobacion) in CANALES_CON_MENSAJERIA, ahora):
-        from abasto_api.compras import aprobacion  # noqa: PLC0415 -- el trabajo diario carga compras solo al usarlo
+    # Abasto como compañero (05 RF-ABA-153): a lo más un mensaje de la mañana por persona y día, sin importar qué trabajo corre
+    # primero. El resumen por correo decide con el canal de cada persona (no con el de la empresa) y se salta a quien le habla
+    # Abasto esa mañana: el encargado de compras y su reemplazo con un canal propio, si Abasto revisa hoy (a su hora, que puede
+    # ser después de este ciclo), y a quien ya recibió hoy el mensaje de Abasto (`matutino_persona`).
+    if en_ventana_matutina(ahora):
+        from abasto_api.canales import preferencia  # noqa: PLC0415 -- el trabajo diario carga canales solo al usarlo
+        from abasto_api.compras import aprobacion, encargado  # noqa: PLC0415 -- el trabajo diario carga compras solo al usarlo
 
         por_aprobar = int((await sesion.execute(_POR_APROBAR)).scalar_one())
         quiebres = int((await sesion.execute(_QUIEBRES)).scalar_one())
         entregas = int((await sesion.execute(_ENTREGAS_HOY, {"hoy": hoy})).scalar_one())
         if por_aprobar or quiebres or entregas:
-            for p in await aprobacion.personas_que_aprueban(sesion):
-                persona = Persona(UUID(str(p.id)), str(p.nombre), str(p.correo))
+            ya_recibieron = {UUID(str(f.usuario_id)) for f in await sesion.execute(_MATUTINO_DE_HOY, {"hoy": hoy})}
+            destinatarios = await encargado.destinatarios_de_compras(sesion)
+            de_abasto = destinatarios.ids if destinatarios is not None else ()
+            revisa_hoy = empresa.abastin_revision_hora is not None and hoy.isoweekday() in (empresa.abastin_dias_revision or ())
+            aprobadores = await aprobacion.personas_que_aprueban(sesion)
+            canales = await preferencia.canales_de_personas(sesion, [UUID(str(p.id)) for p in aprobadores])
+            for p in aprobadores:
+                uid = UUID(str(p.id))
+                if not recibe_resumen_por_correo(uid, canales[uid].canal, de_abasto, revisa_hoy, ya_recibieron):
+                    continue
+                persona = Persona(uid, str(p.nombre), str(p.correo))
                 datos = {
                     "nombre": persona.nombre,
                     "empresa": nombre_empresa,

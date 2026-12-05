@@ -346,6 +346,23 @@ def _canales(con: Con, e: EmpresaDelConjunto, n: int) -> None:
     )
 
 
+def _companero(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """Abasto como compañero: el canal preferido del Administrador, una pregunta por una de sus OC y su mensaje de la mañana."""
+    con.execute(
+        "INSERT INTO abasto.canal_preferido (empresa_id, usuario_id, canal) VALUES (%s, %s, 'correo')", (e.id, e.administrador)
+    )
+    oc = _uno(con, "SELECT id FROM abasto.orden_compra WHERE empresa_id = %s ORDER BY numero LIMIT 1", e.id)
+    con.execute(
+        "INSERT INTO abasto.pregunta_compra (empresa_id, orden_compra_id, usuario_id, dia, monto_clp, productos, canal, "
+        "referencia_hash, vence_en) VALUES (%s, %s, %s, current_date, 10000, 1, 'correo', %s, now() + interval '1 day')",
+        (e.id, oc, e.administrador, f"ahora-no-{n}-{e.id.hex[:8]}"),
+    )
+    con.execute(
+        "INSERT INTO abasto.matutino_persona (empresa_id, usuario_id, dia, canal) VALUES (%s, %s, current_date, 'correo')",
+        (e.id, e.administrador),
+    )
+
+
 def _cargas_previas(con: Con, e: EmpresaDelConjunto, n: int) -> None:
     """Cargas en dos pasos a medio subir, con una parte cada una, y un mapeo recordado por cada una."""
     for i in range(n):
@@ -470,6 +487,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _cobro,
     _conversaciones,
     _canales,
+    _companero,
     _auditoria,
     _notificacion,
     _envio_correo,
@@ -506,6 +524,7 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("carga_previa", "carga_parte", "mapeo_columna"), _cargas_previas),
     **dict.fromkeys(("conector", "conector_ejecucion"), _conectores),
     **dict.fromkeys(("canal_persona", "aviso_canal"), _canales),
+    **dict.fromkeys(("canal_preferido", "pregunta_compra", "matutino_persona"), _companero),
     "reunion": _reunion,
     "suscripcion_push": _suscripcion_push,
     "cobro": _cobro,

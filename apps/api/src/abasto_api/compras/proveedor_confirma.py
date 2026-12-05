@@ -12,7 +12,7 @@
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, Final, Literal
 from uuid import UUID
@@ -392,29 +392,38 @@ class AvisoDueno:
     """Si el aviso es de una OC atrasada: `(número, proveedor)` para la plantilla `abastin_orden_atrasada` de WhatsApp."""
 
 
-async def avisos_al_dueno(sesion: AsyncSession, orden_id: UUID, asunto: str, texto: str) -> list[AvisoDueno]:
-    """Los avisos del canal que el dueño eligió en «Abasto te trae». Con `app` no hay: la novedad queda en la bandeja."""
-    from abasto_api.compras import aprobacion  # noqa: PLC0415 -- aprobacion importa comprador, que importa este módulo
+async def _destinatarios(sesion: AsyncSession, canales: tuple[str, ...]) -> list[tuple[Any, Any]]:
+    """El encargado de compras (05 RF-ABA-150) con su canal (05 RF-ABA-151), si es uno de `canales`.
 
-    config = await aprobacion.leer(sesion)
-    if config.canal == "app":
+    Solo el encargado: el reemplazo entra cuando el encargado no responde en el día, y eso lo lleva la re-pregunta del día
+    siguiente (`compras.preguntas`). Un aviso o un atraso no espera respuesta, así que no va a los dos a la vez.
+    """
+    from abasto_api.canales import preferencia  # noqa: PLC0415 -- canales importa compras
+    from abasto_api.compras import encargado  # noqa: PLC0415
+
+    destinatarios = await encargado.destinatarios_de_compras(sesion)
+    if destinatarios is None:
         return []
-    personas = [
-        p for p in await aprobacion.personas_que_aprueban(sesion) if config.aprobadores is None or p.id in config.aprobadores
-    ]
-    from abasto_api.canales import personas as canales_persona  # noqa: PLC0415
+    personas = [destinatarios.principal]
+    efectivos = await preferencia.canales_de_personas(sesion, [m.id for m in personas])
+    return [(m, efectivos[m.id]) for m in personas if efectivos[m.id].canal in canales]
 
-    destinos = await canales_persona.destinos(sesion, config.canal, [p.id for p in personas])
-    return [AvisoDueno(config.canal, p.id, p.nombre, p.correo, orden_id, asunto, texto, destinos.get(p.id)) for p in personas]
+
+async def avisos_al_dueno(sesion: AsyncSession, orden_id: UUID, asunto: str, texto: str) -> list[AvisoDueno]:
+    """Los avisos al encargado de compras, por su canal. Con `app` no hay: la novedad queda en la bandeja."""
+    return [
+        AvisoDueno(canal.canal, m.id, m.nombre, m.correo, orden_id, asunto, texto, canal.destino)
+        for m, canal in await _destinatarios(sesion, ("correo", "whatsapp", "teams"))
+    ]
 
 
 async def avisos_de_atraso(sesion: AsyncSession, atrasadas: Sequence[UUID]) -> list[AvisoDueno]:
-    """Atrasos por WhatsApp: por correo y en la app ya avisa `oc.atrasada` (04 RF-COM-020), así no llega dos veces."""
+    """Atrasos al encargado de compras por WhatsApp o Teams: por correo y en la app ya avisa `oc.atrasada` (04 RF-COM-020), así
+    no llega dos veces."""
     if not atrasadas:
         return []
-    from abasto_api.compras import aprobacion  # noqa: PLC0415
-
-    if (await aprobacion.leer(sesion)).canal not in ("whatsapp", "teams"):
+    personas = await _destinatarios(sesion, ("whatsapp", "teams"))
+    if not personas:
         return []
     avisos: list[AvisoDueno] = []
     for f in await sesion.execute(
@@ -429,8 +438,18 @@ async def avisos_de_atraso(sesion: AsyncSession, atrasadas: Sequence[UUID]) -> l
             "revísalo y envíalo."
         )
         avisos.extend(
-            replace(a, atraso=(int(f.numero), str(f.proveedor)))
-            for a in await avisos_al_dueno(sesion, f.id, f"Abasto: la OC N° {f.numero} está atrasada", texto)
+            AvisoDueno(
+                canal.canal,
+                m.id,
+                m.nombre,
+                m.correo,
+                f.id,
+                f"Abasto: la OC N° {f.numero} está atrasada",
+                texto,
+                canal.destino,
+                (int(f.numero), str(f.proveedor)),
+            )
+            for m, canal in personas
         )
     return avisos
 

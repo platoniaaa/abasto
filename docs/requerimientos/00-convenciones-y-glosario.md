@@ -504,6 +504,9 @@ Las definiciones precisas (fórmulas) son de 03. Aquí va el significado común 
 | Consumo de IA | Tokens y costo estimado de cada llamada al modelo, por empresa |
 | Tope de IA | Consumo máximo mensual de la empresa según su plan |
 | Asesor permanente | Abastin en el plan Pago: responde consultas y avisa cambios (por ejemplo, un proveedor que demora más de lo declarado) |
+| Encargado de compras | Persona activa con rol Administrador o Comprador a la que Abasto le habla primero: el mensaje de la mañana, las preguntas por orden y los atrasos (05 RF-ABA-150). La elige el Administrador; por defecto, quien creó la empresa. No es un rol ni da permisos; es distinto del rol «Encargado de sucursal» |
+| Reemplazo (de compras) | Segunda persona, opcional, a la que Abasto también le escribe si el encargado de compras no respondió en el día (05 RF-ABA-150 y 153) |
+| Ahora no | Respuesta a una pregunta de Abasto que deja una orden para otro día, con un motivo corto opcional, sin anularla: Abasto no vuelve a preguntar por ella ese día (05 RF-ABA-152) |
 
 ---
 

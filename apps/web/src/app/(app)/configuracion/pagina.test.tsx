@@ -9,6 +9,7 @@ const permiso = vi.hoisted(() => ({ gestiona: true }));
 vi.mock("../../../lib/rol", () => ({ puedo: async (accion: string) => permiso.gestiona && (accion.startsWith("usuarios") || accion.startsWith("sucursales") || accion === "empresa.editar") }));
 vi.mock("../../../lib/buzon_local", () => ({ enlaceDeInvitacionLocal: async () => null }));
 vi.mock("../abastin/PasoWhatsapp", () => ({ PasoWhatsapp: () => null }));
+vi.mock("./EncargadoCompras", () => ({ EncargadoCompras: () => null }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("../arranque/acciones", () => ({ afinar: vi.fn() }));
 const arranque = vi.hoisted(() => ({ datos: null as null | { estado: string; respuestas: Record<string, Record<string, string | number>> } }));

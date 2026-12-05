@@ -103,6 +103,7 @@ _ANULAR_PEDIDOS_DEL_EJEMPLO: Final = (
 
 _BORRAR_ORDENES: Final = (
     "DELETE FROM abasto.aviso_canal WHERE orden_compra_id = ANY(CAST(:o AS uuid[]))",
+    "DELETE FROM abasto.pregunta_compra WHERE orden_compra_id = ANY(CAST(:o AS uuid[]))",
     "DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = ANY(CAST(:o AS uuid[]))",
     "DELETE FROM abasto.orden_compra WHERE id = ANY(CAST(:o AS uuid[]))",
 )

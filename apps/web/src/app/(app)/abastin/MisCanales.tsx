@@ -22,8 +22,8 @@ export async function MisCanales() {
     <section className="tarjeta mt" id="mis-canales" aria-labelledby="t-mis-canales">
       <h2 id="t-mis-canales">Dónde te llegan los avisos de Abasto</h2>
       <p className="sec">
-        Si el dueño elige WhatsApp o Teams, los avisos salen a tu número o a tu conversación verificados. Sin verificar, quedan en
-        la bandeja de la app.{" "}
+        Si eliges WhatsApp en <a href="/perfil#mi-canal">«Dónde te habla Abasto»</a>, los avisos salen a tu número verificado. Sin
+        verificar, quedan en la bandeja de la app.{" "}
         {r.datos.whatsapp_disponible
           ? "Con «Conectar mi WhatsApp» no escribes nada: se abre WhatsApp con un mensaje listo y solo lo envías. Para desconectar, escribe «salir» a Abasto."
           : !r.datos.plan_con_whatsapp && "WhatsApp es parte de los planes Premium y Corporativo."}

@@ -36,6 +36,11 @@ ACCIONES_DE_04 = frozenset(
         # Aprobación por canal y precios visibles (05 §3.15.2 y 01 §6.4, decisiones del fundador del 18-11-2026).
         "abastin.aprobacion_configurada",
         "abastin.aprobacion_por_canal",
+        # Abasto como compañero (05 RF-ABA-150 a 153, decisión del fundador del 05-12-2026).
+        "empresa.encargado_compras_cambiado",
+        "abastin.canal_preferido_cambiado",
+        "orden_compra.pospuesta",
+        "abastin.pregunta_respondida",
         "empresa.condiciones_cambiadas",
         "precios_planes.cambiados",
         # Canal de pedido y confirmación del proveedor (04 RF-COM-011, 05 RF-ABA-147, decisión del fundador del 18-11-2026).

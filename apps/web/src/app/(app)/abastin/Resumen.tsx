@@ -8,20 +8,24 @@ import { textoBotonAprobar } from "../../../lib/planes";
 import { planIncluye, puedo } from "../../../lib/rol";
 
 import { aprobar, revisarAhora } from "./acciones";
+import type { Pregunta } from "./companero";
 import { LineaPremium } from "./LineaPremium";
 import { type Bandeja, esperaAprobacion } from "./tipos";
 
 /** «Abasto te trae» en Inicio: el resumen, cada OC lista con su botón y lo atrasado. El detalle está en /abastin. Lo que debía
  * llegar hoy lo pregunta la tarjeta «¿Llegaron tus pedidos?» (04 RF-COM-035). */
 export async function AbastinPropone() {
-  const [r, aprobarOc, editar, envia] = await Promise.all([
+  const [r, matutino, aprobarOc, editar, envia] = await Promise.all([
     llamarApi<Bandeja>("/api/v1/abastin/propuestas"),
+    llamarApi<{ preguntas?: Pregunta[] }>("/api/v1/abastin/matutino"),
     puedo("ordenes_compra.aprobar"),
     puedo("ordenes_compra.editar"),
     planIncluye("envio_pedidos_proveedor"),
   ]);
   if (!r.ok) return null;
   const b = r.datos;
+  // Las órdenes por las que Abasto ya pregunta en la tarjeta de la mañana no repiten aquí su botón de aprobar.
+  const preguntadas = new Set(matutino.ok ? (matutino.datos.preguntas ?? []).map((p) => p.orden_id) : []);
   const listas = b.propuestas.filter(esperaAprobacion);
   const atrasadas = b.seguimiento.filter((s) => s.tipo === "atrasada");
   return (
@@ -53,7 +57,7 @@ export async function AbastinPropone() {
               </div>
               <div className="acciones">
                 <Link className="btn fantasma peq" href="/abastin">Revisar</Link>
-                {aprobarOc && (
+                {aprobarOc && !preguntadas.has(p.id) && (
                   <form action={aprobar.bind(null, p.id)}>
                     <button className="btn peq" type="submit">{textoBotonAprobar(envia)}</button>
                   </form>

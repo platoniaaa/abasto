@@ -100,7 +100,7 @@ def test_whatsapp_dale_aprueba_y_el_enlace_es_de_un_solo_uso(
     assert _config(cuentas, cab, canal="whatsapp").status_code == 200
     _revisar(cuentas, cab)
     mensajes = whatsapp.leer(empresa)
-    assert len(mensajes) == 2 and all("Responde «dale»" in m["texto"] for m in mensajes)
+    assert len(mensajes) == 2 and all("Si respondes «dale»" in m["texto"] for m in mensajes)
     # Antes de la respuesta nada sale al proveedor.
     assert encolador.llamadas == []
     uno = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
@@ -129,11 +129,17 @@ def test_whatsapp_dale_aprueba_y_el_enlace_es_de_un_solo_uso(
     # Un solo uso: el mismo enlace ya no sirve.
     assert _responder(cuentas, cab, token).status_code == 404
 
-    # «no» descarta la otra; aprobar en la app también quema el enlace.
+    # «no» es «Ahora no» (05 RF-ABA-146 y 152): la otra no se anula, queda en borrador con su motivo y nada sale.
     (otro,) = [m for m in mensajes if m["orden_id"] != uno["id"]]
-    r = _responder(cuentas, cab, _token(otro), "no")
-    assert r.status_code == 200 and r.json()["resultado"] == "rechazada"
-    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=otro["orden_id"]) == "anulada"
+    r = _responder(cuentas, cab, _token(otro), "no", motivo="espero_precio")
+    assert r.status_code == 200 and r.json()["resultado"] == "pospuesta", r.text
+    assert r.json()["mensaje"] == "Entendido. Hoy no te vuelvo a preguntar por esta orden."
+    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=otro["orden_id"]) == "borrador"
+    assert (
+        cuentas.valor("SELECT motivo FROM abasto.pregunta_compra WHERE orden_compra_id = %(o)s", o=otro["orden_id"])
+        == "espero_precio"
+    )
+    assert any(f.accion == "orden_compra.pospuesta" for f in cuentas.auditoria(empresa))
     assert len(encolador.llamadas) == 1
 
 
@@ -177,7 +183,15 @@ def test_canal_correo_manda_el_enlace_al_aprobador(cuentas: Any) -> None:
     avisos = [c for c in cuentas.correos() if c["tipo"] == "abastin_aprobacion"]
     assert len(avisos) == 2
     assert {c["destinatario"] for c in avisos} == {"canal4@abasto.test"}
-    assert all(e.startswith("http") and "/aprobar/" in e for c in avisos for e in c["enlaces"])
+    # Cada pregunta trae sus tres respuestas: «Dale, envíala», «Quiero ajustarla» (con el enlace de la pregunta, para que quede
+    # anotada) y «Ahora no».
+    assert all(e.startswith("http") for c in avisos for e in c["enlaces"])
+    assert all(
+        any("/aprobar/" in e for e in c["enlaces"])
+        and any("/ajustar/" in e for e in c["enlaces"])
+        and any("/ahora-no/" in e for e in c["enlaces"])
+        for c in avisos
+    )
     # Con canal app no sale ningún aviso.
     assert _config(cuentas, cab, canal="app").status_code == 200
     _revisar(cuentas, cab)
