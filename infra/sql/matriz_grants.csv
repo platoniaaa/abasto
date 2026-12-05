@@ -647,6 +647,7 @@ abasto_worker,abasto,pregunta_compra,tabla,SELECT
 abasto_worker,abasto,pregunta_compra,tabla,INSERT
 abasto_puerta,abasto,pregunta_compra,tabla,SELECT
 abasto_puerta,abasto,pregunta_compra,tabla,DELETE
+abasto_puerta,abasto,pregunta_compra,tabla,UPDATE(motivo_texto)
 abasto_api,abasto,matutino_persona,tabla,SELECT
 abasto_api,abasto,matutino_persona,tabla,INSERT
 abasto_worker,abasto,matutino_persona,tabla,SELECT
