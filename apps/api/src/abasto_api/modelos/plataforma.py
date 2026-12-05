@@ -148,6 +148,10 @@ class Empresa(BloqueAutoriaEditable, Base):
         ),
         CheckConstraint("abastin_monto_maximo_clp > 0", name="abastin_monto_maximo_positivo"),
         CheckConstraint("abastin_dias_revision <@ '{1,2,3,4,5,6,7}'::smallint[]", name="abastin_dias_revision_validos"),
+        CheckConstraint(
+            "encargado_reemplazo_id IS DISTINCT FROM encargado_compras_id OR encargado_reemplazo_id IS NULL",
+            name="reemplazo_distinto",
+        ),
         CheckConstraint("char_length(nombre_fantasia) BETWEEN 2 AND 80", name="nombre_fantasia_largo"),
         CheckConstraint("char_length(sistema_ventas_detalle) <= 80", name="sistema_ventas_detalle_largo"),
         CheckConstraint(
@@ -216,3 +220,7 @@ class Empresa(BloqueAutoriaEditable, Base):
     )
     abastin_aprobacion_revision: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     """La del `If-Match` de `PUT /abastin/aprobacion`; sube solo al guardar esa configuración."""
+    encargado_compras_id: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    """A quién le habla primero Abasto (05 RF-ABA-150); nula = quien creó la empresa o el Administrador más antiguo."""
+    encargado_reemplazo_id: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    """A quién más le escribe Abasto si el encargado no responde en el día; nula = nadie."""
