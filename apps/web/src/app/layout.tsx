@@ -19,7 +19,7 @@ const fuenteTexto = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "
 export const metadata: Metadata = {
   // Una página con `title: "Sugerencias"` sale como «Sugerencias · Abasto»; sin título propio, el de la portada.
   title: { template: "%s · Abasto", default: "Abasto · Tu comprador digital" },
-  description: "Abasto, tu comprador digital: qué comprar, cuánto y cuándo, y el pedido listo para tu «dale».",
+  description: "Abasto, tu comprador digital: calcula qué comprar, cuánto y cuándo, arma las órdenes de compra y espera tu «dale».",
   icons: { icon: "/marca/favicon.png", apple: "/iconos/apple-touch-icon.png" },
   // App instalable (proto/pwa): en iPhone, abierta desde el ícono, se ve sin la barra de Safari y con el nombre corto.
   appleWebApp: { capable: true, title: "Abasto", statusBarStyle: "default" },

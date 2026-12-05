@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
 import { GRATIS, partesPrecio, planElegido, PLANES, PREMIUM_AGREGA, type Precios, textoBotonAprobar, textoPrecio } from "../../lib/planes";
+import { DESCRIPCION, PLAZO_DIAS, PUNTO_DE_PEDIDO, STOCK_DE_SEGURIDAD, VENTA_DIARIA } from "./DienteDeSierra";
 import { Portada } from "./Portada";
+import { MODELO } from "./SeccionModelo";
 import { COMPRA_EJEMPLO, PRODUCTOS_EJEMPLO, SEMAFORO_EJEMPLO } from "./VentanaEjemplo";
 
 const html = renderToStaticMarkup(<Portada />);
@@ -21,11 +23,17 @@ test("la portada lleva a entrar y a crear cuenta desde la cabecera", () => {
 
 test("el héroe dice en un titular qué hace Abasto y su botón principal crea la cuenta gratis", () => {
   expect(cuantas(/<h1[ >]/g)).toBe(1);
-  expect(html).toContain('<h1 id="pt-titulo">Automatiza las compras de tu empresa, sin perder el control.</h1>');
-  // Abasto automatiza el proceso de compra, pero ninguna orden sale sin la aprobación de una persona (01-12-2026).
+  expect(html).toContain('<h1 id="pt-titulo">Automatiza las compras de tu empresa. Tú das el «dale».</h1>');
+  // Abasto automatiza el proceso de compra: calcula, genera las órdenes y las envía, pero ninguna orden sale sin la aprobación
+  // de una persona (01-12-2026 y 04-12-2026). El envío es de Premium y el héroe lo dice ahí mismo.
   expect(texto).toContain(
-    "Abasto revisa tus ventas y tu inventario para anticipar quiebres y sobrestock, y con un modelo de reposición calcula qué comprar, cuánto y cuándo. Luego genera las órdenes de compra por proveedor y, una vez que las apruebas, las envía.",
+    "Abasto calcula qué comprar, cuánto y cuándo con un modelo de reposición, genera las órdenes de compra por proveedor y, cuando las apruebas, las envía.",
   );
+  expect(html).toContain(
+    '<p class="pt-heroe__nota">El envío al proveedor viene con Premium. En Gratis, Abasto te deja cada orden lista para que tú la mandes.</p>',
+  );
+  const heroe = html.slice(html.indexOf('aria-labelledby="pt-titulo"'), html.indexOf('aria-labelledby="pt-recorrido"'));
+  expect(heroe).not.toMatch(/autom[aá]tic|sol[ao]s? (compra|envía)|sin intervención/i);
   expect(texto).not.toContain("te dice qué comprar");
   expect(texto).not.toMatch(/sin (tu )?aprobación/);
   expect(texto).not.toContain("Tu comprador digital calcula");
@@ -104,24 +112,74 @@ test("cómo funciona marca lo que suma cada plan pagado y no promete compras sin
   expect(html).toContain("Ninguna orden sale sin la aprobación de una persona.");
 });
 
-test("el modelo de reposición va dentro del paso 2: el modelo decide las cantidades y la IA solo conversa", () => {
+test("el paso 2 dice que el modelo decide las cantidades y la IA solo conversa, y lleva a la sección del modelo", () => {
   const modelo = guia.slice(guia.indexOf('<div class="pt-modelo">'), guia.indexOf("pt-panel--3"));
   expect(modelo).toContain("El modelo calcula, la IA solo conversa.");
   expect(modelo).toContain("nunca las decide");
-  expect([...modelo.matchAll(/<summary>([^<]+)</g)].map((m) => m[1])).toEqual([
-    "Demanda depurada",
-    "Clasificación ABC",
+  expect(modelo).toContain('<a href="#modelo">Así calcula el modelo</a>');
+  expect(modelo).not.toContain("<details");
+});
+
+const reposicion = html.slice(html.indexOf('aria-labelledby="modelo"'), html.indexOf('aria-labelledby="rubros"'));
+
+test("la sección del modelo, para quien lleva el abastecimiento: las cantidades salen del modelo y no de una IA", () => {
+  expect(reposicion).toContain('<h2 id="modelo" class="pt-titulo pt-reposicion__titulo">Las cantidades salen de un modelo de reposición, no de una IA</h2>');
+  expect(reposicion).toContain("La IA conversa contigo y te explica los números, pero no los calcula ni los cambia.");
+  // Una sola fórmula, en palabras: la del punto de pedido (ROP = d̄ × L + SS).
+  expect(reposicion).toContain(
+    '<p class="pt-cuenta__formula"><span>Punto de pedido</span><span><span class="pt-cuenta__signo">=</span> venta esperada durante el tiempo de entrega</span><span><span class="pt-cuenta__signo">+</span> stock de seguridad</span></p>',
+  );
+  expect(reposicion.match(/class="pt-cuenta__formula"/g)).toHaveLength(1);
+  expect([...reposicion.matchAll(/<summary>([^<]+)</g)].map((m) => m[1])).toEqual(MODELO.map((m) => m.termino));
+  expect(MODELO.map((m) => m.termino)).toEqual([
+    "Posición de inventario",
+    "Stock de seguridad",
     "Nivel de servicio por segmento",
-    "Stock de seguridad y punto de reorden",
-    "Plazo de entrega medido",
-    "Temporadas altas",
-    "Reglas para casos especiales",
-    "Cada número con su porqué",
+    "Cuándo pedir y hasta dónde llenar",
+    "Tiempo de entrega medido",
+    "Demanda depurada",
+    "Clasificación ABC y patrón de venta",
+    "Temporadas y casos especiales",
   ]);
-  expect(modelo.match(/<details name="pt-modelo"/g)).toHaveLength(8);
-  for (const palabra of ["regular", "errático", "esporádico", "grumoso", "(s,S)", "mín-máx", "Poisson", "críticos", "plata mueven", "por proveedor y por sucursal"]) {
-    expect(modelo, palabra).toContain(palabra);
+  expect(reposicion.match(/<details name="pt-modelo"/g)).toHaveLength(8);
+  // Lo que el motor hace de verdad (packages/engine/src/abasto_motor), con sus nombres de siempre.
+  for (const palabra of [
+    "lo que ya viene en camino y resta lo comprometido",
+    "tiempo de entrega más el tiempo hasta la próxima revisión",
+    "Poisson",
+    "85 % a 98 %",
+    "revisión periódica",
+    "(s,S)",
+    "mín-máx",
+    "mínimo y al múltiplo de compra",
+    "por proveedor y por sucursal",
+    "regular",
+    "errático",
+    "esporádico",
+    "grumoso",
+    "la regla que la produjo y los datos que usó",
+  ]) {
+    expect(reposicion, palabra).toContain(palabra);
   }
+  // Nada que el motor no haga: ni pronósticos con IA ni aprendizaje automático.
+  expect(reposicion).not.toMatch(/inteligencia artificial calcula|machine learning|aprendizaje automático|predice con IA/i);
+});
+
+test("el diente de sierra: un gráfico accesible con sus líneas rotuladas en español y cifras coherentes con la fórmula", () => {
+  expect(PUNTO_DE_PEDIDO).toBeCloseTo(VENTA_DIARIA * PLAZO_DIAS + STOCK_DE_SEGURIDAD);
+  const svgs = [...reposicion.matchAll(/<svg class="pt-sierra__svg[^]*?<\/svg>/g)].map((m) => m[0]);
+  expect(svgs).toHaveLength(2); // ancho y angosto: el CSS muestra uno
+  for (const svg of svgs) {
+    expect(svg).toMatch(/^<svg class="pt-sierra__svg pt-sierra__svg--(ancho|angosto)" viewBox="0 0 \d+ \d+" role="img" aria-labelledby="(pt-sierra-[a-z]+-titulo) (pt-sierra-[a-z]+-desc)"/);
+    expect(svg).toContain("<title id=");
+    expect(svg).toContain(`<desc id=`);
+    expect(svg).toContain(DESCRIPCION);
+    for (const rotulo of ["Punto de", "Stock de", "seguridad", "Tiempo de entrega del proveedor", "Llega la compra", "Sale la", "Stock en bodega", "Tiempo"]) expect(svg, rotulo).toContain(rotulo);
+    expect(svg).toContain('class="pt-sierra__stock"');
+    expect(svg).toContain('class="pt-sierra__colchon"');
+  }
+  expect(svgs[0]).toContain("Semana de más venta:");
+  expect(reposicion).toContain("<figcaption>Esquema con cifras ilustrativas. Abasto calcula estas líneas para cada producto en cada sucursal.</figcaption>");
 });
 
 test("en Gratis nada promete que Abasto envía el pedido: el botón solo aprueba", () => {
@@ -284,10 +342,10 @@ test("el pie con la versión es del marco de la web: la portada no pinta otro", 
 test("cada sección tiene su título y los enlaces del menú llevan a secciones que existen", () => {
   const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
   const rotulos = [...html.matchAll(/<section [^>]*aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
-  expect(rotulos).toEqual(["pt-titulo", "pt-recorrido", "como-funciona", "rubros", "pt-resuelve", "planes", "preguntas", "pt-cierre"]);
+  expect(rotulos).toEqual(["pt-titulo", "pt-recorrido", "como-funciona", "modelo", "rubros", "pt-resuelve", "planes", "preguntas", "pt-cierre"]);
   for (const id of rotulos) expect(ids, id).toContain(id);
   const anclas = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
-  expect(new Set(anclas)).toEqual(new Set(["contenido", "como-funciona", "rubros", "planes", "preguntas"]));
+  expect(new Set(anclas)).toEqual(new Set(["contenido", "como-funciona", "modelo", "rubros", "planes", "preguntas"]));
   for (const id of anclas) expect(ids, id).toContain(id);
 });
 

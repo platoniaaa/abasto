@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { GRATIS, partesPrecio, PLANES, type Precios, textoBotonAprobar } from "../../lib/planes";
 import { GloboAbastin } from "../abastin/GloboAbastin";
 import { Etiqueta } from "../Etiqueta";
+import { SeccionModelo } from "./SeccionModelo";
 import { PRODUCTOS_EJEMPLO, VentanaEjemplo } from "./VentanaEjemplo";
 
 /** Íconos de la portada: solo `lucide-react`, trazo 1.75 y tamaño 20 o 24 (dirección del rediseño, §3). */
@@ -52,46 +53,11 @@ const SUMA_ENVIAR: Suma[] = [
 /** Los pasos de «Cómo funciona», en orden: cada pestaña abre su panel. Ninguna orden sale sin tu «dale». */
 const PASOS = ["Conectas tus datos", "El modelo calcula", "Tú apruebas", "Envío y control"] as const;
 
-/** Cómo calcula Abasto: solo lo que hace el motor (packages/engine/src/abasto_motor). Cada término con su explicación corta. */
-const MODELO: { termino: string; explicacion: string }[] = [
-  {
-    termino: "Demanda depurada",
-    explicacion:
-      "Antes de calcular, Abasto limpia tu historia: recorta los meses fuera de lo normal para que una venta rara no infle la compra y, con tu stock diario, corrige los días sin producto, porque ahí vendiste poco por falta de stock y no de clientes.",
-  },
-  {
-    termino: "Clasificación ABC",
-    explicacion:
-      "Ordena tus productos por cuánta plata mueven (A, B o C), por cuántos meses se venden y por su patrón: regular (se vende parejo), errático (seguido, pero en cantidades muy distintas), esporádico (de vez en cuando) o grumoso (pocas veces y en cantidades muy distintas).",
-  },
-  {
-    termino: "Nivel de servicio por segmento",
-    explicacion:
-      "Es la probabilidad de no quedarte sin stock entre una compra y la siguiente. Se fija según cuánto se vende cada producto y cuánta plata mueve, y los productos críticos tienen el más alto.",
-  },
-  {
-    termino: "Stock de seguridad y punto de reorden",
-    explicacion:
-      "El stock de seguridad es el colchón para cuando vendes más de lo normal o el proveedor se atrasa. El punto de reorden es el nivel en que toca comprar. Se calculan con política (s,S) o mín-máx, que dicen cuándo pedir y hasta dónde llenar, y con la distribución de Poisson en los productos de venta baja, donde un promedio simple se equivoca.",
-  },
-  {
-    termino: "Plazo de entrega medido",
-    explicacion:
-      "Lo que de verdad tarda cada proveedor, medido con tus órdenes pasadas, por proveedor y por sucursal. Si todavía no hay historia, usa el plazo que declaraste.",
-  },
-  {
-    termino: "Temporadas altas",
-    explicacion: "Si un producto vende más en ciertos meses, Abasto compra antes del mes fuerte y no sobrecompra cuando la temporada termina.",
-  },
-  {
-    termino: "Reglas para casos especiales",
-    explicacion: "Los productos nuevos, los que llevan meses sin moverse y los que vendes solo a pedido tienen sus propias reglas, en vez de la fórmula general.",
-  },
-  {
-    termino: "Cada número con su porqué",
-    explicacion: "Cada cantidad viene con la regla que la produjo y los datos que usó, para que la revises y la discutas con números.",
-  },
-];
+/** El héroe: Abasto automatiza el proceso de compra (decisión del fundador, 04-12-2026), siempre con la aprobación de una
+ * persona. Calcula, genera las órdenes y las envía; el envío es de Premium, y en Gratis la persona manda la orden. */
+const BAJADA =
+  "Abasto calcula qué comprar, cuánto y cuándo con un modelo de reposición, genera las órdenes de compra por proveedor y, cuando las apruebas, las envía.";
+const NOTA_ENVIO = "El envío al proveedor viene con Premium. En Gratis, Abasto te deja cada orden lista para que tú la mandes.";
 
 /** Lo que muestra el video de «Mira cómo trabaja», escena por escena, para quien no puede verlo. */
 const RECORRIDO =
@@ -207,10 +173,8 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
         <section className="pt-heroe" aria-labelledby="pt-titulo">
           <div className="pt-ancho pt-heroe__grilla">
             <div className="pt-heroe__texto">
-              <h1 id="pt-titulo">Automatiza las compras de tu empresa, sin perder el control.</h1>
-              <p className="pt-heroe__bajada">
-                Abasto revisa tus ventas y tu inventario para anticipar quiebres y sobrestock, y con un modelo de reposición calcula qué comprar, cuánto y cuándo. Luego genera las órdenes de compra por proveedor y, una vez que las apruebas, las envía.
-              </p>
+              <h1 id="pt-titulo">Automatiza las compras de tu empresa. Tú das el «dale».</h1>
+              <p className="pt-heroe__bajada">{BAJADA}</p>
               <div className="pt-acciones">
                 <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande pt-btn--ambar">
                   {GRATIS.accion.texto}
@@ -219,6 +183,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                   Ver cómo funciona
                 </a>
               </div>
+              <p className="pt-heroe__nota">{NOTA_ENVIO}</p>
             </div>
             <div className="pt-heroe__visual">
               <span className="pt-heroe__marca">
@@ -336,19 +301,9 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                 </Fragmento>
                 <div className="pt-modelo">
                   <p className="pt-modelo__lema">
-                    <b>El modelo calcula, la IA solo conversa.</b> Las cantidades salen de un modelo de reposición con tus datos. La IA las explica y nunca las decide.
+                    <b>El modelo calcula, la IA solo conversa.</b> Las cantidades salen de un modelo de reposición con tus datos. La IA las explica y nunca las decide.{" "}
+                    <a href="#modelo">Así calcula el modelo</a>
                   </p>
-                  <div className="pt-modelo__lista">
-                    {MODELO.map((m) => (
-                      <details key={m.termino} name="pt-modelo" className="pt-modelo__punto">
-                        <summary>
-                          {m.termino}
-                          <Plus size={20} {...ICONO} />
-                        </summary>
-                        <p>{m.explicacion}</p>
-                      </details>
-                    ))}
-                  </div>
                 </div>
               </div>
               <div className="pt-panel pt-panel--3">
@@ -389,6 +344,8 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
             </fieldset>
           </div>
         </section>
+
+        <SeccionModelo />
 
         <section className="pt-seccion pt-rubros" aria-labelledby="rubros">
           <div className="pt-ancho pt-rubros__grilla">
