@@ -24,6 +24,14 @@ _FIN_DE_CADENA: Final = 0xFFFFFFFE
 _LIBRE: Final = 0xFFFFFFFF
 _FECHAS_INTERNAS: Final = frozenset({14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47})
 _SIN_LITERALES = re.compile(r'"[^"]*"|\[[^\]]*\]|\\.|_.|\*.')
+MENSAJE_LIBRO_GRANDE: Final = (
+    "Este Excel es demasiado grande para revisarlo de una sola vez. Divídelo en varios archivos más chicos y súbelos uno por "
+    "uno: por ejemplo, las ventas de 3 en 3 meses (cada archivo de ventas reemplaza solo las fechas que trae, así que nada se "
+    "duplica). En Excel: filtra la columna Fecha por un rango, copia esas filas junto con la fila de títulos a un libro nuevo "
+    "y guárdalo."
+)
+"""Lo que ve la persona cuando un libro pasa el tope (.xlsx descomprimido o .xls). No sugiere CSV: revisar el CSV de los
+mismos datos ocupa la misma memoria (medido el 04-12-2026, unos 760 bytes por fila); dividir por fechas sí la acota."""
 
 
 class XlsInvalido(ValueError):  # noqa: N818 -- el nombre dice lo que pasó
@@ -70,9 +78,7 @@ class _Compuesto:
 
     def flujo(self, inicio: int, tamano: int, tope: int) -> bytes:
         if tamano > tope:
-            raise XlsInvalido(
-                "ARCHIVO_DEMASIADO_GRANDE", "El libro es demasiado grande. Divídelo en archivos más chicos o súbelo como .csv."
-            )
+            raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)
         if tamano < self.corte_mini:
             sectores = self._cadena(inicio, self.minifat, len(self.mini_flujo) // self.mini_sector + 1)
             datos = b"".join(self.mini_flujo[s * self.mini_sector : (s + 1) * self.mini_sector] for s in sectores)
@@ -351,9 +357,7 @@ def leer(
 ) -> list[HojaXls]:
     """Las hojas visibles (o todas, si ninguna lo es) con sus filas y las celdas combinadas ya rellenadas."""
     if len(contenido) > max_bytes:
-        raise XlsInvalido(
-            "ARCHIVO_DEMASIADO_GRANDE", "El libro es demasiado grande. Divídelo en archivos más chicos o súbelo como .csv."
-        )
+        raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)
     try:
         compuesto = _compuesto(contenido, max_bytes)
         nombres = {e[0] for e in compuesto.entradas}

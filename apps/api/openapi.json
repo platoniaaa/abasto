@@ -7829,6 +7829,21 @@
               }
             ],
             "title": "Reemplazar"
+          },
+          "sin_cantidad": {
+            "anyOf": [
+              {
+                "enum": [
+                  "omitir",
+                  "cero"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sin Cantidad"
           }
         },
         "title": "OpcionesCarga",

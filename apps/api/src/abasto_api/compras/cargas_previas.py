@@ -6,7 +6,8 @@
    los errores que dependen de la base (un producto que no existe) se vean antes de confirmar. Nada queda guardado.
 3. `confirmar`: lo mismo, pero se queda con lo guardado si no hay errores, recuerda el mapeo de la empresa y borra el archivo.
    En ventas, si reemplazar el período borraría productos que el archivo no trae, la persona elige antes cómo reemplazar.
-   En stock, si el archivo no trae Fecha, la persona dice antes de qué fecha es.
+   En stock, si el archivo no trae Fecha, se usa la de hoy en Chile y se dice en el resumen; la persona puede elegir otra.
+   En ventas, las filas sin Cantidad se omiten o quedan en cero según lo que elige la persona (se propone omitirlas).
 
 Los archivos grandes se analizan y confirman en segundo plano (`UMBRAL_SEGUNDO_PLANO_BYTES`); la web consulta el estado y el
 avance. Si el proceso muere a mitad del paso, la carga no queda `analizando` ni `confirmando` para siempre: la siguiente consulta
@@ -69,6 +70,7 @@ _SIN_PREGUNTAS_PENDIENTES: Final = "analisis = analisis - 'reemplazo_pendiente' 
 
 
 PREGUNTA_FECHA_STOCK: Final = "¿De qué fecha es este stock?"
+TEXTO_FECHA_DE_HOY: Final = "El archivo no trae Fecha: si no eliges otra, guardamos el stock con la de hoy, {hoy:%d-%m-%Y}."
 ANOS_DE_STOCK: Final = 10
 """Lo más antiguo que se acepta al elegir la fecha de un stock."""
 
@@ -213,6 +215,7 @@ async def _revision(sesion: AsyncSession, analisis: lector.Analisis, cuerpo: dic
     tipo, lectura = analisis.tipo, analisis.lectura
     datos["opciones"] = {**cuerpo}
     datos["lista_para_confirmar"] = not analisis.faltantes and not lectura.errores and bool(lectura.filas)
+    datos["aviso_orden"] = await _aviso_de_orden(sesion, analisis) if lectura.errores else None
     if tipo not in ("ventas", "stock"):
         return datos
     sin_columna = bool(analisis.columnas) and all(c.campo != "sucursal" for c in analisis.columnas)
@@ -227,6 +230,9 @@ async def _revision(sesion: AsyncSession, analisis: lector.Analisis, cuerpo: dic
                 "minima": minima.isoformat(),
                 "maxima": hoy.isoformat(),
                 "aviso_minima": _aviso_fecha_antigua(minima),
+                "opcional": True,
+                "por_omision": hoy.isoformat(),
+                "aviso": TEXTO_FECHA_DE_HOY.format(hoy=hoy),
             }
             if preguntar
             else None
@@ -295,19 +301,35 @@ def validar_fecha_stock(cuerpo: dict[str, Any]) -> None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje=_aviso_fecha_antigua(minima))
 
 
-def _poner_fecha_de_stock(lectura: Lectura, cuerpo: dict[str, Any]) -> bool:
-    """Pone la fecha elegida en las filas de stock que no la traen. `False` si hay que preguntársela a la persona.
-
-    Un cliente que no sabe preguntar (`elige_fecha_stock` falso: la web publicada antes de esta versión) carga como antes: esas
-    filas quedan con la fecha de hoy.
-    """
+def _poner_fecha_de_stock(lectura: Lectura, cuerpo: dict[str, Any]) -> str | None:
+    """Pone la fecha en las filas de stock que no la traen: la elegida o, si nadie eligió, la de hoy en Chile (decisión del
+    fundador del 04-12-2026: la Fecha del stock es opcional y no se pregunta antes de guardar). Devuelve la frase del resumen
+    que lo dice, o `None` si todas las filas traían su fecha."""
     sin_fecha = servicio.filas_sin_fecha(lectura)
+    if not sin_fecha:
+        return None
     elegida = cuerpo.get("fecha_stock")
-    if elegida is None:
-        return not (sin_fecha and cuerpo.get("elige_fecha_stock"))
+    fecha = date.fromisoformat(elegida) if elegida is not None else servicio.hoy()
     for fila in sin_fecha:
-        fila["fecha"] = date.fromisoformat(elegida)
-    return True
+        fila["fecha"] = fecha
+    cuantas = f"{len(sin_fecha):,}".replace(",", ".") + (" fila" if len(sin_fecha) == 1 else " filas")
+    cual = "la que elegiste" if elegida is not None else "la de hoy"
+    return f"{cuantas} sin Fecha: guardamos el stock con {cual}, {fecha:%d-%m-%Y}."
+
+
+_CUANTOS_PRODUCTOS = text("SELECT count(*) FROM abasto.producto WHERE eliminado_en IS NULL")
+_CUANTOS_PROVEEDORES = text("SELECT count(*) FROM abasto.proveedor WHERE eliminado_en IS NULL")
+
+
+async def _aviso_de_orden(sesion: AsyncSession, analisis: lector.Analisis) -> dict[str, Any] | None:
+    """El aviso con el orden de las planillas (`lector.aviso_de_orden`), con lo que la empresa ya tiene (la RLS cuenta solo
+    lo suyo)."""
+    if analisis.tipo not in ("ventas", "stock", "productos"):
+        return None
+    productos = int((await sesion.execute(_CUANTOS_PRODUCTOS)).scalar_one())
+    proveedores = int((await sesion.execute(_CUANTOS_PROVEEDORES)).scalar_one())
+    filas = len({n for n, _ in analisis.lectura.filas})
+    return lector.aviso_de_orden(analisis.tipo, analisis.lectura.errores, filas, productos=productos, proveedores=proveedores)
 
 
 class _Deshacer(Exception):  # noqa: N818 -- es un control de flujo, no un error
@@ -405,6 +427,7 @@ def _opciones(cuerpo: dict[str, Any]) -> dict[str, Any]:
         "fila_encabezado": cuerpo.get("fila_encabezado"),
         "elegido": elegido,
         "fusiones": fusiones,
+        "sin_cantidad": cuerpo.get("sin_cantidad") or "omitir",
     }
 
 
@@ -466,6 +489,7 @@ async def _ejecutar(
         existentes=existentes,
         hoy=hoy,
         progreso=None,
+        sin_cantidad=opciones["sin_cantidad"],
     )
 
 
@@ -545,27 +569,31 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
         modo = await _como_reemplazar(sesion, previa, lectura, cuerpo)
     if modo is None:
         return await _preguntar(sesion, carga_id, analisis, {**cuerpo, "reemplazar": None}, "reemplazo_pendiente")
-    if tipo == "stock" and not analisis.faltantes and not lectura.errores and not _poner_fecha_de_stock(lectura, cuerpo):
-        # Antes de preguntar se prueba guardar: los errores que dependen de la base se ven junto con la pregunta.
-        await _probar_guardado(sesion, tipo, lectura, quedarse=False)
-        return await _preguntar(sesion, carga_id, analisis, cuerpo, "fecha_stock_pendiente")
+    frase_fecha = None
+    if tipo == "stock" and not analisis.faltantes and not lectura.errores:
+        frase_fecha = _poner_fecha_de_stock(lectura, cuerpo)
     if analisis.faltantes:
         guardadas = 0
     else:
         guardadas = await _probar_guardado(sesion, tipo, lectura, quedarse=True, modo=modo)
     lectura.errores.sort(key=lambda e: e.fila)
     aceptada = not lectura.errores and guardadas > 0
-    resultado = {
+    resultado: dict[str, Any] = {
         "aceptada": aceptada,
         "filas_leidas": len(lectura.filas),
         "filas_guardadas": guardadas,
         "total_errores": len(lectura.errores),
         "errores": [asdict(e) for e in lectura.errores[: servicio.MAX_ERRORES]],
+        "grupos_errores": lector.agrupar_errores(lectura.errores),
         "columnas_ignoradas": lectura.columnas_ignoradas,
         "resumen": analisis.resumen(),
+        # Lo que eligió la persona queda guardado con la carga (quién y cuándo están en la fila de `carga_previa`).
+        "opciones": {"sin_cantidad": opciones["sin_cantidad"]} if tipo == "ventas" else {},
     }
+    if frase_fecha is not None:
+        resultado["resumen"] = [*resultado["resumen"], frase_fecha]
     if modo == "pares" and cuerpo.get("reemplazar") is None:  # lo que se decidió sin la persona se dice en el resultado
-        resultado["resumen"] = [*analisis.resumen(), servicio.TEXTO_SOLO_LO_QUE_VIENE]
+        resultado["resumen"] = [*resultado["resumen"], servicio.TEXTO_SOLO_LO_QUE_VIENE]
     if aceptada:
         await _recordar_mapeo(sesion, tipo, analisis.columnas)
         await sesion.execute(text("DELETE FROM abasto.carga_parte WHERE carga_previa_id = :c"), {"c": carga_id})

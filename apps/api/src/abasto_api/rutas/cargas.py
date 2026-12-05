@@ -48,9 +48,13 @@ class OpcionesCarga(ModeloEntrada):
     elige_reemplazo: bool = False
     """El cliente sabe preguntar cómo reemplazar. Sin esto y sin `reemplazar`, se reemplaza solo lo que trae el archivo."""
     fecha_stock: date | None = None
-    """Stock: de qué fecha son las filas que no traen Fecha. No puede ser futura ni de hace más de 10 años."""
+    """Stock: de qué fecha son las filas que no traen Fecha. No puede ser futura ni de hace más de 10 años. Sin ella, esas
+    filas quedan con la fecha de hoy en Chile y el resumen lo dice."""
     elige_fecha_stock: bool = False
-    """El cliente sabe preguntar la fecha del stock. Sin esto y sin `fecha_stock`, esas filas quedan con la fecha de hoy."""
+    """Ya no cambia nada: desde el 04-12-2026 la fecha del stock no se pregunta antes de guardar. Se acepta por la web
+    publicada."""
+    sin_cantidad: Literal["omitir", "cero"] | None = None
+    """Ventas: qué hacer con las filas sin Cantidad. Sin elegir, se omiten (no se guardan)."""
 
 
 def _identidad(solicitud: Request) -> ContextoSolicitud:

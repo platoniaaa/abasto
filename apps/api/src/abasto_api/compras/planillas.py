@@ -648,7 +648,8 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             "Cantidad",
             leer_numero,
             alias=("cantidad vendida", "venta", "ventas", "unidades"),
-            ayuda="Unidades; una devolución va en negativo.",
+            ayuda="Unidades; una devolución va en negativo. Si una fila viene sin cantidad, al subir eliges si la omitimos o "
+            "la dejamos en cero.",
         ),
     ),
     "stock": (
@@ -669,7 +670,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             leer_fecha,
             obligatorio=False,
             alias=("fecha stock", "fecha datos"),
-            ayuda="Si la dejas vacía, te preguntamos la fecha al subir.",
+            ayuda="El día en que contaste el stock. Si la dejas vacía, usamos la fecha de hoy.",
         ),
         Campo(
             "region",
@@ -786,6 +787,16 @@ def leer_planilla(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
     return lectura
 
 
+MARCA_OBLIGATORIA: Final = " *"
+"""Lo que se agrega al encabezado de una columna obligatoria en la plantilla y en la ayuda. `normalizar` quita el `*`, así
+que «Código producto *» y «Código producto» se reconocen igual."""
+
+
+def encabezado_de_plantilla(campo: Campo) -> str:
+    """El encabezado de la plantilla: con `*` si la columna es obligatoria."""
+    return campo.encabezado + (MARCA_OBLIGATORIA if campo.obligatorio else "")
+
+
 def plantilla(tipo: TipoPlanilla) -> bytes:
     """El .xlsx vacío de un tipo: la hoja de datos solo con encabezados y las instrucciones en otra hoja (02 RF-DAT-031)."""
     libro = Workbook()
@@ -794,7 +805,7 @@ def plantilla(tipo: TipoPlanilla) -> bytes:
     hoja.title = tipo.capitalize()
     negrita = Font(bold=True)
     for posicion, campo in enumerate(CAMPOS[tipo], start=1):
-        celda = hoja.cell(row=1, column=posicion, value=campo.encabezado)
+        celda = hoja.cell(row=1, column=posicion, value=encabezado_de_plantilla(campo))
         celda.font = negrita
         hoja.column_dimensions[celda.column_letter].width = max(16, len(campo.encabezado) + 4)
     ayuda = libro.create_sheet("Instrucciones")
@@ -802,7 +813,9 @@ def plantilla(tipo: TipoPlanilla) -> bytes:
     for celda in ayuda[1]:
         celda.font = negrita
     for campo in CAMPOS[tipo]:
-        ayuda.append([campo.encabezado, "Sí" if campo.obligatorio else "No", campo.ayuda])
+        ayuda.append([encabezado_de_plantilla(campo), "Sí" if campo.obligatorio else "No", campo.ayuda])
+    ayuda.append([])
+    ayuda.append(["Las columnas con * son obligatorias. Puedes dejar o quitar el *: igual las reconocemos."])
     ayuda.column_dimensions["A"].width = 22
     ayuda.column_dimensions["C"].width = 70
     salida = io.BytesIO()
