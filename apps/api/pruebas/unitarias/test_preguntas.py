@@ -6,7 +6,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from abasto_api.abastin import matutino
-from abasto_api.canales.preferencia import efectivo
+from abasto_api.canales.preferencia import CanalEfectivo, efectivo
 from abasto_api.compras import preguntas
 from abasto_api.compras.aprobacion import respuesta_escrita
 from abasto_api.compras.encargado import Miembro, resolver
@@ -204,7 +204,9 @@ def test_canal_efectivo_acotado_por_plan_y_vinculo() -> None:
     assert efectivo(None, "correo", todos, None, "a@b.test") == efectivo("correo", "app", todos, None, "a@b.test")
     # Gratis: solo la app, aunque la persona haya elegido WhatsApp.
     assert efectivo("whatsapp", "correo", ("app",), "+56911112222", "a@b.test").canal == "app"
-    # WhatsApp sin número verificado, o correo sin correo: la app.
+    # WhatsApp elegido sin número verificado, o correo sin correo: la app.
     assert efectivo("whatsapp", "correo", todos, None, "a@b.test").canal == "app"
+    # El canal de la empresa sin destino se mantiene, como antes (el simulado entrega; el real no y queda la tarjeta).
+    assert efectivo(None, "whatsapp", todos, None, "a@b.test") == CanalEfectivo("whatsapp", None)
     assert efectivo("correo", "app", todos, None, None).canal == "app"
     assert efectivo("app", "whatsapp", todos, "+56911112222", "a@b.test").canal == "app"

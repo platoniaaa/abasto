@@ -46,13 +46,20 @@ class Opcion:
 def efectivo(
     elegido: str | None, de_empresa: str, permitidos: Iterable[str], destino: str | None, correo: str | None
 ) -> CanalEfectivo:
-    """La regla, sin base de datos: lo elegido (o el de la empresa), si el plan lo permite y hay a dónde mandarlo."""
+    """La regla, sin base de datos: lo elegido (o el de la empresa), si el plan lo permite y hay a dónde mandarlo.
+
+    WhatsApp o Teams elegidos por la persona sin el número o la conversación verificados (por ejemplo, porque los desvinculó)
+    vuelven a la app. Si rige el canal de la empresa, se mantiene como hasta ahora: sin destino el canal real no entrega (la
+    tarjeta de Inicio sigue) y el simulado de local y pruebas sí.
+    """
     canal = elegido or de_empresa
     if canal not in CANALES or canal == "app" or canal not in tuple(permitidos):
         return CanalEfectivo("app")
     if canal == "correo":
         return CanalEfectivo("correo", correo) if correo else CanalEfectivo("app")
-    return CanalEfectivo(canal, destino) if destino else CanalEfectivo("app")
+    if destino is None and elegido:
+        return CanalEfectivo("app")
+    return CanalEfectivo(canal, destino)
 
 
 async def _contexto(sesion: AsyncSession) -> tuple[str, tuple[str, ...]]:
