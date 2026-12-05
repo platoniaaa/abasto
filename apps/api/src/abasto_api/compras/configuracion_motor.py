@@ -436,6 +436,7 @@ _EDITABLES_LEIDAS: Final = (
     "sucursal",
     "orden_compra",
     "orden_compra_linea",
+    "compra_calzada",
     "recepcion",
     "recepcion_linea",
     "traslado",

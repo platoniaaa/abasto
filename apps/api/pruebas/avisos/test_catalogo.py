@@ -21,7 +21,7 @@ def test_catalogo_igual_a_01_7_2() -> None:
             esperado[evento] = (f["Correo por defecto"] == "Sí", f["Obligatorio"] == "Sí")
     assert {e: (d.correo_por_defecto, d.obligatorio) for e, d in CATALOGO.items()} == esperado
     eventos_00 = {e for f in tabla_markdown(RUTA_00, "10.3 Eventos de dominio y avisos") for e in EVENTO.findall(f["Evento"])}
-    assert set(CATALOGO) == eventos_00 and len(CATALOGO) == 42
+    assert set(CATALOGO) == eventos_00 and len(CATALOGO) == 44
 
 
 @pytest.mark.criterio("RF-PLAT-113.CA1")

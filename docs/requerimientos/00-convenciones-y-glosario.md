@@ -577,6 +577,8 @@ La evaluación de Abastin antes de publicar (`evaluacion_abastin`) también es d
 | `recepcion_linea` | Cantidad recibida por línea | `recepcion_id`, `orden_compra_linea_id`, `producto_id`, `cantidad` | Sí | 04 |
 | `traslado` | Documento de traslado (plan Pago) | `numero`, `sucursal_origen_id`, `sucursal_destino_id`, `estado`, `tipo` (`reparto_central`, `entre_sucursales`), `corrida_id`, `fecha_envio`, `fecha_recepcion`, `tiene_diferencia`, `es_atrasado`. Nuevo: `motivo_anulacion` | Sí | 04 |
 | `traslado_linea` | Línea de traslado | `traslado_id`, `producto_id`, `cantidad_enviada`, `cantidad_recibida`. Nuevos: `cantidad_sugerida` (lo que sugirió 03; 07 deja de usar `cantidad_propuesta`), `motivo_cambio`, `motivo_cambio_texto` | Sí | 04 |
+| `compra_calzada` (nueva, bloque 4) | Compra contra un pedido confirmado de un cliente | `sucursal_id`, `producto_id`, `cantidad`, `referencia_cliente` (texto libre, sin datos personales), `necesita_para`, `estado` (§6.8), `orden_compra_linea_id`, `entregada_en`, `nota` | Sí | 04 |
+| `solicitud_sucursal` (nueva, bloque 4) | Producto que pide un Encargado para su sucursal | `sucursal_id`, `producto_id` (o `texto_producto` si no está en el catálogo), `cantidad`, `motivo`, `estado` (§6.8), `respuesta`, `resuelta_por`, `orden_compra_linea_id` | Sí | 04 |
 
 ### 5.4 Motor
 
@@ -772,6 +774,8 @@ Se agrega `por_eliminar` [PROPUESTA] como plazo de arrepentimiento antes de un b
 | `cambio_correo` | `pendiente → aplicado \| cancelado` | Lo pide el super-admin; lo aplica el sistema al cumplirse la confirmación de la dirección nueva, la espera de `correo_cambio_espera_horas` y, si la persona es Administrador, la confirmación de otro Administrador de su empresa (si es el único, bastan la espera y el aviso); lo cancelan el titular ("No fui yo"), un Administrador (rechaza), el super-admin o el vencimiento del enlace (01 RF-ADM-044) |
 | `cobro` | `pendiente → pagado \| anulado` | Cobro mensual por transferencia (spec 2026-11-27-cobro). Lo crea el sistema; lo marca pagado o lo anula (con motivo) el super-admin. La mora se calcula, no es un estado |
 | `reunion` | `agendada → cancelada` | Reunión de puesta en marcha de una contratación Premium o Corporativo (01 RF-PLAT-074, decisión del fundador del 20-11-2026). La agenda y la reprograma o cancela el Administrador hasta `cambio_hasta_horas` antes, y el super-admin con motivo; reprogramar no cambia el estado. Se cancela sola al retirar o descartar la solicitud |
+| `compra_calzada` | `pendiente` o `en_orden` al crearse; `pendiente → en_orden \| anulada`; `en_orden → pendiente \| entregada \| anulada` | Bloque 4 (04 RF-COM-030). La crean el Comprador o el Administrador: nace `en_orden` si el producto tiene proveedor principal (va a la OC) y `pendiente` si no. Vuelve a `pendiente` si se quita su línea del borrador. `entregada` cuando el cliente la retira |
+| `solicitud_sucursal` | `pendiente → aceptada \| rechazada`; `aceptada → pendiente` | Bloque 4 (04 RF-COM-031). La crea el Encargado (o el Comprador o el Administrador) para una sucursal suya; la aceptan o rechazan el Comprador o el Administrador. Vuelve a `pendiente` si se quita su línea del borrador |
 | `exportacion` | `en_cola → lista \| fallida`; `lista → vencida` | Las hace el sistema; vence a los `retencion_exportacion_dias_corridos` (06 RF-SEG-016) |
 
 Estas transiciones, igual que las de §6.1 a §6.7, son las que 07 siembra en `transicion_permitida`.
@@ -1228,6 +1232,8 @@ Todo evento debe traer en su contenido el identificador del proceso que lo origi
 | `oc.recepcion_registrada` | 04 | Se registra una recepción de la OC (04 RF-COM-014) | Quien creó la OC |
 | `traslado.enviado`, `traslado.con_diferencia` | 04 | Traslado enviado; recibido con diferencia | Encargados del destino; Comprador que lo creó y Administradores |
 | `traslado.atrasado` | 04 | Traslado pasa a atrasado (§6.2; 04 RF-TRA-006) | Compradores, Administradores, Encargados del origen y del destino |
+| `solicitud.creada` | 04 | Un Encargado pide un producto para su sucursal (04 RF-COM-031) | Compradores, Administradores |
+| `solicitud.resuelta` | 04 | El Comprador acepta o rechaza el pedido de una sucursal (04 RF-COM-031) | Encargados de esa sucursal |
 | `linea_base.lista_para_congelar` | 04 | El modo sombra cumple las condiciones para congelar (04 RF-IND-011) | Administradores |
 | `propuesta.creada` | 05 | Nueva propuesta pendiente dirigida a alguien distinto de quien conversa | El usuario que puede resolverla |
 | `ia.tope_cercano`, `ia.tope_alcanzado` | 05 | Consumo de IA llega a `ia_tope_aviso_fraccion` (0,80) y al 100% del tope | Administradores; super-admin (alerta `tope_ia` al 100%) |

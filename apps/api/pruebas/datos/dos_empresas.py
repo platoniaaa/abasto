@@ -237,6 +237,29 @@ def _compras(con: Con, e: EmpresaDelConjunto, n: int) -> None:
         )
 
 
+def _pedidos(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
+    """Por sucursal, una compra calzada en la línea de su OC y un pedido de sucursal fuera del catálogo (bloque 4)."""
+    producto = _producto(con, e)
+    for sucursal in e.sucursales:
+        linea = _uno(
+            con,
+            "SELECT l.id FROM abasto.orden_compra_linea l JOIN abasto.orden_compra o ON o.id = l.orden_compra_id "
+            "WHERE o.empresa_id = %s AND o.sucursal_destino_id = %s ORDER BY o.numero DESC LIMIT 1",
+            e.id,
+            sucursal,
+        )
+        con.execute(
+            "INSERT INTO abasto.compra_calzada (empresa_id, sucursal_id, producto_id, cantidad, referencia_cliente, "
+            "necesita_para, estado, orden_compra_linea_id) VALUES (%s, %s, %s, 2, 'COT-1', current_date + 7, 'en_orden', %s)",
+            (e.id, sucursal, producto, linea),
+        )
+        con.execute(
+            "INSERT INTO abasto.solicitud_sucursal (empresa_id, sucursal_id, texto_producto, cantidad, motivo) "
+            "VALUES (%s, %s, 'Guante de nitrilo talla M', 5, 'Lo piden los clientes del barrio')",
+            (e.id, sucursal),
+        )
+
+
 def _traslados(con: Con, e: EmpresaDelConjunto, n: int) -> None:
     """Un traslado enviado de la primera sucursal a otra de la empresa, con su línea y una recepción parcial."""
     producto = _producto(con, e)
@@ -433,6 +456,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _motor,
     _entradas_motor,
     _compras,
+    _pedidos,
     _traslados,
     _cargas_previas,
     _conectores,
@@ -469,6 +493,7 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("corrida_motor", "resultado_motor", "ajuste_manual", "resultado_traslado"), _motor),
     **dict.fromkeys(("comprometido", "producto_equivalencia", "politica_asignada", "configuracion_motor"), _entradas_motor),
     **dict.fromkeys(("orden_compra", "orden_compra_linea", "recepcion", "recepcion_linea"), _compras),
+    **dict.fromkeys(("compra_calzada", "solicitud_sucursal"), _pedidos),
     **dict.fromkeys(("conversacion", "mensaje", "consumo_ia", "reserva_ia"), _conversaciones),
     **dict.fromkeys(("traslado", "traslado_linea", "traslado_recepcion"), _traslados),
     **dict.fromkeys(("carga_previa", "carga_parte", "mapeo_columna"), _cargas_previas),

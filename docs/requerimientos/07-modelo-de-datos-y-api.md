@@ -1438,7 +1438,8 @@ La bitácora visible de cada sincronización, prueba o envío del receptor.
 
 | Columna | Tipo | Nulo | Regla |
 |---|---|---|---|
-| `orden_compra_id` | `uuid` | no | FK `orden_compra`. Único `(orden_compra_id, producto_id)` |
+| `orden_compra_id` | `uuid` | no | FK `orden_compra`. Único `(orden_compra_id, producto_id, tipo_linea)` (bloque 4: un producto puede ir como reposición y como calzada en la misma OC) |
+| `tipo_linea` | `text` | no | Defecto `reposicion`. Enum: `reposicion` (lo que sugiere 03), `calzada` (compra para el pedido confirmado de un cliente, `compra_calzada`) y `pedido_sucursal` (lo que pidió un Encargado, `solicitud_sucursal`). Rehacer el borrador desde la corrida solo toca las `reposicion` (decisión del fundador del bloque 4) |
 | `producto_id` | `uuid` | no | FK `producto` |
 | `producto_proveedor_id` | `uuid` | sí | FK `producto_proveedor`: condiciones usadas |
 | `codigo_proveedor`, `unidad_compra` | `text` | sí, no | Copia al crear la línea (lo que ve el proveedor no cambia si cambia el maestro) |
@@ -1536,6 +1537,42 @@ Cada recepción de una línea con su fecha: un traslado se puede recibir en part
 | `fecha_recepcion` | `date` | no | No futura ni anterior a `fecha_envio` |
 | `cantidad` | `cantidad` | no | CHECK > 0 |
 
+**`compra_calzada`** · [T] [AE] · RLS: E, Sp, S · Nueva (decisión del fundador del bloque 4)
+
+Una compra contra un pedido confirmado de un cliente (04 RF-COM-030). Va a la OC del proveedor principal como línea `calzada` y, desde que la OC sale y hasta que se entrega, su cantidad suma al comprometido del par (03 RF-MOT-020).
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `sucursal_id`, `producto_id` | `uuid` | no | FK |
+| `cantidad` | `cantidad` | no | CHECK > 0 |
+| `referencia_cliente` | `text` | no | 1 a 120 caracteres. Texto libre (ej. N° de cotización); no se pide ningún dato personal |
+| `necesita_para` | `date` | no | Fecha en que el cliente lo necesita |
+| `estado` | `text` | no | Defecto `pendiente`. Enum: `pendiente` (por agregar a la OC), `en_orden`, `entregada`, `anulada`. Máquina: `pendiente` → `en_orden` \| `anulada`; `en_orden` → `pendiente` \| `entregada` \| `anulada` |
+| `orden_compra_linea_id` | `uuid` | sí | FK `orden_compra_linea`. CHECK no nulo en `en_orden`. Sin acción al borrar: la API suelta la calzada (vuelve a `pendiente`) antes de quitar la línea |
+| `entregada_en` | `date` | sí | CHECK no nulo si y solo si `estado = 'entregada'`. La venta de ese día se separa como especial (03 RF-MOT-020) |
+| `nota` | `text` | sí | ≤ 300 caracteres |
+
+Índices: `(empresa_id, estado)`, `(empresa_id, orden_compra_linea_id)`.
+
+**`solicitud_sucursal`** · [T] [AE] · RLS: E, Sp, S · Nueva (decisión del fundador del bloque 4)
+
+Lo que un Encargado pide para su sucursal (04 RF-COM-031). El Comprador la ve en el borrador de la OC como línea `pedido_sucursal` y la acepta, la ajusta o la rechaza; el Encargado no aprueba órdenes.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `sucursal_id` | `uuid` | no | FK |
+| `producto_id` | `uuid` | sí | FK. Nulo si el producto no está en el catálogo |
+| `texto_producto` | `text` | sí | ≤ 200 caracteres. CHECK: `producto_id` o `texto_producto` |
+| `cantidad` | `cantidad` | no | CHECK > 0 |
+| `motivo` | `text` | no | 1 a 300 caracteres: para qué lo necesita |
+| `estado` | `text` | no | Defecto `pendiente`. Enum: `pendiente`, `aceptada`, `rechazada`. Máquina: `pendiente` → `aceptada` \| `rechazada`; `aceptada` → `pendiente` (si se quita la línea) |
+| `respuesta` | `text` | sí | ≤ 300 caracteres. Obligatoria al rechazar: se la contamos a la sucursal |
+| `resuelta_por` | `uuid` | sí | FK `usuario` |
+| `resuelta_en` | `timestamptz` | sí | |
+| `orden_compra_linea_id` | `uuid` | sí | FK `orden_compra_linea`. Sin acción al borrar, como en `compra_calzada` |
+
+Índices: `(empresa_id, estado)`, `(empresa_id, orden_compra_linea_id)`.
+
 ##### RF-BD-015 · Vistas del contrato C5 (estado de compras)
 
 - **Etapa:** 1 · **Plan:** Ambos
@@ -1596,6 +1633,8 @@ La versión 1 se crea al crear la empresa, con los valores por defecto de 00 §8
 | `revisar_en` | `timestamptz` | sí | Fecha de revisión del mínimo o del piso (00 §8.2: `minimo_fijo_revision_dias_corridos`, `grumoso_revision_meses`) |
 | `motivo` | `text` | no | Toda política lleva motivo (03 RF-MOT-076.CA2); con `modo = 'no_comprar'`, un código del catálogo de motivos de 03 |
 | `origen` | `text` | no | Enum: `usuario`, `propuesta_confirmada` |
+| `motivo_codigo` | `text` | sí | «No reponer» (04 RF-SUG-020): `descontinuado_proveedor`, `sale_de_linea` u `otro` (con `otro`, `motivo` lleva el texto de la persona). Solo en la política `no_comprar` de alcance producto |
+| `vigente_desde` | `date` | sí | Desde qué fecha rige: una corrida con fecha de datos anterior la ignora (03 RF-MOT-075) |
 | `vigente_hasta` | `timestamptz` | sí | Nulo = vigente |
 | `reemplaza_a_id` | `uuid` | sí | FK `politica_asignada` |
 | `cerrada_por` | `uuid` | sí | FK `usuario` |
@@ -1767,7 +1806,7 @@ La versión 1 se crea al crear la empresa, con los valores por defecto de 00 §8
 | `valor` | `cantidad` | no | Lo que escribió la persona |
 | `aporte` | `cantidad` | sí | Lo que agrega o quita a la compra del par en la corrida vigente (04 RF-SUG-011.CA1); lo escribe el motor |
 | `cantidad_resultante` | `cantidad` | no | CHECK ≥ 0 |
-| `motivo_codigo` | `text` | no | Catálogo de motivos de cambio de 04 §3.0 |
+| `motivo_codigo` | `text` | sí | Catálogo de motivos de cambio de 04 §3.0. Opcional desde el bloque 4: subir o bajar lo sugerido no pide motivo (04 RF-SUG-010.CA2) |
 | `motivo_texto` | `text` | sí | CHECK: no nulo si `motivo_codigo = 'OTRO'` |
 | `vence_en` | `timestamptz` | sí | |
 | `estado` | `text` | no | Enum 00 §6.8: `vigente`, `vencido`, `archivado`, `cerrado_por_oc` |

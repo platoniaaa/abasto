@@ -18,6 +18,11 @@
       "soporte_escritura",
       "administrador"
     ],
+    "compras_calzadas.editar": [
+      "soporte_escritura",
+      "administrador",
+      "comprador"
+    ],
     "cuenta.propia": [
       "super_admin",
       "administrador",
@@ -54,6 +59,11 @@
     ],
     "motor.ver": [
       "soporte_lectura",
+      "soporte_escritura",
+      "administrador",
+      "comprador"
+    ],
+    "no_reponer.editar": [
       "soporte_escritura",
       "administrador",
       "comprador"
@@ -132,6 +142,17 @@
     "solicitud_plan.gestionar": [
       "administrador"
     ],
+    "solicitudes_sucursal.crear": [
+      "soporte_escritura",
+      "administrador",
+      "comprador",
+      "encargado_sucursal"
+    ],
+    "solicitudes_sucursal.resolver": [
+      "soporte_escritura",
+      "administrador",
+      "comprador"
+    ],
     "soporte.autorizar": [
       "administrador"
     ],
@@ -176,6 +197,7 @@
   "textos": {
     "abastin.usar": "usar Abasto",
     "auditoria.ver": "ver la auditoría",
+    "compras_calzadas.editar": "registrar compras para pedidos de clientes",
     "cuenta.propia": "ver tus avisos y tu perfil",
     "empresa.borrado_cancelar": "cancelar el borrado de la empresa",
     "empresa.borrado_pedir": "pedir el borrado de la empresa",
@@ -185,6 +207,7 @@
     "equivalencias.editar": "cambiar las equivalencias de productos",
     "motor.editar": "cambiar las políticas y la configuración del motor",
     "motor.ver": "ver las políticas y la configuración del motor",
+    "no_reponer.editar": "marcar un producto como No reponer",
     "ordenes_compra.aprobar": "aprobar órdenes de compra",
     "ordenes_compra.editar": "armar o cambiar órdenes de compra",
     "ordenes_compra.enviar": "enviar órdenes de compra",
@@ -204,6 +227,8 @@
     "proveedores.ver": "ver los proveedores",
     "recepciones.registrar": "registrar recepciones",
     "solicitud_plan.gestionar": "pedir el plan Pago",
+    "solicitudes_sucursal.crear": "pedir productos para una sucursal",
+    "solicitudes_sucursal.resolver": "aceptar o rechazar los pedidos de las sucursales",
     "soporte.autorizar": "autorizar el acceso de soporte",
     "sucursales.gestionar": "cambiar las sucursales",
     "sucursales.ver": "ver las sucursales",

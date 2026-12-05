@@ -143,6 +143,13 @@ class Accion(StrEnum):
     PLAN_CANCELADO = "plan.cancelado"
     ENVIO_CORREO_REBOTADO = "envio_correo.rebotado"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
+    NO_REPONER_MARCADO = "no_reponer.marcado"
+    NO_REPONER_DESHECHO = "no_reponer.deshecho"
+    SUGERENCIA_AJUSTADA = "sugerencia.ajustada"
+    COMPRA_CALZADA_CREADA = "compra_calzada.creada"
+    COMPRA_CALZADA_CAMBIADA = "compra_calzada.cambiada"
+    SOLICITUD_SUCURSAL_CREADA = "solicitud_sucursal.creada"
+    SOLICITUD_SUCURSAL_RESUELTA = "solicitud_sucursal.resuelta"
 
 
 ACCIONES_DE_SEGURIDAD: Final[frozenset[Accion]] = frozenset(
@@ -298,6 +305,13 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.COBRO_CREADO: "Abasto emitió el cobro del mes",
     Accion.COBRO_PAGADO: "Marcó pagado un cobro mensual",
     Accion.COBRO_ANULADO: "Anuló un cobro mensual",
+    Accion.NO_REPONER_MARCADO: "Marcó un producto como No reponer",
+    Accion.NO_REPONER_DESHECHO: "Volvió a reponer un producto que estaba marcado como No reponer",
+    Accion.SUGERENCIA_AJUSTADA: "Cambió la cantidad sugerida de un producto",
+    Accion.COMPRA_CALZADA_CREADA: "Registró una compra para el pedido de un cliente",
+    Accion.COMPRA_CALZADA_CAMBIADA: "Agregó a la orden, entregó o anuló una compra para el pedido de un cliente",
+    Accion.SOLICITUD_SUCURSAL_CREADA: "Pidió un producto para su sucursal",
+    Accion.SOLICITUD_SUCURSAL_RESUELTA: "Aceptó o rechazó el pedido de una sucursal",
     Accion.PLAN_CANCELADO: "Canceló el plan de pago y volvió a Gratis",
     Accion.ENVIO_CORREO_REBOTADO: "Un correo de Abasto rebotó o lo marcaron como no deseado",
 }

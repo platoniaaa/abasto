@@ -92,6 +92,10 @@ class Accion(StrEnum):
     MOTOR_VER = "motor.ver"
     MOTOR_EDITAR = "motor.editar"
     EQUIVALENCIAS_EDITAR = "equivalencias.editar"
+    NO_REPONER_EDITAR = "no_reponer.editar"
+    SOLICITUDES_SUCURSAL_CREAR = "solicitudes_sucursal.crear"
+    SOLICITUDES_SUCURSAL_RESOLVER = "solicitudes_sucursal.resolver"
+    COMPRAS_CALZADAS_EDITAR = "compras_calzadas.editar"
 
 
 FILA_DE_01: Mapping[Accion, str] = MappingProxyType(
@@ -193,6 +197,10 @@ TEXTO_DE_ACCION: Mapping[Accion, str] = MappingProxyType(
         Accion.MOTOR_VER: "ver las políticas y la configuración del motor",
         Accion.MOTOR_EDITAR: "cambiar las políticas y la configuración del motor",
         Accion.EQUIVALENCIAS_EDITAR: "cambiar las equivalencias de productos",
+        Accion.NO_REPONER_EDITAR: "marcar un producto como No reponer",
+        Accion.SOLICITUDES_SUCURSAL_CREAR: "pedir productos para una sucursal",
+        Accion.SOLICITUDES_SUCURSAL_RESOLVER: "aceptar o rechazar los pedidos de las sucursales",
+        Accion.COMPRAS_CALZADAS_EDITAR: "registrar compras para pedidos de clientes",
     }
 )
 
@@ -256,6 +264,13 @@ EXPLICITAS: Mapping[Accion, frozenset[Actor]] = MappingProxyType(
         Accion.MOTOR_VER: frozenset({_SL, _SLE, _ADM, _COM}),
         Accion.MOTOR_EDITAR: frozenset({_SLE, _ADM}),
         Accion.EQUIVALENCIAS_EDITAR: frozenset({_SLE, _ADM}),
+        # Flexibilidad (decisión del fundador del bloque 4): el Comprador y el Administrador marcan «No reponer», registran
+        # compras calzadas y resuelven los pedidos de sucursal; el Encargado pide productos para su sucursal (la API y la RLS S
+        # revisan que sea suya), pero no aprueba órdenes.
+        Accion.NO_REPONER_EDITAR: frozenset({_SLE, _ADM, _COM}),
+        Accion.SOLICITUDES_SUCURSAL_CREAR: frozenset({_SLE, _ADM, _COM, _ENC}),
+        Accion.SOLICITUDES_SUCURSAL_RESOLVER: frozenset({_SLE, _ADM, _COM}),
+        Accion.COMPRAS_CALZADAS_EDITAR: frozenset({_SLE, _ADM, _COM}),
     }
 )
 """Los actores de cada acción, tal como los dan 01 §3.5 y 00 §9 (las seis columnas de la tabla del plan)."""

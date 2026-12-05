@@ -103,6 +103,14 @@ ACCIONES_DE_04 = frozenset(
         "empresa.fechas_especiales_cambiadas",
         # Quitar el ejemplo de la empresa (paquete «Ejemplo y datos», rama cliente/alta-ejemplo).
         "empresa.ejemplo_quitado",
+        # Flexibilidad de compras (decisión del fundador del bloque 4, revisión `a7c9e1f3b5d8`).
+        "no_reponer.marcado",
+        "no_reponer.deshecho",
+        "sugerencia.ajustada",
+        "compra_calzada.creada",
+        "compra_calzada.cambiada",
+        "solicitud_sucursal.creada",
+        "solicitud_sucursal.resuelta",
     }
 )
 
