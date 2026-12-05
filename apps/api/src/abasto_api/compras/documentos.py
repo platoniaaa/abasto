@@ -10,6 +10,8 @@ from typing import Final
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
+from abasto_api.seguridad_celdas import parece_formula
+
 LINEAS_POR_PAGINA: Final = 40
 _ALTO_PAGINA: Final = 842
 _MARGEN: Final = 50
@@ -46,9 +48,6 @@ def cantidad(valor: Decimal) -> str:
     return texto.rstrip("0").rstrip(",")
 
 
-_INICIO_DE_FORMULA: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
-
-
 def orden_a_excel(orden: OrdenDocumento) -> bytes:
     libro = Workbook()
     hoja = libro.active
@@ -82,10 +81,11 @@ def orden_a_excel(orden: OrdenDocumento) -> bytes:
     hoja.append(["", "", "", "Total sin IVA", float(orden.total_clp)])
     for celda in hoja[hoja.max_row]:
         celda.font = negrita
-    # Los textos van como texto: un código o una descripción que empieza con = + - @ no se vuelve fórmula (inyección en Excel).
+    # Los textos van como texto: un código o una descripción que parece fórmula no se vuelve fórmula (inyección en Excel). La
+    # regla es la común de `seguridad_celdas`; en Excel basta marcar la celda como texto, así que el valor no cambia.
     for fila in hoja.iter_rows():
         for celda in fila:
-            if isinstance(celda.value, str) and celda.value[:1] in _INICIO_DE_FORMULA:
+            if isinstance(celda.value, str) and parece_formula(celda.value):
                 celda.data_type = "s"
     for columna, ancho in (("A", 20), ("B", 42), ("C", 12), ("D", 26), ("E", 26)):
         hoja.column_dimensions[columna].width = ancho

@@ -26,6 +26,7 @@ from abasto_api.compras import enlace_proveedor
 from abasto_api.compras.enlace_proveedor import Enlace
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.planes import ClaveFuncion, funcion_habilitada
+from abasto_api.seguridad_celdas import texto_seguro
 
 CanalPedido = Literal["correo", "whatsapp", "portal"]
 CANALES_PEDIDO: Final = ("correo", "whatsapp", "portal")
@@ -208,13 +209,12 @@ async def lineas_para_portal(sesion: AsyncSession, orden_id: UUID) -> Sequence[A
 
 
 def csv_para_portal(lineas: Sequence[Any]) -> bytes:
-    """CSV con `;` (Excel en Chile) y BOM: código;descripción;unidad;cantidad. Un texto que empieza con =,+,-,@ va con '."""
+    """CSV con `;` (Excel en Chile) y BOM: código;descripción;unidad;cantidad. Un texto que parece fórmula va con ' (la regla
+    común de `seguridad_celdas`)."""
 
     def celda(valor: object) -> str:
-        texto = str(valor).replace('"', '""')
-        if texto[:1] in ("=", "+", "-", "@", "\t", "\r"):
-            texto = "'" + texto
-        return f'"{texto}"' if any(c in texto for c in ';"\n') else texto
+        texto = texto_seguro(str(valor)).replace('"', '""')
+        return f'"{texto}"' if any(c in texto for c in ';"\r\n') else texto
 
     filas = ["codigo;descripcion;unidad;cantidad"]
     for linea in lineas:
