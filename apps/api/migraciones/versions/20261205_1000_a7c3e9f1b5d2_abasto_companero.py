@@ -22,6 +22,7 @@ responde la suya. Las tres llevan `<tabla>_empresa_eliminada` y `abasto_puerta` 
 from collections.abc import Sequence
 
 from alembic import op
+from migraciones.utiles import ROL_DUENO
 
 revision: str = "a7c3e9f1b5d2"
 down_revision: str | Sequence[str] | None = "d5f7a9c1e3b6"
@@ -29,6 +30,37 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 TABLAS = ("canal_preferido", "pregunta_compra", "matutino_persona")
+
+
+_BAJA_USUARIO = """
+CREATE OR REPLACE FUNCTION app.borrar_datos_personales_de_usuario() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $cuerpo$
+BEGIN
+    DELETE FROM abasto.canal_persona WHERE usuario_id = NEW.id;
+    DELETE FROM abasto.suscripcion_push WHERE usuario_id = NEW.id;
+{extra}    UPDATE abasto.mensaje SET contenido = NULL, datos = NULL, contenido_borrado_en = now()
+     WHERE conversacion_id IN (SELECT c.id FROM abasto.conversacion c WHERE c.usuario_id = NEW.id)
+       AND contenido_borrado_en IS NULL;
+    UPDATE abasto.conversacion SET titulo = NULL, contexto_pagina = NULL WHERE usuario_id = NEW.id;
+    RETURN NULL;
+END $cuerpo$
+"""
+_BAJA_MEMBRESIA = """
+CREATE OR REPLACE FUNCTION app.borrar_canales_de_membresia() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $cuerpo$
+BEGIN
+    DELETE FROM abasto.canal_persona WHERE empresa_id = NEW.empresa_id AND usuario_id = NEW.usuario_id;
+    DELETE FROM abasto.suscripcion_push WHERE empresa_id = NEW.empresa_id AND usuario_id = NEW.usuario_id;
+{extra}    RETURN NULL;
+END $cuerpo$
+"""
+_EXTRA_USUARIO = """    DELETE FROM abasto.canal_preferido WHERE usuario_id = NEW.id;
+    UPDATE abasto.pregunta_compra SET motivo_texto = NULL WHERE usuario_id = NEW.id AND motivo_texto IS NOT NULL;
+"""
+_EXTRA_MEMBRESIA = """    DELETE FROM abasto.canal_preferido WHERE empresa_id = NEW.empresa_id AND usuario_id = NEW.usuario_id;
+    UPDATE abasto.pregunta_compra SET motivo_texto = NULL
+     WHERE empresa_id = NEW.empresa_id AND usuario_id = NEW.usuario_id AND motivo_texto IS NOT NULL;
+"""
 
 
 def upgrade() -> None:
@@ -206,6 +238,19 @@ def upgrade() -> None:
           USING ((SELECT app.puede_escribir()))
         """
     )
+    # El Encargado de una sucursal ve y toca solo las preguntas de órdenes cuyo destino es una sucursal suya, como la propia orden.
+    op.execute(
+        """
+        CREATE POLICY pregunta_compra_sucursal ON abasto.pregunta_compra AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING (EXISTS (SELECT 1 FROM abasto.orden_compra o
+                          WHERE o.empresa_id = pregunta_compra.empresa_id AND o.id = pregunta_compra.orden_compra_id
+                            AND app.sucursal_permitida(o.sucursal_destino_id)))
+          WITH CHECK (EXISTS (SELECT 1 FROM abasto.orden_compra o
+                               WHERE o.empresa_id = pregunta_compra.empresa_id AND o.id = pregunta_compra.orden_compra_id
+                                 AND app.sucursal_permitida(o.sucursal_destino_id)))
+        """
+    )
     # Cada persona responde solo su pregunta.
     op.execute(
         """
@@ -264,6 +309,15 @@ def upgrade() -> None:
     )
     op.execute("GRANT SELECT, INSERT ON abasto.matutino_persona TO abasto_api, abasto_worker")
 
+    # La baja de la persona (b7d9f1a3c5e8) también limpia lo del compañero: el canal que eligió y el texto libre de sus motivos.
+    op.execute("GRANT UPDATE (motivo_texto) ON abasto.pregunta_compra TO abasto_puerta")
+    op.execute("RESET ROLE")  # abasto_migraciones es miembro de abasto_puerta, la dueña de las funciones
+    try:
+        op.execute(_BAJA_USUARIO.format(extra=_EXTRA_USUARIO))
+        op.execute(_BAJA_MEMBRESIA.format(extra=_EXTRA_MEMBRESIA))
+    finally:
+        op.execute(f"SET ROLE {ROL_DUENO}")
+
     for tabla in TABLAS:
         op.execute(
             f"CREATE TRIGGER {tabla}_empresa_eliminada AFTER INSERT ON abasto.{tabla} REFERENCING NEW TABLE AS nuevas "
@@ -273,6 +327,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("RESET ROLE")
+    try:
+        op.execute(_BAJA_USUARIO.format(extra=""))
+        op.execute(_BAJA_MEMBRESIA.format(extra=""))
+    finally:
+        op.execute(f"SET ROLE {ROL_DUENO}")
+    op.execute("REVOKE UPDATE (motivo_texto) ON abasto.pregunta_compra FROM abasto_puerta")
     for tabla in reversed(TABLAS):
         op.execute(f"REVOKE SELECT, DELETE ON abasto.{tabla} FROM abasto_puerta")
         op.execute(f"DROP TABLE abasto.{tabla}")
