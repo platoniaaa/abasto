@@ -1,8 +1,8 @@
 """La pregunta diaria de recepción por HTTP y su aviso de bandeja (04 RF-COM-035, decisión del fundador del 05-12-2026).
 
 Cuándo aparece, las tres respuestas por el servicio de recepciones, la revisión y la idempotencia, la insistencia del aviso (uno
-por OC y día hábil, escalamiento desde el día 3, tope de 5 y alerta fija), sin correo, y el aislamiento entre empresas y entre
-sucursales.
+por OC y día hábil, escalamiento al encargado de compras desde el día 3, tope de 5 y alerta fija), sin correo, y el aislamiento
+entre empresas y entre sucursales.
 """
 
 import asyncio
@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from cuentas.test_ciclo_orden import _empresa, _orden, _post
+from cuentas.test_companero import _guardar_encargado
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.bd import adaptador
@@ -260,10 +261,12 @@ def test_un_aviso_por_dia_habil_escala_desde_el_tercero_y_corta_en_cinco(cuentas
     assert avisos[0][1] == p["texto"]
     assert _avisar(cuentas, empresa, SEMANA[1]) == 1
     assert {a[0] for a in _avisos(cuentas, orden_id)} == {encargado.usuario_id}
-    # Día hábil 3: también el Comprador y el Administrador, con los días sin respuesta.
+    # Día hábil 3: también el encargado de compras (sin elegir: quien creó la empresa), con los días sin respuesta. El
+    # Comprador que no es encargado de compras no lo recibe.
     assert _avisar(cuentas, empresa, SEMANA[2]) == 1
     del_dia = [a for a in _avisos(cuentas, orden_id) if a[4].endswith(SEMANA[2].isoformat())]
-    assert {a[0] for a in del_dia} == {encargado.usuario_id, comprador.usuario_id, admin}
+    assert {a[0] for a in del_dia} == {encargado.usuario_id, admin}
+    assert comprador.usuario_id not in {a[0] for a in _avisos(cuentas, orden_id)}
     assert all(a[1] == f"{p['texto']} Lleva 2 días sin respuesta." for a in del_dia)
     assert _avisar(cuentas, empresa, SEMANA[3]) == 1
     assert _avisar(cuentas, empresa, SEMANA[4]) == 1
@@ -282,12 +285,40 @@ def test_un_aviso_por_dia_habil_escala_desde_el_tercero_y_corta_en_cinco(cuentas
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-COM-035.CA5")
-def test_sin_encargado_avisa_a_compradores_y_administradores_desde_el_primer_dia(cuentas: Any) -> None:
+def test_sin_encargado_de_sucursal_avisa_al_encargado_de_compras_desde_el_primer_dia(cuentas: Any) -> None:
     empresa, _cab, orden_id = _enviada(cuentas, "Recepción Cinco", "recepcion5@abasto.test")
     admin = cuentas.valor("SELECT usuario_id FROM abasto.membresia WHERE empresa_id = %(e)s AND rol = 'administrador'", e=empresa)
+    comprador = cuentas.persona("comprador.recepcion5@abasto.test", "Camilo Compras")
+    cuentas.miembro(empresa, comprador, "comprador")  # no es el encargado de compras: no recibe la pregunta
     _fecha_lineas(cuentas, orden_id, SEMANA[0] - timedelta(days=1))
     assert _avisar(cuentas, empresa, SEMANA[0]) == 1
     assert [a[0] for a in _avisos(cuentas, orden_id)] == [admin]
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-COM-035.CA5")
+def test_desde_el_tercer_dia_avisa_al_encargado_de_compras_elegido_y_su_reemplazo(cuentas: Any) -> None:
+    empresa, cab, orden_id = _enviada(cuentas, "Recepción Once", "recepcion11@abasto.test")
+    admin = cuentas.valor("SELECT usuario_id FROM abasto.membresia WHERE empresa_id = %(e)s AND rol = 'administrador'", e=empresa)
+    compras = cuentas.persona("compras.recepcion11@abasto.test", "Carmen Compras")
+    cuentas.miembro(empresa, compras, "comprador")
+    reemplazo = cuentas.persona("reemplazo.recepcion11@abasto.test", "Rodrigo Reemplazo")
+    cuentas.miembro(empresa, reemplazo, "comprador")
+    otro = cuentas.persona("otro.recepcion11@abasto.test", "Olga Otra")
+    cuentas.miembro(empresa, otro, "comprador")
+    encargado = cuentas.persona("encargado.recepcion11@abasto.test", "Ema Encargada")
+    cuentas.miembro(empresa, encargado, "encargado_sucursal", [cuentas.sucursal_principal(empresa)])
+    assert _guardar_encargado(cuentas, cab, compras.usuario_id, reemplazo.usuario_id).status_code == 200
+    _fecha_lineas(cuentas, orden_id, SEMANA[0] - timedelta(days=1))
+
+    for dia in SEMANA[:3]:
+        assert _avisar(cuentas, empresa, dia) == 1
+    por_dia = {dia: sorted(a[0] for a in _avisos(cuentas, orden_id) if a[4].endswith(dia.isoformat())) for dia in SEMANA[:3]}
+    # Días 1 y 2: solo el Encargado de la sucursal. Día 3: también el encargado de compras y su reemplazo, una vez cada uno;
+    # ni quien creó la empresa ni otro Comprador.
+    assert por_dia[SEMANA[0]] == por_dia[SEMANA[1]] == [encargado.usuario_id]
+    assert por_dia[SEMANA[2]] == sorted([encargado.usuario_id, compras.usuario_id, reemplazo.usuario_id])
+    assert not {admin, otro.usuario_id} & {a[0] for a in _avisos(cuentas, orden_id)}
 
 
 @pytest.mark.bd

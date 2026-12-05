@@ -1333,7 +1333,7 @@ Las rutas de esta tabla son las finales de 07 (RF-API-008 y RF-API-016). Los flu
 | `oc.envio_fallido` | 04 | Quien la envió | Sí | Sí |
 | `oc.correo_pausado` | 04 | Administradores; super-admin (alerta `correo_oc_pausado`) | Sí | Sí |
 | `oc.recepcion_registrada` | 04 | Quien creó la OC | No | No |
-| `oc.recepcion_por_confirmar` | 04 | Encargados del destino; desde el 3.er día hábil, también Compradores y Administradores | No | No |
+| `oc.recepcion_por_confirmar` | 04 | Encargados del destino; desde el 3.er día hábil, también el encargado de compras y su reemplazo (05 RF-ABA-150); sin Encargado en el destino, el encargado de compras desde el primer día | No | No |
 | `traslado.enviado` | 04 | Encargados del destino | Sí | No |
 | `traslado.con_diferencia` | 04 | Compradores, Administradores | Sí | No |
 | `traslado.atrasado` | 04 | Compradores, Administradores, Encargados del origen y del destino | Sí | No |

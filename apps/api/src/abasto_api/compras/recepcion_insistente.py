@@ -17,9 +17,11 @@ Con fecha nueva, «la fecha esperada pasa a esa»: las líneas con saldo quedan 
 atrasada y `seguimiento` mide el atraso desde ella mientras el proveedor no confirme otra después (`fecha_nueva`).
 
 El aviso (`avisar`) sale una vez por OC y día hábil de la sucursal de destino, solo a la bandeja (nunca correo, push ni WhatsApp),
-al Encargado de esa sucursal; desde el día hábil `ESCALAR_DESDE_DIA_HABIL` de la serie sin respuesta, también a Compradores y
-Administradores (desde el primero si la sucursal no tiene Encargado). Después de `MAX_AVISOS` avisos deja de avisar y queda la
-alerta fija «Pedido sin confirmar hace N días» hasta que alguien responda. La IA no decide nada: solo lista las preguntas.
+al Encargado de esa sucursal; desde el día hábil `ESCALAR_DESDE_DIA_HABIL` de la serie sin respuesta, también al encargado de
+compras y su reemplazo (`encargado.destinatarios_de_compras`: sin elección, quien creó la empresa o el Administrador más antiguo),
+y desde el primero si la sucursal no tiene Encargado. Quien cumple los dos papeles recibe un solo aviso. Después de `MAX_AVISOS`
+avisos deja de avisar y queda la alerta fija «Pedido sin confirmar hace N días» hasta que alguien responda. La IA no decide nada:
+solo lista las preguntas.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -34,14 +36,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
-from abasto_api.compras import ordenes
+from abasto_api.compras import encargado, ordenes
 from abasto_api.compras.servicio import TEXTO_ESTADO_ORDEN, hoy
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.revision_fila import comprobar_revision
 from abasto_motor.calendario import Calendario
 
 ESCALAR_DESDE_DIA_HABIL: Final = 3
-"""Desde este día hábil de la serie sin respuesta, el aviso también llega a Compradores y Administradores (00 §8)."""
+"""Desde este día hábil de la serie sin respuesta, el aviso también llega al encargado de compras y su reemplazo (00 §8)."""
 MAX_AVISOS: Final = 5
 """Avisos diarios de una serie sin respuesta; después queda la alerta fija en el panel (00 §8)."""
 EVENTO: Final = "oc.recepcion_por_confirmar"
@@ -100,7 +102,7 @@ def debe_avisar(cal: Calendario, dia: date, ultimo_aviso_dia: date | None, aviso
 
 
 def escalar(dia: int, hay_encargado: bool) -> bool:
-    """También a Compradores y Administradores: desde el día hábil 3, o desde el 1 si la sucursal no tiene Encargado."""
+    """También al encargado de compras y su reemplazo: desde el día hábil 3, o desde el 1 si la sucursal no tiene Encargado."""
     return dia >= ESCALAR_DESDE_DIA_HABIL or not hay_encargado
 
 
@@ -533,14 +535,6 @@ _ENCARGADOS_POR_SUCURSAL = text(
      WHERE m.estado = 'activa' AND m.rol = 'encargado_sucursal'
     """
 )
-_ADMINISTRADORES_Y_COMPRADORES = text(
-    """
-    SELECT m.usuario_id
-      FROM abasto.membresia m JOIN abasto.usuario u ON u.id = m.usuario_id AND u.eliminado_en IS NULL
-     WHERE m.estado = 'activa' AND m.rol IN ('administrador', 'comprador')
-     ORDER BY m.usuario_id
-    """
-)
 _MARCAR_AVISO = text(
     """
     INSERT INTO abasto.orden_compra_pregunta_recepcion
@@ -597,7 +591,10 @@ async def avisar(sesion: AsyncSession, dia: date, calendarios: Mapping[str, Cale
         personas: tuple[UUID, ...] = ()
         if escalar(numero_dia, p.sucursal_id in con_encargado):
             if escalados is None:
-                escalados = tuple(UUID(str(f.usuario_id)) for f in await sesion.execute(_ADMINISTRADORES_Y_COMPRADORES))
+                # El encargado de compras y su reemplazo (o quien creó la empresa / el Administrador más antiguo). El Encargado
+                # de la sucursal ya llega por `sucursal_ids`: los destinatarios se juntan en un conjunto, sin avisos repetidos.
+                compras = await encargado.destinatarios_de_compras(sesion)
+                escalados = () if compras is None else compras.ids
             personas = escalados
         await emitir_evento(
             sesion,

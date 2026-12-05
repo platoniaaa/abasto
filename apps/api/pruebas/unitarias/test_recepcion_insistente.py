@@ -76,7 +76,7 @@ def test_avisa_un_dia_habil_una_sola_vez_y_corta_en_cinco() -> None:
     assert not ri.debe_avisar(CAL, LUNES_SIGUIENTE, VIERNES, ri.MAX_AVISOS)
 
 
-def test_escala_al_comprador_y_al_administrador_desde_el_tercer_dia_o_sin_encargado() -> None:
+def test_escala_al_encargado_de_compras_desde_el_tercer_dia_o_sin_encargado_de_sucursal() -> None:
     assert not ri.escalar(1, hay_encargado=True)
     assert not ri.escalar(2, hay_encargado=True)
     assert ri.escalar(3, hay_encargado=True)
