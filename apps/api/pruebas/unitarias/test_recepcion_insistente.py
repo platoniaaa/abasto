@@ -159,3 +159,45 @@ def test_la_entrada_de_la_ruta_exige_cantidades_solo_con_parcial_y_fecha_nueva_s
     assert no_llego.a_respuesta(LUNES) == ri.NoLlego(MIERCOLES)
     parcial = RespuestaRecepcionEntrada.model_validate({"respuesta": "parcial", "lineas": [linea], "numero_documento": " 77 "})
     assert parcial.a_respuesta(LUNES) == ri.Parcial(LUNES, (LineaRecibida(UUID(linea["linea_id"]), Decimal(2)),), "77")
+
+
+class _SesionQueAnota:
+    """Una sesión falsa que anota cada sentencia que recibe (sin base)."""
+
+    def __init__(self) -> None:
+        self.sentencias: list[tuple[str, dict[str, object]]] = []
+
+    async def execute(self, sentencia: object, parametros: dict[str, object] | None = None) -> None:
+        self.sentencias.append((str(sentencia), dict(parametros or {})))
+
+
+async def test_la_confirmacion_del_proveedor_borra_el_preguntar_desde_viejo_y_reinicia_la_serie(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from abasto_api.compras import proveedor_confirma  # noqa: PLC0415
+
+    orden_id = uuid4()
+    fila = SimpleNamespace(
+        id=orden_id, numero=7, proveedor="Ferretería Sur", proveedor_confirmada_en=None, fecha_esperada=LUNES_SIGUIENTE
+    )
+
+    async def orden_del_enlace(*_: object, **__: object) -> SimpleNamespace:
+        return fila
+
+    async def auditar(*_: object, **__: object) -> UUID:
+        return uuid4()
+
+    monkeypatch.setattr(proveedor_confirma, "_orden_del_enlace", orden_del_enlace)
+    monkeypatch.setattr(proveedor_confirma, "registrar_auditoria", auditar)
+    sesion = _SesionQueAnota()
+    # La persona había dicho «No ha llegado» con fecha nueva el lunes siguiente; el proveedor confirma para el miércoles.
+    await proveedor_confirma.confirmar(sesion, None, MIERCOLES, LUNES)  # type: ignore[arg-type]
+    ((sql, parametros),) = [s for s in sesion.sentencias if "orden_compra_pregunta_recepcion" in s[0]]
+    assert "preguntar_desde = NULL" in sql and "primera_pregunta_dia = NULL" in sql and "avisos_enviados = 0" in sql
+    assert "ultimo_aviso_dia" not in sql  # si ya se avisó hoy, no se avisa dos veces
+    assert parametros == {"o": orden_id}
+    # Sin el preguntar_desde viejo, la pregunta vuelve el miércoles confirmado y la serie parte de cero.
+    assert ri.fecha_efectiva(None, MIERCOLES, LUNES_SIGUIENTE, None) == MIERCOLES
+    assert ri.serie_vigente(None, 0, MIERCOLES) == (None, 0, False)

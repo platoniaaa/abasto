@@ -7,8 +7,8 @@ genera una pregunta: «¿Llegó el pedido N.º X de <proveedor> a <sucursal>?».
     → envío + plazo vigente, calculado al vuelo
 
 y `preguntar_desde` (la fecha nueva que dio la persona, o el día hábil siguiente a una respuesta o a una recepción) solo la puede
-correr hacia adelante: se pregunta desde la mayor de las dos. Así, una fecha que el proveedor confirma después de la respuesta y
-que es posterior manda.
+correr hacia adelante: se pregunta desde la mayor de las dos. Cuando el proveedor confirma una fecha por su enlace, esa fecha
+manda aunque sea anterior: `reiniciar_tras_confirmacion_proveedor` borra el `preguntar_desde` viejo y parte la serie de nuevo.
 
 La persona responde «Llegó completo» (se recibe el saldo de cada línea, leído aquí y no de la tarjeta), «Llegó parcial» (las
 cantidades que anota) o «No ha llegado» (con fecha nueva opcional). Las recepciones van por `ordenes.registrar_recepcion`, que
@@ -67,7 +67,8 @@ def fecha_efectiva(
     preguntar_desde: date | None, proveedor_fecha_entrega: date | None, min_fecha_lineas: date | None, respaldo: date | None
 ) -> date | None:
     """La fecha desde la que se pregunta: la esperada (la que confirmó el proveedor, la de las líneas o el respaldo), corrida
-    hacia adelante por `preguntar_desde` si es posterior. Un `preguntar_desde` viejo nunca tapa una fecha confirmada después."""
+    hacia adelante por `preguntar_desde` si es posterior. Una fecha que el proveedor confirma después borra `preguntar_desde`
+    (`reiniciar_tras_confirmacion_proveedor`), así que un `preguntar_desde` viejo nunca la tapa."""
     esperada = next((x for x in (proveedor_fecha_entrega, min_fecha_lineas, respaldo) if x is not None), None)
     if preguntar_desde is None or (esperada is not None and esperada > preguntar_desde):
         return esperada
@@ -364,6 +365,10 @@ _REINICIAR_SERIE = text(
         avisos_enviados = 0
     """
 )
+_TRAS_CONFIRMACION_PROVEEDOR = text(
+    "UPDATE abasto.orden_compra_pregunta_recepcion SET preguntar_desde = NULL, primera_pregunta_dia = NULL, avisos_enviados = 0 "
+    "WHERE orden_compra_id = :o"
+)
 _FECHA_NUEVA_EN_LINEAS = text(
     "UPDATE abasto.orden_compra_linea SET fecha_esperada = :f, es_atrasada = false WHERE orden_compra_id = :o AND saldo > 0"
 )
@@ -397,6 +402,13 @@ async def reiniciar_tras_recepcion(sesion: AsyncSession, orden_id: UUID, estado:
         ).scalar_one()
         desde = siguiente_dia_habil(await _calendario(sesion, sucursal), hoy_)
     await sesion.execute(_REINICIAR_SERIE, {"o": orden_id, "desde": desde})
+
+
+async def reiniciar_tras_confirmacion_proveedor(sesion: AsyncSession, orden_id: UUID) -> None:
+    """El proveedor confirmó la fecha de entrega por su enlace: esa fecha manda sobre lo anotado antes (la fecha nueva o el día
+    hábil siguiente de una respuesta anterior), aunque sea anterior, y la serie de avisos parte de cero. `ultimo_aviso_dia`
+    queda: si ya se avisó hoy, no se avisa dos veces. La llama `proveedor_confirma.confirmar`."""
+    await sesion.execute(_TRAS_CONFIRMACION_PROVEEDOR, {"o": orden_id})
 
 
 def _cola_no_llego(atrasada: bool, puede_enviar: bool) -> tuple[str, bool]:

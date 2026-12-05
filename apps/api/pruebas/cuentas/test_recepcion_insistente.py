@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import crear_motores, sesion_de_empresa
 from abasto_api.claves import ClavesPlataforma
-from abasto_api.compras import recepcion_insistente, seguimiento
+from abasto_api.compras import enlace_proveedor, proveedor_confirma, recepcion_insistente, seguimiento
 from abasto_api.trabajos.contexto import contexto_de_trabajo
 
 HOY = datetime.now(ZoneInfo("America/Santiago")).date()
@@ -352,10 +352,29 @@ def test_una_fecha_que_el_proveedor_confirma_despues_de_la_respuesta_manda(cuent
     cuentas.ejecutar("UPDATE abasto.orden_compra_pregunta_recepcion SET preguntar_desde = %(f)s", f=HOY)
     _confirma_proveedor(cuentas, orden_id, HOY + timedelta(days=7))
     assert _preguntas(cuentas, cab, orden_id) == []
-    # Una fecha confirmada anterior a la que dijo la persona no adelanta la pregunta.
-    cuentas.ejecutar("UPDATE abasto.orden_compra_pregunta_recepcion SET preguntar_desde = %(f)s", f=HOY + timedelta(days=2))
-    _confirma_proveedor(cuentas, orden_id, HOY - timedelta(days=1))
-    assert _preguntas(cuentas, cab, orden_id) == []
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-COM-035.CA1", "RF-COM-035.CA6")
+def test_la_confirmacion_del_proveedor_por_su_enlace_le_gana_a_un_preguntar_desde_viejo(cuentas: Any) -> None:
+    empresa, cab, orden_id = _enviada(cuentas, "Recepción Trece", "recepcion13@abasto.test")
+    # Cinco avisos sin respuesta y después la persona dijo «No ha llegado» con fecha nueva dentro de diez días.
+    _fecha_lineas(cuentas, orden_id, SEMANA[0] - timedelta(days=1))
+    for dia in SEMANA[:5]:
+        assert _avisar(cuentas, empresa, dia) == 1
+    nueva = HOY + timedelta(days=10)
+    assert _responder(cuentas, cab, orden_id, {"respuesta": "no_llego", "fecha_nueva": nueva.isoformat()}).status_code == 200
+    # El proveedor confirma por su enlace la entrega para hoy: esa fecha manda aunque sea anterior a la de la persona.
+    vence = datetime.now(ZoneInfo("UTC")) + timedelta(days=1)
+    enlace = enlace_proveedor.Enlace(UUID(str(empresa)), UUID(orden_id), vence, b"n" * 16)
+    cuentas.ejecutar(
+        "UPDATE abasto.orden_compra SET proveedor_enlace_hash = %(h)s WHERE id = %(o)s", h=enlace.nonce_hash, o=orden_id
+    )
+    _en_trabajo(cuentas, empresa, lambda sesion: proveedor_confirma.confirmar(sesion, enlace, HOY, HOY))
+    preguntar_desde, _respuesta, avisos, primera, _quien = _pregunta(cuentas, orden_id)
+    assert (preguntar_desde, avisos, primera) == (None, 0, None)
+    (p,) = _preguntas(cuentas, cab, orden_id)
+    assert (p["fecha_esperada"], p["alerta_fija"], p["dias_sin_confirmar"]) == (HOY.isoformat(), False, 0)
 
 
 @pytest.mark.bd
