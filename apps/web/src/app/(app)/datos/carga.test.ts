@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { type Campo, type Columna, enumerar, faltantes, mapeoInicial, ordenarPorTipo, partes, problemaDeArchivo, repetidos, tipoDe } from "./carga";
+import { type Campo, type Columna, enumerar, faltantes, mapeoInicial, ordenarPorTipo, partes, problemaDeArchivo, repetidos, textoDuplicado, tipoDe } from "./carga";
 
 const CAMPOS: Campo[] = [
   { nombre: "codigo_producto", encabezado: "Código producto", obligatorio: true, ayuda: "" },
@@ -57,5 +57,18 @@ describe("carga en dos pasos", () => {
     expect(enumerar(["Stock"])).toBe("Stock");
     expect(enumerar(["Ventas", "Stock"])).toBe("Ventas y Stock");
     expect(enumerar(["Productos", "Ventas", "Stock"])).toBe("Productos, Ventas y Stock");
+  });
+});
+
+describe("códigos que parecen el mismo", () => {
+  test("solo mayúsculas y minúsculas: lo dice así", () => {
+    expect(textoDuplicado({ variantes: ["20 BXO5W30AA", "20 bxo5w30aa"], propuesto: "20 BXO5W30AA", existente: false })).toBe(
+      "«20 BXO5W30AA» y «20 bxo5w30aa» son el mismo producto escrito con mayúsculas y minúsculas distintas; los junto como «20 BXO5W30AA».",
+    );
+  });
+  test("espacios, guiones o ceros: lo dice distinto y avisa si ya está en Abasto", () => {
+    expect(textoDuplicado({ variantes: ["00A-12", "A12"], propuesto: "A12", existente: true })).toBe(
+      "«00A-12» y «A12» parecen el mismo producto escrito distinto (con espacios, guiones o ceros de más); los junto como «A12», que ya está en Abasto.",
+    );
   });
 });

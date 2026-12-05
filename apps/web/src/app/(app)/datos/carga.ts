@@ -24,6 +24,11 @@ export type Columna = {
 export type Campo = { nombre: string; encabezado: string; obligatorio: boolean; ayuda: string };
 export type Duplicado = { clave: string; variantes: string[]; filas: number[]; propuesto: string; existente: boolean };
 export type ErrorFila = { fila: number; columna: string; mensaje: string };
+/** Los problemas agrupados por tipo (textos y cifras de la API): uno por tipo, con cuántas filas y ejemplos. */
+export type GrupoError = { tipo: string; columna: string; titulo: string; texto: string; cantidad: number; distintos: number; filas: number[] };
+/** Un solo aviso cuando el problema es el orden de las planillas (falta subir antes productos, proveedores o sucursales). */
+export type AvisoOrden = { titulo: string; texto: string; pasos: string[]; filas: number };
+export type SinCantidad = "omitir" | "cero";
 export type Analisis = {
   tipo: Tipo;
   hojas: { nombre: string; filas: number; reconoce: boolean }[];
@@ -36,6 +41,10 @@ export type Analisis = {
   filas_leidas: number;
   total_errores: number;
   errores: ErrorFila[];
+  grupos_errores?: GrupoError[];
+  aviso_orden?: AvisoOrden | null;
+  /** Solo en ventas, si hay filas sin Cantidad: cuántas y qué se hizo con ellas en esta revisión. */
+  sin_cantidad?: { filas: number; eleccion: SinCantidad | null } | null;
   columnas_ignoradas: string[];
   resumen: string[];
   duplicados: Duplicado[];
@@ -53,8 +62,8 @@ export type Analisis = {
   reemplazo_pendiente?: boolean;
   /** En ventas y stock: el archivo no trae Sucursal y hay más de una. */
   aviso_sucursal?: string | null;
-  /** Solo en stock: el archivo no trae Fecha y hay que preguntarla. Pregunta, rango de fechas y su aviso, de la API. */
-  fecha_stock?: { pregunta: string; minima?: string; maxima: string; aviso_minima?: string } | null;
+  /** Solo en stock: el archivo no trae Fecha. Pregunta, rango de fechas y avisos, de la API. Con `opcional`, sin elegir vale la de hoy. */
+  fecha_stock?: { pregunta: string; minima?: string; maxima: string; aviso_minima?: string; opcional?: boolean; por_omision?: string; aviso?: string } | null;
   /** La API volvió a preguntar al confirmar: faltaba la fecha del stock. */
   fecha_stock_pendiente?: boolean;
 };
@@ -67,7 +76,7 @@ export type AvisoMeses = "ideal" | "ok" | "sin_temporada" | "provisional" | "muy
 
 /** El aviso de meses de ventas: el texto lo arma la API (`aviso_meses_texto`), el mismo que repite Abasto. */
 export const avisoDeMeses = (a: Pick<Analisis, "aviso_meses_texto">): string | null => a.aviso_meses_texto ?? null;
-export type Resultado = { aceptada: boolean; filas_leidas: number; filas_guardadas: number; total_errores: number; errores: ErrorFila[]; resumen: string[] };
+export type Resultado = { aceptada: boolean; filas_leidas: number; filas_guardadas: number; total_errores: number; errores: ErrorFila[]; grupos_errores?: GrupoError[]; resumen: string[] };
 export type EstadoCarga = {
   estado: "subiendo" | "analizando" | "lista" | "confirmando" | "confirmada" | "rechazada" | "descartada";
   analisis?: Analisis | null;
@@ -79,7 +88,7 @@ export type EstadoCarga = {
   confirmada?: boolean;
   aviso?: string | null;
 };
-export type Opciones = { hoja?: string; fila_encabezado?: number; mapeo: Record<string, string | null>; fusiones: { variantes: string[]; destino: string }[]; reemplazar?: Modo; fecha_stock?: string };
+export type Opciones = { hoja?: string; fila_encabezado?: number; mapeo: Record<string, string | null>; fusiones: { variantes: string[]; destino: string }[]; reemplazar?: Modo; fecha_stock?: string; sin_cantidad?: SinCantidad };
 
 /** El tipo que sugiere el nombre del archivo ("ventas_octubre.csv" → ventas), o `null`. */
 export function tipoDe(nombre: string): Tipo | null {
@@ -158,3 +167,11 @@ export const GRANULARIDAD: Record<NonNullable<Analisis["granularidad"]>, string>
   documento: "ventas por documento",
   mes: "ventas resumidas por mes",
 };
+
+/** Lo que se dice de unos códigos que parecen el mismo producto (02 RF-DAT-053), en palabras de quien no es técnico. */
+export function textoDuplicado(d: Pick<Duplicado, "variantes" | "propuesto" | "existente">): string {
+  const lista = enumerar(d.variantes.map((v) => `«${v}»`));
+  const soloMayusculas = new Set(d.variantes.map((v) => v.toUpperCase())).size === 1;
+  const porque = soloMayusculas ? "son el mismo producto escrito con mayúsculas y minúsculas distintas" : "parecen el mismo producto escrito distinto (con espacios, guiones o ceros de más)";
+  return `${lista} ${porque}; los junto como «${d.propuesto}»${d.existente ? ", que ya está en Abasto" : ""}.`;
+}
