@@ -27,11 +27,44 @@ describe("04 RF-COM-035 · los botones de la tarjeta «¿Llegó el pedido?» del
     expect(dobles.llamarApi).not.toHaveBeenCalled();
   });
 
-  it("solo acepta «Llegó completo» y «No ha llegado», con la revisión de la tarjeta", async () => {
-    for (const cuerpo of [{ respuesta: "completo" }, { revision: 3, respuesta: "parcial" }, { revision: "3", respuesta: "no_llego" }]) {
+  it("rechaza lo que no calza con la respuesta, sin llamar a la API", async () => {
+    const linea = { linea_id: CLAVE, cantidad: "2" };
+    for (const cuerpo of [
+      { respuesta: "completo" },
+      { revision: "3", respuesta: "no_llego" },
+      { revision: 3, respuesta: "otra" },
+      { revision: 3, respuesta: "completo", lineas: [linea] },
+      { revision: 3, respuesta: "completo", fecha_nueva: "2026-12-20" },
+      { revision: 3, respuesta: "no_llego", fecha_recepcion: "2026-12-01" },
+      { revision: 3, respuesta: "parcial", lineas: [{ linea_id: "l1", cantidad: "2" }] },
+      { revision: 3, respuesta: "parcial", lineas: [{ ...linea, cantidad: "-1" }] },
+      { revision: 3, respuesta: "completo", fecha_recepcion: "ayer" },
+    ]) {
       expect((await POST(pedir(cuerpo), params)).status).toBe(422);
     }
     expect(dobles.llamarApi).not.toHaveBeenCalled();
+  });
+
+  it("«Llegó parcial» con las cantidades que escribió la persona y la fecha en que llegó", async () => {
+    dobles.llamarApi.mockResolvedValue({ ok: true, estado: 200, datos: { estado_texto: "Recepción parcial", mensaje: "Listo.", seguimiento_disponible: false }, cabeceras: new Headers() });
+    const lineas = [{ linea_id: CLAVE, cantidad: "2,5" }];
+    await POST(pedir({ revision: 3, respuesta: "parcial", fecha_recepcion: "2026-12-01", lineas, clave: CLAVE }), params);
+    expect(dobles.llamarApi.mock.calls[0][1].cuerpo).toEqual({
+      respuesta: "parcial",
+      canal: "chat",
+      fecha_recepcion: "2026-12-01",
+      lineas: [{ linea_id: CLAVE, cantidad: "2.5" }],
+    });
+  });
+
+  it("«No ha llegado» con fecha nueva y «Llegó completo» con el día en que llegó", async () => {
+    dobles.llamarApi.mockResolvedValue({ ok: true, estado: 200, datos: { estado_texto: "Enviada", mensaje: "Anotado.", seguimiento_disponible: false }, cabeceras: new Headers() });
+    await POST(pedir({ revision: 3, respuesta: "no_llego", fecha_nueva: "2026-12-20" }), params);
+    await POST(pedir({ revision: 3, respuesta: "completo", fecha_recepcion: "2026-12-01" }), params);
+    expect(dobles.llamarApi.mock.calls.map((c) => c[1].cuerpo)).toEqual([
+      { respuesta: "no_llego", canal: "chat", fecha_nueva: "2026-12-20" },
+      { respuesta: "completo", canal: "chat", fecha_recepcion: "2026-12-01" },
+    ]);
   });
 
   it("llama a la API con la revisión, la clave de la tarjeta y el canal chat", async () => {

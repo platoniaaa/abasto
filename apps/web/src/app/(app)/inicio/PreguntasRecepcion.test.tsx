@@ -52,12 +52,25 @@ describe("04 RF-COM-035 · «¿Llegaron tus pedidos?» en Inicio", () => {
     expect(doc.body.innerHTML).not.toContain("style=");
   });
 
+  it("cada pedido tiene sus botones en un grupo con nombre y «Llegó completo» pide el día en que llegó", async () => {
+    const { doc } = await dibujar([pregunta(12), pregunta(13)]);
+    const grupos = [...doc.querySelectorAll('[role="group"]')];
+    expect(grupos.map((g) => g.getAttribute("aria-label"))).toEqual([
+      "Responder: ¿Llegó el pedido N.º 12 de Proveedor Uno a Casa matriz?",
+      "Responder: ¿Llegó el pedido N.º 13 de Proveedor Uno a Casa matriz?",
+    ]);
+    const fecha = doc.querySelector<HTMLInputElement>("#llego_oc-12");
+    expect(fecha?.getAttribute("name")).toBe("llego_el");
+    expect(fecha?.getAttribute("type")).toBe("date");
+    expect(doc.querySelector('label[for="llego_oc-12"]')?.textContent).toBe("Llegó el");
+  });
+
   it("con 5 avisos sin respuesta queda la alerta fija, y muestra hasta 5 preguntas", async () => {
     const lista = [pregunta(1, { alerta_fija: true, dias_sin_confirmar: 8 }), ...[2, 3, 4, 5, 6, 7].map((n) => pregunta(n))];
     const { doc } = await dibujar(lista);
     expect(doc.querySelector(".chip")?.textContent).toBe("Pedido sin confirmar hace 8 días");
     expect(doc.querySelectorAll("li.fila-dato")).toHaveLength(5);
-    expect(doc.body.textContent).toContain("Hay 2 pedidos más por confirmar");
+    expect(doc.body.textContent).toContain("Hay 2 pedidos más por confirmar: los ves en Órdenes, en «Confirma si llegaron».");
   });
 
   it("una recepción inferida se confirma con «Sí, llegó»", async () => {

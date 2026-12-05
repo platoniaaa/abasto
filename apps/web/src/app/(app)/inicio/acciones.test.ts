@@ -28,6 +28,14 @@ describe("04 RF-COM-035 · responder «¿Llegó el pedido?» desde Inicio", () =
     expect(destino().searchParams.has("seguimiento")).toBe(false);
   });
 
+  it("«Llegó completo» manda el día en que llegó, si la persona lo cambió", async () => {
+    llamarApi.mockResolvedValue({ ok: true, datos: { estado_texto: "Cerrada", mensaje: "Listo.", seguimiento_disponible: false } });
+    const datos = new FormData();
+    datos.set("llego_el", "2026-12-01");
+    await expect(responderRecepcion("oc-1", 3, "completo", datos)).rejects.toThrow("redirect:");
+    expect(llamarApi.mock.calls[0][1].cuerpo).toEqual({ respuesta: "completo", canal: "panel", fecha_recepcion: "2026-12-01" });
+  });
+
   it("si el pedido está atrasado, vuelve con el enlace al correo de seguimiento", async () => {
     llamarApi.mockResolvedValue({ ok: true, datos: { estado_texto: "Enviada", mensaje: "Anotado.", seguimiento_disponible: true } });
     await expect(responderRecepcion("oc-1", 3, "no_llego")).rejects.toThrow("redirect:");

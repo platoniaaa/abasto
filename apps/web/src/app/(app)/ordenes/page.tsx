@@ -7,6 +7,7 @@ import { type ColumnaTabla, Tabla } from "../../../componentes/Tabla";
 import { PieHistorial } from "../../../componentes/app/PieHistorial";
 import { llamarApi } from "../../../lib/api";
 import { clp } from "../../../lib/flujo";
+import { type PreguntaRecepcion, TITULO_POR_CONFIRMAR } from "../../../lib/recepcion";
 import { puedo } from "../../../lib/rol";
 import { ChipEstado } from "./estado";
 
@@ -54,10 +55,15 @@ export default async function Ordenes() {
     puedo("ordenes_compra.editar"),
   ]);
   if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
+  // Las OC con la pregunta «¿Llegó el pedido?» de hoy (04 RF-COM-035), las mismas de la tarjeta de Inicio.
+  const rPreguntas = puedeRecibir ? await llamarApi<{ preguntas: PreguntaRecepcion[] }>("/api/v1/recepciones/preguntas") : null;
+  const conPregunta = new Set(rPreguntas?.ok ? rPreguntas.datos.preguntas.map((p) => p.orden_id) : []);
   // La bandeja de lo que espera al Administrador (RF-COM-007.CA1) y lo que está por llegar (RF-COM-014) van arriba.
   const porAprobar = puedeAprobar ? r.datos.filter((o) => o.estado === "por_aprobar") : [];
-  const porRecibir = puedeRecibir ? r.datos.filter((o) => o.estado === "enviada" || o.estado === "recepcion_parcial") : [];
-  const destacadas = new Set([...porAprobar, ...porRecibir].map((o) => o.id));
+  const enCamino = puedeRecibir ? r.datos.filter((o) => o.estado === "enviada" || o.estado === "recepcion_parcial") : [];
+  const porConfirmar = enCamino.filter((o) => conPregunta.has(o.id));
+  const porRecibir = enCamino.filter((o) => !conPregunta.has(o.id));
+  const destacadas = new Set([...porAprobar, ...enCamino].map((o) => o.id));
   const resto = r.datos.filter((o) => !destacadas.has(o.id));
   return (
     <>
@@ -82,6 +88,7 @@ export default async function Ordenes() {
         />
       )}
       {porAprobar.length > 0 && <Lista ordenes={porAprobar} titulo="Esperan tu aprobación" />}
+      {porConfirmar.length > 0 && <Lista ordenes={porConfirmar} titulo={TITULO_POR_CONFIRMAR} />}
       {porRecibir.length > 0 && <Lista ordenes={porRecibir} titulo="Por recibir" />}
       {resto.length > 0 && <Lista ordenes={resto} titulo={destacadas.size > 0 ? "Todas las demás" : "Tus órdenes"} />}
       <PieHistorial />

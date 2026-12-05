@@ -35,13 +35,42 @@ afterEach(() => {
 
 const boton = (texto: string) => [...contenedor.querySelectorAll("button")].find((b) => b.textContent === texto);
 
-test("muestra la pregunta con sus tres respuestas; «Llegó parcial» lleva al detalle de la OC", () => {
+const fijar = (campo: HTMLInputElement, valor: string) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(campo, valor);
+  campo.dispatchEvent(new Event("input", { bubbles: true }));
+};
+const cuerpo = (fetch: ReturnType<typeof vi.fn>, i = 0) => JSON.parse(String((fetch.mock.calls[i] as unknown as [string, RequestInit])[1].body)) as Record<string, unknown>;
+const respuestaOk = (datos: object) => vi.fn(async () => new Response(JSON.stringify(datos), { status: 200 }));
+
+test("muestra la pregunta con sus tres respuestas, sin salir del chat", () => {
   act(() => raiz.render(<TarjetaPreguntaRecepcion p={{ ...TARJETA, alerta_fija: true, dias_sin_confirmar: 7 }} />));
   expect(contenedor.textContent).toContain("¿Llegó el pedido N.º 12 de Proveedor Uno a Casa matriz?");
   expect(contenedor.textContent).toContain("Pedido sin confirmar hace 7 días");
   expect(boton("Llegó completo")).toBeDefined();
+  expect(boton("Llegó parcial")).toBeDefined();
   expect(boton("No ha llegado")).toBeDefined();
-  expect(contenedor.querySelector("a")?.getAttribute("href")).toBe("/ordenes/oc-12#pregunta-recepcion");
+  expect(contenedor.querySelector<HTMLInputElement>('input[type="date"]')?.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("«Llegó completo» manda el día en que llegó, no el de hoy", async () => {
+  const fetch = respuestaOk({ estado_texto: "Cerrada", mensaje: "Listo.", seguimiento_disponible: false });
+  vi.stubGlobal("fetch", fetch);
+  act(() => raiz.render(<TarjetaPreguntaRecepcion p={TARJETA} />));
+  act(() => fijar(contenedor.querySelector<HTMLInputElement>("#llego-oc-12")!, "2026-12-01"));
+  await act(async () => boton("Llegó completo")?.click());
+  expect(cuerpo(fetch)).toMatchObject({ respuesta: "completo", fecha_recepcion: "2026-12-01" });
+});
+
+test("«Llegó parcial» manda las cantidades que escribe la persona", async () => {
+  const fetch = respuestaOk({ estado_texto: "Recepción parcial", mensaje: "Listo, registramos lo que llegó.", seguimiento_disponible: false });
+  vi.stubGlobal("fetch", fetch);
+  act(() => raiz.render(<TarjetaPreguntaRecepcion p={TARJETA} />));
+  act(() => boton("Llegó parcial")?.click());
+  expect(contenedor.textContent).toContain("Faltaban 48 unidad");
+  act(() => fijar(contenedor.querySelector<HTMLInputElement>("#parcial-l1-oc-12")!, "10"));
+  await act(async () => boton("Guardar lo que llegó")?.click());
+  expect(cuerpo(fetch)).toMatchObject({ respuesta: "parcial", revision: 3, lineas: [{ linea_id: "l1", cantidad: "10" }] });
+  expect(contenedor.textContent).toContain("Listo, registramos lo que llegó.");
 });
 
 test("«Llegó completo» llama /flujo con la revisión y la misma clave en cada intento", async () => {
@@ -70,8 +99,10 @@ test("«No ha llegado» en un pedido atrasado ofrece el correo de seguimiento, s
   const fetch = vi.fn(async () => new Response(JSON.stringify(datos), { status: 200 }));
   vi.stubGlobal("fetch", fetch);
   act(() => raiz.render(<TarjetaPreguntaRecepcion p={TARJETA} />));
-  await act(async () => boton("No ha llegado")?.click());
-  expect(JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toMatchObject({ respuesta: "no_llego" });
+  act(() => boton("No ha llegado")?.click());
+  act(() => fijar(contenedor.querySelector<HTMLInputElement>("#fecha-nueva-oc-12")!, "2026-12-20"));
+  await act(async () => boton("Guardar")?.click());
+  expect(JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toMatchObject({ respuesta: "no_llego", fecha_nueva: "2026-12-20" });
   const enlace = [...contenedor.querySelectorAll("a")].find((a) => a.textContent === "Ver correo de seguimiento");
   expect(enlace?.getAttribute("href")).toBe("/abastin#t-seguimiento");
 });

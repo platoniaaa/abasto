@@ -5,10 +5,13 @@ import {
   BAJADA_RECEPCION,
   BOTON_NO_LLEGO,
   BOTON_PARCIAL,
+  ETIQUETA_LLEGO_EL,
   MAX_EN_INICIO,
   type PreguntaRecepcion,
+  TITULO_POR_CONFIRMAR,
   TITULO_RECEPCION,
   botonConfirmar,
+  hoySantiago,
   rutaPregunta,
   textoAlertaFija,
 } from "../../../lib/recepcion";
@@ -41,8 +44,10 @@ export async function PreguntasRecepcion() {
                 </div>
               )}
             </div>
-            <div className="acciones">
+            <div className="acciones" role="group" aria-label={`Responder: ${p.texto}`}>
               <form action={responderRecepcion.bind(null, p.orden_id, p.revision, "completo")}>
+                <label className="sec" htmlFor={`llego_${p.orden_id}`}>{ETIQUETA_LLEGO_EL}</label>{" "}
+                <input id={`llego_${p.orden_id}`} name="llego_el" type="date" required defaultValue={hoySantiago()} max={hoySantiago()} />{" "}
                 <button className="btn peq" type="submit">{botonConfirmar(p.tipo)}</button>
               </form>
               <Link className="btn sec2 peq" href={rutaPregunta(p.orden_id)}>{BOTON_PARCIAL}</Link>
@@ -55,7 +60,7 @@ export async function PreguntasRecepcion() {
       </ul>
       {resto > 0 && (
         <p className="sec sin-margen mt">
-          {resto === 1 ? "Hay 1 pedido más por confirmar" : `Hay ${resto} pedidos más por confirmar`}: los ves en <Link href="/ordenes">Órdenes</Link>.
+          {resto === 1 ? "Hay 1 pedido más por confirmar" : `Hay ${resto} pedidos más por confirmar`}: los ves en <Link href="/ordenes">Órdenes</Link>, en «{TITULO_POR_CONFIRMAR}».
         </p>
       )}
     </section>

@@ -15,10 +15,13 @@ import {
   BOTON_NO_LLEGO,
   BOTON_PARCIAL,
   ENLACE_SEGUIMIENTO,
+  ETIQUETA_LLEGO_EL,
   RUTA_SEGUIMIENTO,
   type PreguntaRecepcion,
   type RespuestaRecepcion,
   botonConfirmar,
+  hoySantiago,
+  mananaSantiago,
   textoAlertaFija,
 } from "../../../../lib/recepcion";
 import { planIncluye, puedo } from "../../../../lib/rol";
@@ -70,8 +73,6 @@ const MEDIOS: Record<string, string> = { pdf: "PDF", excel: "Excel", correo: "co
 const EDITABLES = new Set(["borrador", "aprobada"]);
 const ABIERTAS = new Set(["enviada", "recepcion_parcial"]);
 
-const hoySantiago = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Santiago" });
-const mananaSantiago = () => new Date(Date.now() + 86_400_000).toLocaleDateString("sv-SE", { timeZone: "America/Santiago" });
 const fechaCl = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "—");
 
 export const metadata: Metadata = { title: "Orden de compra" };
@@ -170,6 +171,7 @@ async function recibir(id: string, revision: number, lineas: string[], datos: Fo
 async function responderPregunta(id: string, revision: number, respuesta: "completo" | "parcial" | "no_llego", lineas: string[], datos: FormData) {
   "use server";
   const cuerpo: Record<string, unknown> = { respuesta, canal: "panel" };
+  if (respuesta === "completo") cuerpo.fecha_recepcion = String(datos.get("fecha_completo") || hoySantiago());
   if (respuesta === "parcial") {
     cuerpo.fecha_recepcion = String(datos.get("fecha_parcial") || hoySantiago());
     cuerpo.lineas = lineas.flatMap((linea) => {
@@ -383,7 +385,11 @@ export default async function Orden({ params, searchParams }: { params: Promise<
             </div>
           )}
           <form action={responderPregunta.bind(null, id, pregunta.revision, "completo", [])}>
-            <button className="btn" type="submit">{botonConfirmar(pregunta.tipo)}</button>
+            <div className="campo">
+              <label htmlFor="fecha_completo">{ETIQUETA_LLEGO_EL}</label>
+              <input id="fecha_completo" name="fecha_completo" type="date" required defaultValue={hoySantiago()} max={hoySantiago()} min={orden.fecha_envio ?? undefined} />
+            </div>
+            <button className="btn mt" type="submit">{botonConfirmar(pregunta.tipo)}</button>
           </form>
           <details className="mt">
             <summary>{BOTON_PARCIAL}</summary>

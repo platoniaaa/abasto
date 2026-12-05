@@ -7,15 +7,29 @@ export type RespuestaRecepcion = components["schemas"]["RespuestaRecepcionSalida
 export type TarjetaRecepcion = components["schemas"]["PreguntaRecepcionTarjeta"];
 
 export const TITULO_RECEPCION = "¿Llegaron tus pedidos?";
+/** El grupo de Órdenes con las OC que tienen la pregunta de hoy (las que no caben en Inicio se encuentran ahí). */
+export const TITULO_POR_CONFIRMAR = "Confirma si llegaron";
 export const BAJADA_RECEPCION = "Confirma lo que llegó para que tu stock en camino quede al día.";
 export const BOTON_COMPLETO = "Llegó completo";
 export const BOTON_PARCIAL = "Llegó parcial";
 export const BOTON_NO_LLEGO = "No ha llegado";
 export const BOTON_SI_LLEGO = "Sí, llegó";
+/** Junto a «Llegó completo»: el día en que llegó, por defecto hoy. La recepción queda con esa fecha (mide el plazo del proveedor). */
+export const ETIQUETA_LLEGO_EL = "Llegó el";
 export const ENLACE_SEGUIMIENTO = "Ver correo de seguimiento";
 export const RUTA_SEGUIMIENTO = "/abastin#t-seguimiento";
 /** Cuántas preguntas caben en la tarjeta de Inicio; el resto se ve en cada OC. */
 export const MAX_EN_INICIO = 5;
+
+/** Hoy en Santiago, como AAAA-MM-DD (el valor de un `<input type="date">`). */
+export function hoySantiago(): string {
+  return new Date().toLocaleDateString("sv-SE", { timeZone: "America/Santiago" });
+}
+
+/** Mañana en Santiago: la fecha nueva de «No ha llegado» tiene que ser posterior a hoy. */
+export function mananaSantiago(): string {
+  return new Date(Date.now() + 86_400_000).toLocaleDateString("sv-SE", { timeZone: "America/Santiago" });
+}
 
 export function textoAlertaFija(dias: number): string {
   return `Pedido sin confirmar hace ${dias} ${dias === 1 ? "día" : "días"}`;
