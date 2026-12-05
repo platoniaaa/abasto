@@ -4864,6 +4864,8 @@ export interface components {
             plazo_declarado_dias_corridos?: number | null;
             /** Portal Url */
             portal_url?: string | null;
+            /** Rut */
+            rut?: string | null;
             /** Whatsapp Pedidos */
             whatsapp_pedidos?: string | null;
         };
@@ -5992,6 +5994,8 @@ export interface components {
             productos: components["schemas"]["ProductoDeProveedor"][];
             /** Revision */
             revision: number;
+            /** Rut */
+            rut?: string | null;
             /** Whatsapp Pedidos */
             whatsapp_pedidos: string | null;
         };
@@ -6850,6 +6854,8 @@ export interface components {
             plazo_declarado_dias_corridos: number;
             /** Portal Url */
             portal_url?: string | null;
+            /** Rut */
+            rut?: string | null;
             /** Whatsapp Pedidos */
             whatsapp_pedidos?: string | null;
         };
