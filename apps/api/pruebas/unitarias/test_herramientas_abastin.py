@@ -579,10 +579,11 @@ def _pregunta_recepcion(numero: int, saldos: tuple[str, ...] = ("12",)) -> recep
     )  # fmt: skip
 
 
-def test_ver_preguntas_recepcion_esta_declarada_sin_entrada_y_es_del_comprador() -> None:
+def test_ver_preguntas_recepcion_esta_declarada_con_numero_opcional_y_es_del_comprador() -> None:
     por_nombre = {d["name"]: d for d in herramientas.DEFINICIONES}
     esquema = por_nombre["ver_preguntas_recepcion"]["input_schema"]
-    assert esquema == {"type": "object", "properties": {}, "additionalProperties": False}
+    assert esquema["properties"] == {"numero_oc": {"type": "integer", "description": "Número de la OC (opcional)."}}
+    assert "required" not in esquema and esquema["additionalProperties"] is False
     assert "ver_preguntas_recepcion" in herramientas.HERRAMIENTAS_COMPRADOR
 
 
@@ -600,6 +601,16 @@ async def test_ver_preguntas_recepcion_da_hasta_diez_con_el_saldo_y_textos_acota
     (linea,) = p["lineas"]
     assert linea["saldo_por_llegar"] == 12.0 and _acotado(linea["descripcion"])
     assert "no registras" in r["instruccion"] and _sin_control_en(r)
+
+
+@pytest.mark.anyio
+async def test_ver_preguntas_recepcion_de_una_oc_por_su_numero(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(recepcion_insistente, "pendientes", _da([_pregunta_recepcion(n) for n in range(1, 4)]))
+    r = await _ejecutar("ver_preguntas_recepcion", {"numero_oc": 2})
+    assert (r["total"], [p["numero_oc"] for p in r["preguntas"]]) == (1, [2])
+    assert "cuánto llegó" in r["instruccion"]
+    todas = await _ejecutar("ver_preguntas_recepcion", {"numero_oc": "dos"})  # un número mal dado no filtra
+    assert todas["total"] == 3
 
 
 @pytest.mark.anyio

@@ -6,8 +6,10 @@ empresa, y en modo `READ ONLY`, así que la base rechaza cualquier escritura.
 
 Comprador digital (05 RF-ABA-145): `ver_propuestas`, `explicar_linea_propuesta`, `ver_seguimiento` y `preparar_aprobacion`.
 
-Pregunta de recepción (04 RF-COM-035): `ver_preguntas_recepcion` trae las preguntas «¿Llegó el pedido?» de hoy, con lo que
-falta que llegue de cada OC. No registra nada ni decide cantidades: la persona responde con los botones de la tarjeta.
+Pregunta de recepción (04 RF-COM-035): `ver_preguntas_recepcion` trae las preguntas «¿Llegó el pedido?» de hoy (todas, o la de
+una OC por su número), con lo que falta que llegue de cada OC. No registra nada ni decide cantidades: la persona responde en la
+tarjeta del chat («Llegó completo» con su fecha, «Llegó parcial» con las cantidades que ella escribe, «No ha llegado» con fecha
+nueva opcional), que llama el servicio de siempre con su sesión.
 `preparar_aprobacion` no aprueba: devuelve la tarjeta con el botón "Dale, aprobar y enviar", que la persona aprieta (o no).
 
 Ficha del proveedor (confianza T3): `ver_faltantes_proveedor` y `proponer_datos_proveedor`. Proponer valida con el mismo
@@ -182,9 +184,15 @@ DEFINICIONES: Final[list[dict[str, Any]]] = [
         "name": "ver_preguntas_recepcion",
         "description": (
             "Los pedidos enviados cuya fecha de llegada ya llegó y que nadie ha confirmado: el texto de la pregunta «¿Llegó el "
-            "pedido?», los días sin confirmar y lo que falta que llegue de cada producto. Trae hay_mas. No registra nada."
+            "pedido?», los días sin confirmar y lo que falta que llegue de cada producto. Con numero_oc, solo la de esa OC "
+            "(úsalo cuando la persona te cuente que llegó, o no, un pedido). Trae hay_mas. No registra nada: la persona responde "
+            "en la tarjeta."
         ),
-        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "input_schema": {
+            "type": "object",
+            "properties": {"numero_oc": {"type": "integer", "description": "Número de la OC (opcional)."}},
+            "additionalProperties": False,
+        },
     },
     {
         "name": "ver_ordenes",
@@ -661,7 +669,8 @@ async def _comprador(sesion: AsyncSession, nombre: str, entrada: dict[str, Any])
         esperan = [p for p in lista if p.estado in comprador.ESTADOS_PROPUESTA]
         return {"resumen": comprador.resumen(lista), "propuestas": [_propuesta(p) for p in esperan[:MAX_FILAS]]}
     if nombre == "ver_preguntas_recepcion":
-        return await _preguntas_recepcion(sesion)
+        numero = entrada.get("numero_oc")
+        return await _preguntas_recepcion(sesion, numero if _es_numero_oc(numero) else None)
     if nombre == "ver_seguimiento":
         return [
             {
@@ -733,15 +742,18 @@ def _pregunta_recepcion(p: recepcion_insistente.Pregunta) -> dict[str, Any]:
     }
 
 
-async def _preguntas_recepcion(sesion: AsyncSession) -> dict[str, Any]:
+async def _preguntas_recepcion(sesion: AsyncSession, numero: int | None = None) -> dict[str, Any]:
     lista = await recepcion_insistente.pendientes(sesion)
+    if numero is not None:
+        lista = [p for p in lista if p.numero == numero]
     return {
         "total": len(lista),
         "hay_mas": len(lista) > MAX_PREGUNTAS_RECEPCION,
         "preguntas": [_pregunta_recepcion(p) for p in lista[:MAX_PREGUNTAS_RECEPCION]],
         "instruccion": (
-            "Muestra las tarjetas: la persona responde con «Llegó completo», «Llegó parcial» o «No ha llegado». "
-            "Tú no registras recepciones ni decides cantidades."
+            "Muestra las tarjetas: la persona responde en ellas con «Llegó completo» (y el día en que llegó), «Llegó parcial» "
+            "(escribe cuánto llegó de cada producto) o «No ha llegado» (con fecha nueva si la sabe). Tú no registras "
+            "recepciones ni decides cantidades: si te dijo cantidades o una fecha, recuérdale anotarlas en la tarjeta."
         ),
     }
 
