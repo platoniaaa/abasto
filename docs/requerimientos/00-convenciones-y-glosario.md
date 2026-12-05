@@ -1226,6 +1226,7 @@ Todo evento debe traer en su contenido el identificador del proceso que lo origi
 | `oc.envio_fallido` | 04 | El correo de una OC falló o rebotó (04 RF-COM-011) | Quien la envió |
 | `oc.correo_pausado` | 04 | Se pausa el envío de OC por correo de la empresa por rebotes o quejas (04 RF-COM-024.CA4) | Administradores; super-admin (alerta `correo_oc_pausado`) |
 | `oc.recepcion_registrada` | 04 | Se registra una recepción de la OC (04 RF-COM-014) | Quien creó la OC |
+| `oc.recepcion_por_confirmar` | 04 | Una OC en camino llegó a su fecha esperada y nadie ha confirmado si llegó: un aviso por OC y día hábil, hasta 5 (04 RF-COM-035). Solo en la bandeja, sin correo | Encargados del destino; desde el 3.er día hábil, también Compradores y Administradores |
 | `traslado.enviado`, `traslado.con_diferencia` | 04 | Traslado enviado; recibido con diferencia | Encargados del destino; Comprador que lo creó y Administradores |
 | `traslado.atrasado` | 04 | Traslado pasa a atrasado (§6.2; 04 RF-TRA-006) | Compradores, Administradores, Encargados del origen y del destino |
 | `linea_base.lista_para_congelar` | 04 | El modo sombra cumple las condiciones para congelar (04 RF-IND-011) | Administradores |
