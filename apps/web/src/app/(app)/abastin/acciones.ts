@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import { llamarApi } from "../../../lib/api";
 import { verificarCodigoDeLaSesion } from "../../../lib/auth/codigo_sesion";
 
-import type { RespuestaPregunta } from "./companero";
+import { type RespuestaPregunta, TEXTO_ELIGE_CANAL } from "./companero";
 import type { Envio } from "./tipos";
 
 type Resultado = { ok: true; datos?: unknown } | { ok: false; error: { mensaje: string; campos?: { mensaje: string }[] } };
@@ -162,7 +162,10 @@ export async function guardarMiCanal(revision: number, datos: FormData) {
   // El perfil usa `ok` y `error` para sus correos: este bloque responde con los suyos.
   const codigo = await verificarCodigoDeLaSesion(String(datos.get("codigo_2fa") ?? ""));
   if (codigo && !codigo.ok) redirect(`/perfil?canal_error=${encodeURIComponent(codigo.error)}#mi-canal`);
-  const r = await llamarApi("/api/v1/abastin/mi_canal", { metodo: "PUT", cuerpo: { canal: String(datos.get("canal") ?? "app") }, revision });
+  // Sin una opción marcada no se guarda nada: antes se guardaba «app» y la persona dejaba de recibir por su canal sin decidirlo.
+  const canal = datos.get("canal");
+  if (!canal) redirect(`/perfil?canal_error=${encodeURIComponent(TEXTO_ELIGE_CANAL)}#mi-canal`);
+  const r = await llamarApi("/api/v1/abastin/mi_canal", { metodo: "PUT", cuerpo: { canal: String(canal) }, revision });
   if (!r.ok) redirect(`/perfil?canal_error=${encodeURIComponent(r.error.campos?.[0]?.mensaje ?? r.error.mensaje)}#mi-canal`);
   redirect("/perfil?canal=ok#mi-canal");
 }

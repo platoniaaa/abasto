@@ -74,6 +74,21 @@ describe("05 RF-ABA-151 · dónde te habla Abasto", () => {
     expect(d.querySelector('a[href="/abastin#mis-canales"]')).not.toBeNull();
   });
 
+  it("sin elección propia no marca nada como elegido: dice que rige el de la empresa, también con Teams", () => {
+    const d = dom(renderToStaticMarkup(<FormMiCanal datos={{ ...MI, canal: "teams", elegido: null }} accion={() => undefined} />));
+    const radios = [...d.querySelectorAll<HTMLInputElement>('input[name="canal"]')];
+    expect(radios.some((r) => r.defaultChecked)).toBe(false);
+    expect(radios.every((r) => r.required)).toBe(true);
+    expect(d.textContent).toContain("Hoy rige el de la empresa: Teams.");
+  });
+
+  it("marca lo que la persona eligió", () => {
+    const d = dom(renderToStaticMarkup(<FormMiCanal datos={{ ...MI, canal: "correo", elegido: "correo" }} accion={() => undefined} />));
+    const marcado = [...d.querySelectorAll<HTMLInputElement>('input[name="canal"]')].filter((r) => r.defaultChecked);
+    expect(marcado.map((r) => r.value)).toEqual(["correo"]);
+    expect(d.textContent).not.toContain("rige el de la empresa");
+  });
+
   it("en Gratis dice que es de Premium y Corporativo", () => {
     const gratis: MiCanal = {
       ...MI,
@@ -108,5 +123,15 @@ describe("05 RF-ABA-146 · el enlace firmado ya no descarta", () => {
     aprueba.valor = false;
     const d = await pagina();
     expect(d.querySelector("button")?.textContent).toBe(BOTON_DALE_COMPRADOR);
+  });
+
+  it("al Administrador que el dueño dejó fuera de los aprobadores también (lo dice la API)", async () => {
+    llamarApi.mockResolvedValue({
+      ok: true,
+      datos: { orden_id: "o1", numero: 12, proveedor: "Ferretería Sur", monto_texto: "$480.000", aprueba: false, envia: true },
+    });
+    const d = await pagina();
+    expect(d.querySelector("button")?.textContent).toBe(BOTON_DALE_COMPRADOR);
+    expect(d.textContent).toContain("le pido el visto bueno a un Administrador");
   });
 });

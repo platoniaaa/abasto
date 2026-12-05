@@ -2,7 +2,16 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { BOTON_AHORA_NO, BOTON_AJUSTAR, BOTON_DALE, BOTON_DALE_COMPRADOR, MOTIVOS, type Pregunta, encabezadoPreguntas } from "./companero";
+import {
+  BOTON_AHORA_NO,
+  BOTON_AJUSTAR,
+  BOTON_DALE,
+  BOTON_DALE_COMPRADOR,
+  BOTON_DALE_SIN_ENVIO,
+  MOTIVOS,
+  type Pregunta,
+  encabezadoPreguntas,
+} from "./companero";
 import { FormAhoraNo, ListaPreguntas } from "./Preguntas";
 
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
@@ -41,6 +50,24 @@ describe("05 RF-ABA-152 · Abasto pregunta por cada orden", () => {
   it("al Comprador le dice que su «dale» pide el visto bueno", () => {
     const d = dom(renderToStaticMarkup(<ListaPreguntas preguntas={[pregunta({ puede_aprobar: false })]} esperas={[]} accion={accion} />));
     expect(d.querySelector("button")?.textContent).toBe(BOTON_DALE_COMPRADOR);
+  });
+
+  it("si «dale» no la envía (Gratis o portal), el botón dice que la aprueba", () => {
+    const d = dom(renderToStaticMarkup(<ListaPreguntas preguntas={[pregunta({ envia: false })]} esperas={[]} accion={accion} />));
+    expect(d.querySelector("button")?.textContent).toBe(BOTON_DALE_SIN_ENVIO);
+  });
+
+  it("con varias preguntas, cada botón dice de qué orden es para el lector de pantalla", () => {
+    const otra = pregunta({ pregunta_id: "p2", orden_id: "o2", texto: "¿Envío la orden a Repuestos Ñuble por $90.000 (1 producto)?" });
+    const d = dom(renderToStaticMarkup(<ListaPreguntas preguntas={[pregunta(), otra]} esperas={[]} accion={accion} />));
+    const controles = [...d.querySelectorAll("button, summary")];
+    expect(controles.length).toBe(8);
+    for (const c of controles) {
+      const id = c.getAttribute("aria-describedby");
+      expect(id).toBeTruthy();
+      expect(d.querySelector(`#${id}`)?.textContent).toMatch(/^¿Envío la orden a /);
+    }
+    expect(d.querySelector("#pregunta-p2")?.textContent).toContain("Repuestos Ñuble");
   });
 
   it("«Ahora no» pide un motivo corto opcional", () => {
