@@ -246,6 +246,13 @@ def upgrade() -> None:
     op.execute("GRANT SELECT ON abasto.solicitud_sucursal TO abasto_worker")
     op.execute("GRANT SELECT, DELETE ON abasto.solicitud_sucursal TO abasto_puerta")  # borrado de la empresa
 
+    # Como toda tabla con `empresa_id` (a1c4e7b0d3f6): una empresa eliminada no recibe filas nuevas.
+    for tabla in ("compra_calzada", "solicitud_sucursal"):
+        op.execute(
+            f"CREATE TRIGGER {tabla}_empresa_eliminada AFTER INSERT ON abasto.{tabla} REFERENCING NEW TABLE AS nuevas "
+            "FOR EACH STATEMENT EXECUTE FUNCTION app.rechazar_empresa_eliminada()"
+        )
+
     op.execute("RESET ROLE")
     try:
         op.execute("DELETE FROM abasto.transicion_permitida WHERE entidad IN ('compra_calzada', 'solicitud_sucursal')")

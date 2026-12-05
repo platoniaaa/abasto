@@ -187,12 +187,16 @@ def test_solo_el_administrador_aprueba_y_nada_sale_sin_aprobacion(
     assert r.status_code == 422
     assert _orden(cuentas, cab, uno["id"])["orden"]["estado"] == "borrador"
 
-    # Ajustar una línea exige motivo; el monto lo recalcula la base.
+    # El Comprador ajusta una línea; el motivo es opcional (04 RF-SUG-010.CA2, decisión del fundador del bloque 4) y
+    # ajustar no aprueba: la OC sigue en borrador. El monto lo recalcula la base.
     linea = uno["lineas"][0]
     nueva = int(linea["cantidad_sugerida"]) + 12
     ruta = f"/api/v1/ordenes/{uno['id']}/lineas/{linea['id']}"
-    assert _patch(cuentas, ruta, json={"cantidad": str(nueva)}, headers=cab_c).status_code == 422
+    assert _patch(cuentas, ruta, json={"cantidad": str(nueva + 12)}, headers=cab_c).status_code == 204
+    sin_motivo = _orden(cuentas, cab, uno["id"])
+    assert sin_motivo["orden"]["estado"] == "borrador" and sin_motivo["detalle"][0]["motivo_cambio"] is None
     assert _patch(cuentas, ruta, json={"cantidad": str(nueva), "motivo": "Viene la temporada"}, headers=cab_c).status_code == 204
+    assert _orden(cuentas, cab, uno["id"])["orden"]["estado"] == "borrador"
     ajustada = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
     assert (ajustada["lineas"][0]["cantidad"], ajustada["lineas"][0]["cantidad_sugerida"]) == (nueva, linea["cantidad_sugerida"])
     assert ajustada["monto_total_clp"] == nueva * 1000
