@@ -415,6 +415,9 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `reserva_ia` | Sí | E, Sp | Reserva del tope de IA por pregunta en curso; se borra al terminar (B10) |
 | `canal_persona` | Sí | E, Sp y restrictivas de escritura propia | WhatsApp verificado o conversación de Teams de cada persona (B10) |
 | `aviso_canal` | Sí | E, Sp | Aviso de aprobación por WhatsApp o Teams con referencia de un solo uso (B10) |
+| `canal_preferido` | Sí | E, Sp y restrictivas de escritura propia | Dónde le habla Abasto a cada persona (05 RF-ABA-151, revisión `a7c3e9f1b5d2`) |
+| `pregunta_compra` | Sí | E, Sp y restrictiva «cada persona responde la suya» | Preguntas de Abasto por orden y su respuesta (05 RF-ABA-152, revisión `a7c3e9f1b5d2`) |
+| `matutino_persona` | Sí | E, Sp | Un mensaje de la mañana por persona y día (05 RF-ABA-153, revisión `a7c3e9f1b5d2`) |
 | `onboarding`, `pregunta_caso` | Sí | E, Sp | |
 | `evaluacion_abastin` | No | Pu | |
 | `linea_base` | Sí | E, Sp | |
@@ -586,6 +589,8 @@ Tablas de plataforma sin relación con una empresa: `plan`, `feriado`, `configur
 | `abastin_aprobadores` | `uuid[]` | sí | Quiénes aprueban por enlace; nulo = todas las personas con `ordenes_compra.aprobar` |
 | `abastin_monto_maximo_clp` | `monto_clp` | sí | Monto máximo de una OC que Abastin puede proponer; nulo = sin tope |
 | `abastin_dias_revision` | `smallint[]` | no | Días ISO de la revisión diaria; por defecto los siete |
+| `encargado_compras_id` | `uuid` | sí | FK `usuario`. El encargado de compras (05 RF-ABA-150); nulo = quien creó la empresa o el Administrador activo más antiguo. Se filtra al leer (membresía activa, rol Administrador o Comprador). Revisión `a7c3e9f1b5d2` |
+| `encargado_reemplazo_id` | `uuid` | sí | FK `usuario`. CHECK distinto de `encargado_compras_id`. Las dos se anulan al quedar la empresa `eliminada` (disparador `app.empresa_eliminada_sin_encargado`) |
 | [AE] | | | |
 
 Índices: `(estado)`, `(ultima_actividad_en)`, `(rut) WHERE estado <> 'eliminada'` (marca "RUT repetido" del panel, 01 RF-ADM-002.CA1). Al quedar `eliminada` solo se conservan `id`, `estado`, `creado_en`, `eliminacion_pedida_en`, `eliminacion_programada_en`, `eliminada_en` y `eliminacion_pedida_por_tipo` (06 RF-SEG-028.CA3), más el conteo de filas borradas por tabla en el `detalle` de la auditoría `empresa.eliminada`; el resto se anula (RF-BD-030). El estado del onboarding no va aquí: vive en `onboarding` (§3.4.6).
@@ -1925,6 +1930,61 @@ reenviado o un reintento de Meta no aprueba dos veces. `abasto_api` solo actuali
 | `mensaje_externo` | `text` | sí | Id del mensaje en Meta (`wamid`) o de la actividad de Teams |
 
 Índices: `(canal, destino_hash)` sin responder, `(empresa_id, orden_compra_id)`.
+
+Desde la revisión `a7c3e9f1b5d2` («Abasto como compañero», 05 RF-ABA-146 y 152) la respuesta `no` es «Ahora no»: no anula la OC.
+
+**`canal_preferido`** · [T] [AE] · RLS: E, Sp y restrictivas «solo la propia persona escribe» · Revisión `a7c3e9f1b5d2`
+
+Dónde le habla Abasto a cada persona en una empresa (05 RF-ABA-151). Sin fila rige `empresa.abastin_canal_aprobacion`; siempre
+acotado por el plan y por el destino verificado. `abasto_api` solo actualiza `canal`; `abasto_worker` solo lee.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia`. Por defecto `app.usuario_actual()`. UNIQUE `(empresa_id, usuario_id)` |
+| `canal` | `text` | no | Enum: `app`, `correo`, `whatsapp`, `teams` |
+| [AE] | | | |
+
+**`pregunta_compra`** · [T] · RLS: E, Sp y restrictiva «cada persona responde la suya» · Revisión `a7c3e9f1b5d2`
+
+Cada pregunta «¿Envío la orden a X por $Y (n productos)?» a una persona en un día de Santiago (05 RF-ABA-152 y 153). `abasto_api`
+solo actualiza `respuesta`, `motivo`, `motivo_texto`, `respondida_en` y `referencia_hash`; `abasto_worker` inserta y lee.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `orden_compra_id` | `uuid` | no | FK `(empresa_id, orden_compra_id)` a `orden_compra` |
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia` |
+| `dia` | `date` | no | Día de Santiago. UNIQUE `(empresa_id, orden_compra_id, usuario_id, dia)`: revisar dos veces no pregunta dos veces |
+| `intento` | `smallint` | no | 1 o 2 (una sola re-pregunta) |
+| `monto_clp` | `monto_clp` | no | El de la OC al preguntar (del motor) |
+| `productos` | `integer` | no | Líneas de la OC al preguntar. CHECK ≥ 0 |
+| `canal` | `text` | no | Enum: `app`, `correo`, `whatsapp`, `teams` |
+| `respuesta` | `text` | sí | Enum: `dale`, `pidio_aprobacion`, `ajustar`, `ahora_no`. CHECK: nula si y solo si `respondida_en` es nula |
+| `motivo` | `text` | sí | Enum: `sin_plata`, `pedido_por_fuera`, `espero_precio`, `otro`. Solo con `ahora_no` |
+| `motivo_texto` | `varchar(140)` | sí | «¿Algo más?», sin correos, RUT ni teléfonos. Solo con `ahora_no` |
+| `respondida_en` | `timestamptz` | sí | |
+| `referencia_hash` | `text` | sí | SHA-256 del enlace «Ahora no» (un solo uso). Único. CHECK: con `vence_en` |
+| `vence_en` | `timestamptz` | sí | 48 h |
+| `creado_en` | `timestamptz` | no | |
+
+Índices: `(empresa_id, orden_compra_id, dia)`.
+
+**`matutino_persona`** · [T] · RLS: E, Sp · PK `(empresa_id, usuario_id, dia)` · Revisión `a7c3e9f1b5d2`
+
+A lo más un mensaje de la mañana de Abasto por persona y día (05 RF-ABA-153). `abasto_api` y `abasto_worker` insertan y leen.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia` |
+| `dia` | `date` | no | Día de Santiago |
+| `canal` | `text` | no | Enum: `app`, `correo`, `whatsapp`, `teams` |
+| `enviado_en` | `timestamptz` | no | |
+
+Rutas de «Abasto como compañero» (05 RF-ABA-150 a 153): `GET/PUT /api/v1/abastin/encargado` (ver `productos.ver`; cambiar
+`empresa.editar`, Rev con `abastin_aprobacion_revision` y reautenticación), `GET/PUT /api/v1/abastin/mi_canal` (cada persona la
+suya; Rev con la revisión de su fila, 0 si no tiene), `POST /api/v1/abastin/preguntas/{orden_id}/responder` (`ordenes_compra.editar`,
+Idem), `POST /api/v1/abastin/ahora_no/enlace` y `POST /api/v1/abastin/ahora_no/responder` (`ordenes_compra.editar`, token en el
+cuerpo). `GET /api/v1/abastin/matutino` suma `preguntas` y `esperas`; `POST /api/v1/abastin/aprobacion/responder` acepta `motivo`
+y `texto` y devuelve `pospuesta` o `aprobacion_pedida` (contrato que solo crece).
 
 **`onboarding`** · [T] [AE] · RLS: E, Sp · PK `empresa_id` · Dueño del significado: 05 RF-ABA-012
 

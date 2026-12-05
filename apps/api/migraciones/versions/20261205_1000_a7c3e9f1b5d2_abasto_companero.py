@@ -31,34 +31,6 @@ depends_on: str | Sequence[str] | None = None
 TABLAS = ("canal_preferido", "pregunta_compra", "matutino_persona")
 
 
-def _politicas_de_empresa(tabla: str) -> None:
-    op.execute(f"ALTER TABLE abasto.{tabla} ENABLE ROW LEVEL SECURITY")
-    op.execute(f"ALTER TABLE abasto.{tabla} FORCE ROW LEVEL SECURITY")
-    op.execute(
-        f"""
-        CREATE POLICY {tabla}_empresa ON abasto.{tabla}
-          FOR ALL TO abasto_api, abasto_worker
-          USING (empresa_id = (SELECT app.empresa_actual()))
-          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
-        """
-    )
-    op.execute(
-        f"""
-        CREATE POLICY {tabla}_soporte ON abasto.{tabla} AS RESTRICTIVE
-          FOR ALL TO abasto_api, abasto_worker
-          USING ((SELECT app.soporte_vigente()))
-          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
-        """
-    )
-    op.execute(
-        f"""
-        CREATE POLICY {tabla}_soporte_borra ON abasto.{tabla} AS RESTRICTIVE
-          FOR DELETE TO abasto_api, abasto_worker
-          USING ((SELECT app.puede_escribir()))
-        """
-    )
-
-
 def upgrade() -> None:
     # --- empresa: encargado de compras y reemplazo
     op.execute(
@@ -113,7 +85,31 @@ def upgrade() -> None:
         )
         """
     )
-    _politicas_de_empresa("canal_preferido")
+    op.execute("ALTER TABLE abasto.canal_preferido ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.canal_preferido FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY canal_preferido_empresa ON abasto.canal_preferido
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY canal_preferido_soporte ON abasto.canal_preferido AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY canal_preferido_soporte_borra ON abasto.canal_preferido AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
     # Solo la propia persona escribe dónde le habla Abasto (igual que `canal_persona`).
     op.execute(
         """
@@ -185,7 +181,31 @@ def upgrade() -> None:
     op.execute(
         "CREATE INDEX ix_pregunta_compra_empresa_id_orden_compra_id_dia ON abasto.pregunta_compra (empresa_id, orden_compra_id, dia)"
     )
-    _politicas_de_empresa("pregunta_compra")
+    op.execute("ALTER TABLE abasto.pregunta_compra ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.pregunta_compra FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY pregunta_compra_empresa ON abasto.pregunta_compra
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY pregunta_compra_soporte ON abasto.pregunta_compra AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY pregunta_compra_soporte_borra ON abasto.pregunta_compra AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
     # Cada persona responde solo su pregunta.
     op.execute(
         """
@@ -217,7 +237,31 @@ def upgrade() -> None:
         )
         """
     )
-    _politicas_de_empresa("matutino_persona")
+    op.execute("ALTER TABLE abasto.matutino_persona ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.matutino_persona FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY matutino_persona_empresa ON abasto.matutino_persona
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY matutino_persona_soporte ON abasto.matutino_persona AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY matutino_persona_soporte_borra ON abasto.matutino_persona AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
     op.execute("GRANT SELECT, INSERT ON abasto.matutino_persona TO abasto_api, abasto_worker")
 
     for tabla in TABLAS:
