@@ -11,7 +11,7 @@ vi.mock("../../../../lib/api", () => ({ llamarApi: (...args: unknown[]) => llama
 vi.mock("../../../../lib/rol", () => ({ puedo: () => puedo() }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
 
-import { type Formato, formatoDelFormulario } from "./formato";
+import { type Formato, formatoDelFormulario, vistaPrevia } from "./formato";
 import FormatoOrdenes from "./page";
 
 const CLAVES = [
@@ -49,8 +49,9 @@ describe("/configuracion/formato-oc", () => {
     expect(doc.querySelector("h1")?.textContent).toBe("Formato de órdenes para tu sistema");
     expect([...doc.querySelectorAll("#plantilla option")].map((o) => o.textContent)).toEqual(["Chile (recomendada)", "Genérica"]);
     expect(doc.querySelectorAll('input[name="orden"]')).toHaveLength(17);
-    expect(doc.querySelectorAll('input[name="incluir"]')).toHaveLength(14); // las 3 obligatorias siempre van
-    expect([...doc.querySelectorAll("th")].map((t) => t.textContent)).toEqual(["Incluir", "Nombre en el archivo", "Orden"]);
+    expect(doc.querySelectorAll('input[name="incluir"]')).toHaveLength(13); // las 4 obligatorias (con Aviso) siempre van
+    expect(doc.querySelector("#incluir-aviso")).toBeNull();
+    expect([...doc.querySelectorAll("th")].map((t) => t.textContent)).toEqual(["Incluir", "Nombre en el archivo", "Qué dato lleva", "Orden"]);
     expect(doc.querySelector<HTMLInputElement>("#nombre-numero_oc")?.getAttribute("value")).toBe("N° OC");
     expect([...doc.querySelectorAll("#separador option")].map((o) => o.textContent)).toEqual(["Punto y coma (;)", "Coma (,)"]);
     expect([...doc.querySelectorAll("#formato_fecha option")].map((o) => o.textContent)).toEqual(["dd-mm-aaaa", "aaaa-mm-dd"]);
@@ -68,6 +69,30 @@ describe("/configuracion/formato-oc", () => {
     expect(orden.slice(0, 3)).toEqual(["cantidad", "producto_codigo", "numero_oc"]);
     expect(doc.querySelector("#incluir-fecha_oc")?.hasAttribute("checked")).toBe(false);
     expect(doc.body.textContent).toContain("Volver a la plantilla de Chile");
+    // Las que no salen no se ordenan, y la última que sale no baja hacia ellas.
+    expect(doc.querySelector('button[value="fecha_oc:arriba"]')?.hasAttribute("disabled")).toBe(true);
+    expect(doc.querySelector('button[value="fecha_oc:abajo"]')?.hasAttribute("disabled")).toBe(true);
+    expect(doc.querySelector('button[value="numero_oc:abajo"]')?.hasAttribute("disabled")).toBe(true);
+    expect(doc.querySelector('button[value="producto_codigo:abajo"]')?.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("muestra qué dato lleva cada columna aunque se haya renombrado, y una vista previa con el formato guardado", async () => {
+    const propio: Formato = {
+      ...CHILE,
+      columnas: [
+        { clave: "numero_oc", nombre: "OC" },
+        { clave: "producto_codigo", nombre: "SKU" },
+        { clave: "codigo_proveedor", nombre: "SKU prov" },
+        { clave: "cantidad", nombre: "Cant" },
+        { clave: "fecha_oc", nombre: "Fecha" },
+        { clave: "aviso", nombre: "Aviso" },
+      ],
+    };
+    const doc = await dibujar({ formato: propio, es_por_defecto: false });
+    const fila = (clave: string) => doc.querySelector(`#nombre-${clave}`)?.closest("tr")?.textContent ?? "";
+    expect(fila("producto_codigo")).toContain("Tu código del producto");
+    expect(fila("codigo_proveedor")).toContain("Código del producto en el catálogo del proveedor");
+    expect(doc.querySelector(".vista-previa")?.textContent).toBe("OC;SKU;SKU prov;Cant;Fecha;Aviso\n1024;000123;FE-9;12,5;05-12-2026;");
   });
 
   it("sin permiso no muestra el formulario ni llama a la API", async () => {
@@ -112,6 +137,21 @@ describe("lo que guarda el formulario", () => {
     );
     expect(f.columnas.map((c) => c.clave)).toEqual(["numero_oc", "producto_codigo", "fecha_oc", "cantidad"]);
     expect(f.encabezado).toBe(false);
+  });
+
+  it("mover hacia una columna que no sale no cambia nada", () => {
+    const f = formatoDelFormulario(datos([...base, ["mover", "cantidad:abajo"]]), CHILE, { chile: CHILE, generica: GENERICA });
+    expect(f.columnas.map((c) => c.clave)).toEqual(["numero_oc", "fecha_oc", "producto_codigo", "cantidad"]);
+    const conOculta = datos([...base, ["orden", "unidad"], ["orden", "aviso"], ["mover", "aviso:arriba"]]);
+    expect(formatoDelFormulario(conOculta, CHILE, { chile: CHILE, generica: GENERICA }).columnas.map((c) => c.clave)).toEqual([
+      "numero_oc", "fecha_oc", "producto_codigo", "cantidad", "aviso",
+    ]);
+  });
+
+  it("la vista previa usa el separador, la fecha y los decimales elegidos", () => {
+    const cols: Formato["columnas"] = [{ clave: "cantidad", nombre: "Cantidad, total" }, { clave: "fecha_esperada", nombre: "Llega" }];
+    expect(vistaPrevia({ ...GENERICA, columnas: cols })).toEqual(['"Cantidad, total",Llega', "12.5,2026-12-10"]);
+    expect(vistaPrevia({ ...CHILE, columnas: cols, encabezado: false })).toEqual(["12,5;10-12-2026"]);
   });
 
   it("cambiar de plantilla parte de cero con esa plantilla", () => {

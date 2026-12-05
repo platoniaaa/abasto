@@ -1,3 +1,4 @@
+import { type CodigoError, esCodigoError } from "../../../(app)/ordenes/descargar/errores";
 import { llamarApiCruda } from "../../../../lib/flujo";
 
 const PERMITIDAS = [
@@ -32,14 +33,17 @@ function parametrosPermitidos(ruta: string, url: string): string {
   return texto ? `?${texto}` : "";
 }
 
-async function mensajeDeError(respuesta: Response): Promise<string> {
+/** El código del error para el formulario: el `detalle.motivo` que manda la API, si es uno de los conocidos; nunca su texto libre. */
+async function codigoDeError(respuesta: Response): Promise<CodigoError> {
+  if (respuesta.status === 429) return "limite";
   try {
-    const cuerpo = (await respuesta.json()) as { error?: { mensaje?: unknown } };
-    if (typeof cuerpo.error?.mensaje === "string" && cuerpo.error.mensaje) return cuerpo.error.mensaje.slice(0, 300);
+    const cuerpo = (await respuesta.json()) as { error?: { detalle?: { motivo?: unknown } | null } };
+    const motivo = cuerpo.error?.detalle?.motivo;
+    if (esCodigoError(motivo)) return motivo;
   } catch {
-    // Sin cuerpo JSON: va el texto general.
+    // Sin cuerpo JSON: va el aviso general.
   }
-  return "No se pudo armar el archivo. Revisa los filtros e inténtalo de nuevo.";
+  return "general";
 }
 
 /** Baja una plantilla, una orden o un documento de traslado: la API exige el token, que no sale del servidor. */
@@ -49,9 +53,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ ruta: st
   const respuesta = await llamarApiCruda(ruta + parametrosPermitidos(ruta, req.url));
   if (respuesta === null) return new Response(null, { status: 401 });
   if (!respuesta.ok) {
-    // La descarga de varias OC vuelve a su formulario con lo que dijo la API (rango muy largo, sin órdenes, etc.).
+    // La descarga de varias OC vuelve a su formulario con el código de lo que pasó (rango muy largo, sin órdenes, etc.).
     if (ruta === LOTE && respuesta.status !== 401) {
-      const error = encodeURIComponent(await mensajeDeError(respuesta));
+      const error = await codigoDeError(respuesta);
       return new Response(null, { status: 303, headers: { Location: `/ordenes/descargar?error=${error}` } });
     }
     return new Response(null, { status: respuesta.status });

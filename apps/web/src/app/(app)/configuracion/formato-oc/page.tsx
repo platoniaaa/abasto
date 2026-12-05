@@ -5,7 +5,7 @@ import { Aviso } from "../../../../componentes/Aviso";
 import { llamarApi } from "../../../../lib/api";
 import { puedo } from "../../../../lib/rol";
 import { TEXTO_GUARDADO, enviarFormato } from "./acciones";
-import { type Clave, type Formato, OBLIGATORIAS, formatoDelFormulario } from "./formato";
+import { type Clave, DATO_DE_COLUMNA, type Formato, OBLIGATORIAS, formatoDelFormulario, vistaPrevia } from "./formato";
 
 type Salida = components["schemas"]["FormatoSalida"];
 
@@ -35,6 +35,7 @@ export default async function FormatoOrdenes({ searchParams }: { searchParams: P
   if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
   const { formato, es_por_defecto: porDefecto, plantillas, revision } = r.datos;
   const lista = filas(formato, plantillas.chile);
+  const ultimaIncluida = formato.columnas.length - 1;
   return (
     <>
       <div className="encabezado">
@@ -71,6 +72,7 @@ export default async function FormatoOrdenes({ searchParams }: { searchParams: P
                 <tr>
                   <th scope="col">Incluir</th>
                   <th scope="col">Nombre en el archivo</th>
+                  <th scope="col">Qué dato lleva</th>
                   <th scope="col">Orden</th>
                 </tr>
               </thead>
@@ -92,11 +94,13 @@ export default async function FormatoOrdenes({ searchParams }: { searchParams: P
                       <label className="oculto-visual" htmlFor={`nombre-${c.clave}`}>Nombre de la columna {i + 1}</label>
                       <input id={`nombre-${c.clave}`} name={`nombre_${c.clave}`} type="text" maxLength={40} required defaultValue={c.nombre} />
                     </td>
+                    <td className="sec">{DATO_DE_COLUMNA[c.clave]}</td>
                     <td>
-                      <button className="btn fantasma" type="submit" name="mover" value={`${c.clave}:arriba`} disabled={i === 0} aria-label={`Subir ${c.nombre}`}>
+                      {/* Solo se ordenan las columnas que salen: las demás van al final y se mueven después de incluirlas. */}
+                      <button className="btn fantasma" type="submit" name="mover" value={`${c.clave}:arriba`} disabled={!c.incluida || i === 0} aria-label={`Subir ${c.nombre}`}>
                         Subir
                       </button>{" "}
-                      <button className="btn fantasma" type="submit" name="mover" value={`${c.clave}:abajo`} disabled={i === lista.length - 1} aria-label={`Bajar ${c.nombre}`}>
+                      <button className="btn fantasma" type="submit" name="mover" value={`${c.clave}:abajo`} disabled={!c.incluida || i >= ultimaIncluida} aria-label={`Bajar ${c.nombre}`}>
                         Bajar
                       </button>
                     </td>
@@ -105,7 +109,11 @@ export default async function FormatoOrdenes({ searchParams }: { searchParams: P
               </tbody>
             </table>
           </div>
-          <p className="sec">«Subir» y «Bajar» guardan el formato con la columna en su nuevo lugar. La columna Aviso dice qué dato le falta a una línea.</p>
+          <p className="sec">
+            «Subir» y «Bajar» guardan el formato con la columna en su nuevo lugar. Para ordenar una columna que no sale, márcala en
+            «Incluir» y guarda primero. La columna Aviso siempre va: dice qué dato le falta a una línea, para que nada se pierda sin
+            avisar. Puedes cambiarle el nombre y moverla.
+          </p>
         </section>
         <section className="tarjeta mb" aria-labelledby="t-detalles">
           <h2 id="t-detalles">Separadores y fechas</h2>
@@ -139,6 +147,13 @@ export default async function FormatoOrdenes({ searchParams }: { searchParams: P
           <button className="btn" type="submit">Guardar</button>
         </section>
       </form>
+      <section className="tarjeta mb" aria-labelledby="t-vista">
+        <h2 id="t-vista">Vista previa</h2>
+        <p className="sec">Así se ve hoy tu archivo CSV con una línea de ejemplo (datos inventados). Guarda para ver tus cambios.</p>
+        <div className="tabla-cont" role="region" aria-label="Vista previa del archivo" tabIndex={0}>
+          <pre className="vista-previa">{vistaPrevia(formato).join("\n")}</pre>
+        </div>
+      </section>
       {!porDefecto && (
         <section className="tarjeta" aria-labelledby="t-chile">
           <h2 id="t-chile">Volver a la plantilla de Chile</h2>

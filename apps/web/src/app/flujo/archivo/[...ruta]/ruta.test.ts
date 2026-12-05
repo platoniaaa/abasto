@@ -56,15 +56,25 @@ describe("descargas por el servidor de la web", () => {
     expect(dobles.cruda).toHaveBeenCalledWith(`ordenes/${ID}/excel`);
   });
 
-  it("un error del lote vuelve al formulario con el mensaje de la API", async () => {
-    dobles.cruda.mockResolvedValue(
-      new Response(JSON.stringify({ error: { codigo: "VALIDACION", mensaje: "El rango máximo es de 3 meses." } }), { status: 422 }),
-    );
+  async function errorDelLote(respuesta: Response) {
+    dobles.cruda.mockResolvedValue(respuesta);
     const r = await pedir("ordenes/sistema", "?desde=2026-01-01&hasta=2026-12-31");
     expect(r.status).toBe(303);
     const destino = new URL(r.headers.get("Location") ?? "", "http://localhost:3000");
     expect(destino.pathname).toBe("/ordenes/descargar");
-    expect(destino.searchParams.get("error")).toBe("El rango máximo es de 3 meses.");
+    return destino.searchParams.get("error");
+  }
+
+  it("un error del lote vuelve al formulario con el código del motivo, nunca con el texto de la API", async () => {
+    const cuerpo = (motivo: unknown, mensaje: string) =>
+      JSON.stringify({ error: { codigo: "VALIDACION", mensaje, detalle: { motivo } } });
+    expect(await errorDelLote(new Response(cuerpo("rango_largo", "El rango máximo es de 3 meses."), { status: 422 }))).toBe(
+      "rango_largo",
+    );
+    expect(await errorDelLote(new Response(cuerpo("sin_ordenes_sucursales", "x"), { status: 404 }))).toBe("sin_ordenes_sucursales");
+    expect(await errorDelLote(new Response(cuerpo("Llama al +56 9", "Llama al +56 9"), { status: 422 }))).toBe("general");
+    expect(await errorDelLote(new Response("no es json", { status: 500 }))).toBe("general");
+    expect(await errorDelLote(new Response(null, { status: 429 }))).toBe("limite");
   });
 
   it("un error de una OC devuelve su estado, sin redirigir", async () => {

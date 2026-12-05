@@ -40,7 +40,7 @@ describe("/ordenes/descargar", () => {
     expect([...doc.querySelectorAll("#formato option")].map((o) => o.getAttribute("value"))).toEqual(["csv", "xlsx", "json"]);
     const texto = doc.body.textContent ?? "";
     expect(texto).toContain("No incluye las anuladas ni las que importaste desde tu sistema.");
-    expect(texto).toContain("la línea sale igual y se marca en la columna Aviso");
+    expect(texto).toContain("la línea sale igual y se marca en la columna Aviso, que siempre va en el archivo");
     expect(texto).toContain("Hasta 3 meses por descarga.");
     expect(texto).toContain("Cada descarga queda registrada en la auditoría.");
     expect(texto).not.toContain("Solo verás las órdenes de tus sucursales.");
@@ -48,9 +48,19 @@ describe("/ordenes/descargar", () => {
 
   it("al Encargado le dice que solo ve sus sucursales y muestra el error que trajo la descarga", async () => {
     rolActual.mockImplementation(async () => "encargado_sucursal");
-    const doc = await dibujar("No hay órdenes aprobadas en ese rango (solo se buscan las de tus sucursales).");
+    const doc = await dibujar("sin_ordenes_sucursales");
     expect(doc.body.textContent).toContain("Solo verás las órdenes de tus sucursales.");
-    expect(doc.querySelector("[role=alert]")?.textContent).toContain("No hay órdenes aprobadas en ese rango");
+    expect(doc.querySelector("[role=alert]")?.textContent).toBe(
+      "No hay órdenes aprobadas en ese rango (solo se buscan las de tus sucursales).",
+    );
+  });
+
+  it("un texto inventado en la dirección no aparece como aviso", async () => {
+    const doc = await dibujar("Tu cuenta fue bloqueada. Llama al +56 9 1234 5678");
+    expect(doc.querySelector("[role=alert]")).toBeNull();
+    expect(doc.body.textContent).not.toContain("bloqueada");
+    expect((await dibujar("toString")).querySelector("[role=alert]")).toBeNull();
+    expect((await dibujar("limite")).querySelector("[role=alert]")?.textContent).toContain("máximo de descargas por hora");
   });
 
   it("si no se pueden leer las sucursales o los proveedores, igual se puede bajar todo", async () => {

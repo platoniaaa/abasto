@@ -6,6 +6,7 @@ import { llamarApi } from "../../../../lib/api";
 import { diaEnSantiago } from "../../../../lib/formato";
 import { rolConSucursales } from "../../../../lib/permisos";
 import { rolActual } from "../../../../lib/rol";
+import { textoDeError } from "./errores";
 
 export const metadata: Metadata = { title: "Descargar órdenes para tu sistema" };
 
@@ -14,7 +15,8 @@ type Proveedor = { id: string; nombre: string };
 
 /** Varias OC aprobadas en un solo archivo «para tu sistema» (bloque 5): el formulario va directo a la descarga. */
 export default async function DescargarOrdenes({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+  // Solo códigos conocidos: un texto cualquiera en la dirección no se muestra como aviso.
+  const error = textoDeError((await searchParams).error);
   const [sucursales, proveedores, rol] = await Promise.all([
     llamarApi<{ datos: Sucursal[] }>("/api/v1/sucursales"),
     llamarApi<Proveedor[]>("/api/v1/proveedores"),
@@ -77,8 +79,8 @@ export default async function DescargarOrdenes({ searchParams }: { searchParams:
             </select>
           </div>
           <p className="sec">
-            Si a una línea le falta un dato (por ejemplo el RUT del proveedor), la línea sale igual y se marca en la columna Aviso. Hasta
-            3 meses por descarga.
+            Si a una línea le falta un dato (por ejemplo el RUT del proveedor), la línea sale igual y se marca en la columna Aviso, que
+            siempre va en el archivo. Hasta 3 meses por descarga.
           </p>
           <button className="btn" type="submit">Descargar</button>
         </form>
