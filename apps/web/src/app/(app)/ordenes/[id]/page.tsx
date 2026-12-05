@@ -13,6 +13,7 @@ import { avisoCorreoOc } from "../../../../lib/correo_oc";
 import { clp, num } from "../../../../lib/flujo";
 import { planIncluye, puedo } from "../../../../lib/rol";
 import { ChipEstado } from "../estado";
+import { sobreElDoble, TEXTO_SOBRE_EL_DOBLE } from "../sobre_el_doble";
 
 type Detalle = {
   orden: {
@@ -52,6 +53,9 @@ type Detalle = {
     cantidad_recibida: number;
     cantidad_cancelada: number;
     saldo: number;
+    tipo_linea?: "reposicion" | "calzada" | "pedido_sucursal";
+    calzadas?: { id: string; referencia_cliente: string; necesita_para: string; cantidad: number; estado: string }[];
+    pedidos?: { id: string; revision: number; motivo: string; cantidad: number; estado: string }[];
   }[];
   recepciones: { id: string; fecha_recepcion: string; numero_documento: string | null; registrada_por: string | null; unidades: number }[];
 };
@@ -67,6 +71,27 @@ export const metadata: Metadata = { title: "Orden de compra" };
 
 type Linea = Detalle["detalle"][number];
 
+/** La etiqueta de una línea que no sale del motor (bloque 4): para qué cliente o sucursal es. */
+function etiquetasLinea(l: Linea): string[] {
+  if (l.tipo_linea === "calzada") {
+    return (l.calzadas ?? []).map((c) => `Calzada · ${c.referencia_cliente} · para el ${fechaCl(c.necesita_para)}`);
+  }
+  if (l.tipo_linea === "pedido_sucursal") return (l.pedidos ?? []).map((x) => `Pedido de sucursal · ${x.motivo}`);
+  return [];
+}
+
+function Etiquetas({ linea }: { linea: Linea }) {
+  const etiquetas = etiquetasLinea(linea);
+  if (etiquetas.length === 0) return null;
+  return (
+    <>
+      {etiquetas.map((e) => (
+        <span key={e} className="chip gris">{e}</span>
+      ))}
+    </>
+  );
+}
+
 /** Las líneas cuando no se editan: tabla en escritorio y tarjetas en el celular, con el producto nombrando cada una. */
 function columnasLineas(enviada: boolean): ColumnaTabla<Linea>[] {
   const columnas: ColumnaTabla<Linea>[] = [
@@ -77,6 +102,7 @@ function columnasLineas(enviada: boolean): ColumnaTabla<Linea>[] {
         <>
           {l.descripcion || l.codigo}
           {l.descripcion && <span className="sec cod">{l.codigo}</span>}
+          <Etiquetas linea={l} />
         </>
       ),
       encabezadoFila: true,
@@ -137,6 +163,14 @@ async function cambiarLinea(id: string, linea: string, revision: number, datos: 
   volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "PATCH", cuerpo, revision }), "Guardé la línea.");
 }
 
+async function resolverPedido(id: string, pedido: string, revision: number, decision: "aceptar" | "rechazar", datos: FormData) {
+  "use server";
+  const respuesta = String(datos.get("respuesta") ?? "").trim();
+  const cuerpo = decision === "rechazar" ? { decision, respuesta } : { decision };
+  const ok = decision === "aceptar" ? "Aceptaste el pedido de la sucursal. Le avisamos." : "Rechazaste el pedido. Le contamos a la sucursal por qué.";
+  volver(id, await llamarApi(`/api/v1/solicitudes-sucursal/${pedido}/resolver`, { metodo: "POST", cuerpo, revision }), ok);
+}
+
 async function quitarLinea(id: string, linea: string, revision: number) {
   "use server";
   volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "DELETE", revision }), "Quité la línea.");
@@ -164,16 +198,97 @@ async function anular(id: string, revision: number, datos: FormData) {
   volver(id, r, ok);
 }
 
+/** La tabla editable del borrador: cantidad y motivo opcional por línea; sobre el doble de lo sugerido solo avisa. */
+function TablaEditable({ id, lineas, enviada, total, etiqueta }: { id: string; lineas: Linea[]; enviada: boolean; total: number | null; etiqueta: string }) {
+  // La columna «Cambio» solo cuando alguna línea se apartó de lo sugerido: vacía no dice nada.
+  const hayCambios = lineas.some((l) => l.motivo_cambio);
+  return (
+    <div className="tabla-cont tabla-apilable" role="region" aria-label={etiqueta} tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Código</th>
+                <th scope="col">Descripción</th>
+                <th scope="col" className="num">Costo</th>
+                <th scope="col" className="num">Total</th>
+                {enviada && <th scope="col" className="num">Recibido</th>}
+                {enviada && <th scope="col" className="num">En camino</th>}
+                {hayCambios && <th scope="col">Cambio</th>}
+                <th scope="col">Cantidad y motivo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lineas.map((l) => (
+                <tr key={l.id}>
+                  <td className="cod" data-etq="Código">{l.codigo}</td>
+                  <td className="apilable-nombre">
+                    {l.descripcion}
+                    <Etiquetas linea={l} />
+                  </td>
+                  <td className="num" data-etq="Costo">{clp(l.costo_unitario_clp)}</td>
+                  <td className="num" data-etq="Total">{clp(l.monto_linea_clp)}</td>
+                  {enviada && (
+                    <td className="num" data-etq="Recibido">
+                      {num(l.cantidad_recibida)}
+                      {l.cantidad_cancelada > 0 && <div className="sec">cancelado {num(l.cantidad_cancelada)}</div>}
+                    </td>
+                  )}
+                  {enviada && <td className="num" data-etq="En camino">{num(l.saldo)}</td>}
+                  {hayCambios && (
+                    <td className={l.motivo_cambio ? undefined : "apilable-vacia"} data-etq="Cambio">
+                      {l.motivo_cambio ? `${l.motivo_cambio} (sugerido: ${num(l.cantidad_sugerida)})` : ""}
+                    </td>
+                  )}
+                  <td className="apilable-editar">
+                    {/* Una sola cantidad (la que se edita). En el celular los rótulos se ven; en escritorio los da la cabecera. */}
+                    <form className="acciones-fila" action={cambiarLinea.bind(null, id, l.id, l.revision)}>
+                      <span className="campo-linea">
+                        <label className="rotulo-movil" htmlFor={`cant-${l.id}`}>
+                          Cantidad<span className="oculto-visual"> de {l.codigo}</span>
+                        </label>
+                        <input id={`cant-${l.id}`} name="cantidad" type="number" min={0} step="any" defaultValue={l.cantidad} />
+                      </span>
+                      <span className="campo-linea campo-linea--ancho">
+                        <label className="rotulo-movil" htmlFor={`mot-${l.id}`}>
+                          Motivo (opcional)<span className="oculto-visual"> de {l.codigo}</span>
+                        </label>
+                        <input id={`mot-${l.id}`} name="motivo" type="text" maxLength={300} placeholder="Motivo (opcional)" defaultValue={l.motivo_cambio ?? ""} />
+                      </span>
+                      <button className="btn sec2 peq" type="submit">Guardar</button>
+                    </form>
+                    {sobreElDoble(l.cantidad, l.cantidad_sugerida) && <p className="aviso alerta sin-margen">{TEXTO_SOBRE_EL_DOBLE}</p>}
+                    <form action={quitarLinea.bind(null, id, l.id, l.revision)}>
+                      <button className="btn fantasma peq" type="submit">Quitar</button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            {total !== null && (
+              <tfoot>
+                <tr>
+                  <td colSpan={3}>Total sin IVA</td>
+                  <td className="num">{clp(total)}</td>
+                  <td className="apilable-vacia" colSpan={(enviada ? 2 : 0) + (hayCambios ? 1 : 0) + 1} />
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+  );
+}
+
 export default async function Orden({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }) {
   const { id } = await params;
   const { error, ok } = await searchParams;
-  const [r, puedeEditar, puedeAprobar, puedeEnviar, puedeRecibir, enviaPorTi] = await Promise.all([
+  const [r, puedeEditar, puedeAprobar, puedeEnviar, puedeRecibir, enviaPorTi, puedeResolver] = await Promise.all([
     llamarApi<Detalle>(`/api/v1/ordenes/${id}`),
     puedo("ordenes_compra.editar"),
     puedo("ordenes_compra.aprobar"),
     puedo("ordenes_compra.enviar"),
     puedo("recepciones.registrar"),
     planIncluye("envio_pedidos_proveedor"),
+    puedo("solicitudes_sucursal.resolver"),
   ]);
   if (!r.ok) {
     if (r.estado === 404 || r.estado === 422) notFound();
@@ -185,8 +300,10 @@ export default async function Orden({ params, searchParams }: { params: Promise<
   const enviada = !["borrador", "por_aprobar", "aprobada"].includes(estado);
   const abierta = ABIERTAS.has(estado);
   const conSaldo = detalle.filter((l) => l.saldo > 0);
-  // La columna «Cambio» solo cuando alguna línea se apartó de lo sugerido: vacía no dice nada.
-  const hayCambios = detalle.some((l) => l.motivo_cambio);
+  // Las líneas para clientes (calzadas) y para sucursales van en su propio bloque, bajo la reposición.
+  const reposicion = detalle.filter((l) => (l.tipo_linea ?? "reposicion") === "reposicion");
+  const especiales = detalle.filter((l) => (l.tipo_linea ?? "reposicion") !== "reposicion");
+  const pedidosPendientes = especiales.flatMap((l) => (l.pedidos ?? []).filter((x) => x.estado === "pendiente"));
   const rebote = avisoCorreoOc(estado, orden.correo_estado);
   const anulacion = opcionesDeAnulacion({
     estado,
@@ -329,81 +446,55 @@ export default async function Orden({ params, searchParams }: { params: Promise<
           <button className="btn" type="submit">Marcar como enviada</button>
         </form>
       )}
-      {editable ? (
-        <div className="tabla-cont tabla-apilable" role="region" aria-label="Líneas de la orden" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Código</th>
-                <th scope="col">Descripción</th>
-                <th scope="col" className="num">Costo</th>
-                <th scope="col" className="num">Total</th>
-                {enviada && <th scope="col" className="num">Recibido</th>}
-                {enviada && <th scope="col" className="num">En camino</th>}
-                {hayCambios && <th scope="col">Cambio</th>}
-                <th scope="col">Cantidad y motivo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detalle.map((l) => (
-                <tr key={l.id}>
-                  <td className="cod" data-etq="Código">{l.codigo}</td>
-                  <td className="apilable-nombre">{l.descripcion}</td>
-                  <td className="num" data-etq="Costo">{clp(l.costo_unitario_clp)}</td>
-                  <td className="num" data-etq="Total">{clp(l.monto_linea_clp)}</td>
-                  {enviada && (
-                    <td className="num" data-etq="Recibido">
-                      {num(l.cantidad_recibida)}
-                      {l.cantidad_cancelada > 0 && <div className="sec">cancelado {num(l.cantidad_cancelada)}</div>}
-                    </td>
-                  )}
-                  {enviada && <td className="num" data-etq="En camino">{num(l.saldo)}</td>}
-                  {hayCambios && (
-                    <td className={l.motivo_cambio ? undefined : "apilable-vacia"} data-etq="Cambio">
-                      {l.motivo_cambio ? `${l.motivo_cambio} (sugerido: ${num(l.cantidad_sugerida)})` : ""}
-                    </td>
-                  )}
-                  <td className="apilable-editar">
-                    {/* Una sola cantidad (la que se edita). En el celular los rótulos se ven; en escritorio los da la cabecera. */}
-                    <form className="acciones-fila" action={cambiarLinea.bind(null, id, l.id, l.revision)}>
-                      <span className="campo-linea">
-                        <label className="rotulo-movil" htmlFor={`cant-${l.id}`}>
-                          Cantidad<span className="oculto-visual"> de {l.codigo}</span>
-                        </label>
-                        <input id={`cant-${l.id}`} name="cantidad" type="number" min={0} step="any" defaultValue={l.cantidad} />
-                      </span>
-                      <span className="campo-linea campo-linea--ancho">
-                        <label className="rotulo-movil" htmlFor={`mot-${l.id}`}>
-                          Motivo del cambio<span className="oculto-visual"> de {l.codigo}</span>
-                        </label>
-                        <input id={`mot-${l.id}`} name="motivo" type="text" maxLength={300} placeholder="Motivo del cambio" defaultValue={l.motivo_cambio ?? ""} />
-                      </span>
-                      <button className="btn sec2 peq" type="submit">Guardar</button>
-                    </form>
-                    <form action={quitarLinea.bind(null, id, l.id, l.revision)}>
-                      <button className="btn fantasma peq" type="submit">Quitar</button>
-                    </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={3}>Total sin IVA</td>
-                <td className="num">{clp(orden.monto_total_clp)}</td>
-                <td className="apilable-vacia" colSpan={(enviada ? 2 : 0) + (hayCambios ? 1 : 0) + 1} />
-              </tr>
-            </tfoot>
-          </table>
+      {pedidosPendientes.length > 0 && (
+        <div className="aviso alerta" role="status">
+          <p>Esta orden tiene pedidos de sucursal sin revisar. Acéptalos o recházalos antes de seguir.</p>
         </div>
+      )}
+      {editable ? (
+        <TablaEditable id={id} lineas={reposicion} enviada={enviada} total={reposicion.length > 0 ? orden.monto_total_clp : null} etiqueta="Líneas de la orden" />
       ) : (
         <>
-          <Tabla titulo="Lo que pides" columnas={columnasLineas(enviada)} filas={detalle} clave={(l) => l.id} vacio="La orden no tiene productos." tarjetas />
-          <p className="total-orden">
-            <span className="etq">Total sin IVA</span>
-            <span className="cifra">{clp(orden.monto_total_clp)}</span>
-          </p>
+          <Tabla titulo="Lo que pides" columnas={columnasLineas(enviada)} filas={reposicion} clave={(l) => l.id} vacio="La orden no tiene productos de reposición." tarjetas />
         </>
+      )}
+      {especiales.length > 0 && (
+        <section className="mt" aria-labelledby="t-especiales">
+          <h2 id="t-especiales">Para clientes y sucursales</h2>
+          {editable ? (
+            <TablaEditable id={id} lineas={especiales} enviada={enviada} total={null} etiqueta="Líneas para clientes y sucursales" />
+          ) : (
+            <Tabla titulo="Para clientes y sucursales" columnas={columnasLineas(enviada)} filas={especiales} clave={(l) => l.id} vacio="" tarjetas />
+          )}
+          {puedeResolver &&
+            especiales.flatMap((l) =>
+              (l.pedidos ?? [])
+                .filter((x) => x.estado === "pendiente")
+                .map((x) => (
+                  <div className="tarjeta mt" key={x.id}>
+                    <p className="sin-margen">
+                      <strong>{l.descripcion || l.codigo}</strong> · {num(x.cantidad)} u · Pedido de sucursal · {x.motivo}
+                    </p>
+                    <div className="acciones-fila">
+                      <form action={resolverPedido.bind(null, id, x.id, x.revision, "aceptar")}>
+                        <button className="btn sec2 peq" type="submit">Aceptar</button>
+                      </form>
+                      <form className="acciones-fila" action={resolverPedido.bind(null, id, x.id, x.revision, "rechazar")}>
+                        <label className="oculto-visual" htmlFor={`resp-${x.id}`}>¿Por qué no se compra? Se lo contamos a la sucursal.</label>
+                        <input id={`resp-${x.id}`} name="respuesta" type="text" required maxLength={300} placeholder="¿Por qué no se compra? Se lo contamos a la sucursal." />
+                        <button className="btn fantasma peq" type="submit">Rechazar</button>
+                      </form>
+                    </div>
+                  </div>
+                )),
+            )}
+        </section>
+      )}
+      {(!editable || reposicion.length === 0) && (
+        <p className="total-orden">
+          <span className="etq">Total sin IVA</span>
+          <span className="cifra">{clp(orden.monto_total_clp)}</span>
+        </p>
       )}
       {abierta && puedeRecibir && (
         <section className="tarjeta mt" aria-labelledby="t-rec">

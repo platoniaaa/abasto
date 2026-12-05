@@ -24,6 +24,7 @@ const COMPRAR: EnlaceMenu[] = [
   { ruta: "/sugerencias", texto: "Sugerencias", icono: "sugerencias", accion: "productos.ver" },
   { ruta: "/abastin", texto: "Órdenes por aprobar", icono: "bandeja", accion: "productos.ver" },
   { ruta: "/ordenes", texto: "Órdenes de compra", icono: "ordenes", accion: "productos.ver" },
+  { ruta: "/pedidos", texto: "Pedidos", icono: "pedidos", accion: "productos.ver" },
 ];
 
 // Lo que se carga y se completa: las planillas y las fichas.

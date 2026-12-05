@@ -32,3 +32,24 @@ export async function guardarProducto(producto: string, revision: number, _anter
   if (!r.ok) return conError(r.error, datos);
   aviso(`/productos/${producto}`, "Guardé los cambios. Se notan en tu próximo cálculo.");
 }
+
+/** «Marcar como No reponer» (bloque 4): la API valida el motivo y no pisa otra regla del producto. */
+export async function marcarNoReponer(producto: string, datos: FormData) {
+  const texto = (campo: string) => String(datos.get(campo) ?? "").trim();
+  const cuerpo = {
+    sucursal_id: texto("sucursal_id") || null,
+    motivo_codigo: texto("motivo_codigo"),
+    motivo_texto: texto("motivo_texto") || null,
+    vigente_desde: texto("vigente_desde") || null,
+  };
+  const r = await llamarApi(`/api/v1/productos/${producto}/no-reponer`, { metodo: "POST", cuerpo });
+  if (!r.ok) redirect(`/productos/${producto}?error=${encodeURIComponent(textoDeError(r.error))}`);
+  aviso(`/productos/${producto}`, "Listo, Abasto deja de sugerirlo desde esa fecha. Se nota en el próximo cálculo.");
+}
+
+/** «Volver a reponer»: borra la marca; la historia de ventas nunca se tocó. */
+export async function volverAReponer(producto: string, politica: string) {
+  const r = await llamarApi(`/api/v1/no-reponer/${politica}/deshacer`, { metodo: "POST" });
+  if (!r.ok) redirect(`/productos/${producto}?error=${encodeURIComponent(textoDeError(r.error))}`);
+  aviso(`/productos/${producto}`, "Listo, Abasto lo vuelve a considerar en el próximo cálculo.");
+}

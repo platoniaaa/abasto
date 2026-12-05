@@ -905,6 +905,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compras-calzadas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Calzadas
+         * @description Las compras calzadas: primero las que faltan por agregar, luego por fecha en que el cliente las necesita.
+         */
+        get: operations["listar_calzadas_api_v1_compras_calzadas_get"];
+        put?: never;
+        /**
+         * Crear Calzada
+         * @description «Guardar y agregar a la orden». Sin proveedor principal queda «Por agregar» y la respuesta trae `aviso`.
+         */
+        post: operations["crear_calzada_api_v1_compras_calzadas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compras-calzadas/{calzada_id}/agregar-a-orden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agregar Calzada */
+        post: operations["agregar_calzada_api_v1_compras_calzadas__calzada_id__agregar_a_orden_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compras-calzadas/{calzada_id}/anular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anular Calzada */
+        post: operations["anular_calzada_api_v1_compras_calzadas__calzada_id__anular_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compras-calzadas/{calzada_id}/entregada": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Entregar Calzada
+         * @description «Marcar entregada»: deja de estar comprometida y la venta de ese día no cuenta como demanda normal.
+         */
+        post: operations["entregar_calzada_api_v1_compras_calzadas__calzada_id__entregada_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/compras/lineas": {
         parameters: {
             query?: never;
@@ -1708,6 +1786,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/no-reponer/{politica_id}/deshacer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deshacer No Reponer
+         * @description «Volver a reponer»: el próximo cálculo vuelve a considerar el producto.
+         */
+        post: operations["deshacer_no_reponer_api_v1_no_reponer__politica_id__deshacer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notificaciones": {
         parameters: {
             query?: never;
@@ -2033,7 +2131,7 @@ export interface paths {
         head?: never;
         /**
          * Cambiar Linea
-         * @description Cambia la cantidad de una línea; si se aparta de lo sugerido pide motivo. Una OC aprobada vuelve a borrador.
+         * @description Cambia la cantidad de una línea; el motivo de apartarse de lo sugerido es opcional. Una OC aprobada vuelve a borrador.
          */
         patch: operations["cambiar_linea_api_v1_ordenes__orden_id__lineas__linea_id__patch"];
         trace?: never;
@@ -3120,6 +3218,30 @@ export interface paths {
         patch: operations["cambiar_api_v1_productos__producto_id__patch"];
         trace?: never;
     };
+    "/api/v1/productos/{producto_id}/no-reponer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver No Reponer
+         * @description Las marcas «No reponer» vigentes del producto: la de toda la empresa y las de cada sucursal.
+         */
+        get: operations["ver_no_reponer_api_v1_productos__producto_id__no_reponer_get"];
+        put?: never;
+        /**
+         * Marcar No Reponer
+         * @description Marca el producto como «No reponer»: el motor sugiere 0 desde esa fecha y la explicación dice por qué.
+         */
+        post: operations["marcar_no_reponer_api_v1_productos__producto_id__no_reponer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/proveedor/pedido/confirmar": {
         parameters: {
             query?: never;
@@ -3607,6 +3729,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/solicitudes-sucursal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Solicitudes */
+        get: operations["listar_solicitudes_api_v1_solicitudes_sucursal_get"];
+        put?: never;
+        /**
+         * Crear Solicitud
+         * @description «Pedir un producto»: avisa al Comprador y, si el producto tiene proveedor principal, lo deja en su borrador.
+         */
+        post: operations["crear_solicitud_api_v1_solicitudes_sucursal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/solicitudes-sucursal/{pedido_id}/resolver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolver Solicitud
+         * @description Aceptar o rechazar un pedido de sucursal; la sucursal recibe el aviso con la decisión.
+         */
+        post: operations["resolver_solicitud_api_v1_solicitudes_sucursal__pedido_id__resolver_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/solicitudes_plan_pago": {
         parameters: {
             query?: never;
@@ -3863,7 +4026,7 @@ export interface paths {
         put?: never;
         /**
          * Ajustar
-         * @description Cambia la cantidad de una sugerencia, con su motivo.
+         * @description Cambia la cantidad de una sugerencia; el motivo es opcional. Más del doble de lo sugerido se avisa en la pantalla.
          */
         post: operations["ajustar_api_v1_sugerencias__sugerencia_id__ajuste_post"];
         delete?: never;
@@ -4491,7 +4654,7 @@ export interface components {
             /** Cantidad */
             cantidad: number | string;
             /** Motivo */
-            motivo: string;
+            motivo?: string | null;
         };
         /** AlertaAnterior */
         AlertaAnterior: {
@@ -4683,6 +4846,49 @@ export interface components {
              * Format: uuid
              */
             corrida_id: string;
+        };
+        /** CalzadaEnLinea */
+        CalzadaEnLinea: {
+            /** Cantidad */
+            cantidad: number;
+            /** Estado */
+            estado: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Necesita Para
+             * Format: date
+             */
+            necesita_para: string;
+            /** Referencia Cliente */
+            referencia_cliente: string;
+        };
+        /** CalzadaEntrada */
+        CalzadaEntrada: {
+            /** Cantidad */
+            cantidad: number | string;
+            /**
+             * Necesita Para
+             * Format: date
+             */
+            necesita_para: string;
+            /** Nota */
+            nota?: string | null;
+            /**
+             * Producto Id
+             * Format: uuid
+             */
+            producto_id: string;
+            /** Referencia Cliente */
+            referencia_cliente: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
         };
         /** CambiarCorreosOpcionales */
         CambiarCorreosOpcionales: {
@@ -4955,6 +5161,57 @@ export interface components {
         CodigoTeamsSalida: {
             /** Codigo */
             codigo: string;
+        };
+        /** CompraCalzadaSalida */
+        CompraCalzadaSalida: {
+            /** Aviso */
+            aviso?: string | null;
+            /** Cantidad */
+            cantidad: number;
+            /** Codigo */
+            codigo: string;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Entregada En */
+            entregada_en: string | null;
+            /** Estado */
+            estado: string;
+            /** Estado Texto */
+            estado_texto: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Necesita Para
+             * Format: date
+             */
+            necesita_para: string;
+            /** Nota */
+            nota: string | null;
+            /** Orden Compra Id */
+            orden_compra_id: string | null;
+            /** Orden Estado */
+            orden_estado: string | null;
+            /** Orden Numero */
+            orden_numero: number | null;
+            /**
+             * Producto Id
+             * Format: uuid
+             */
+            producto_id: string;
+            /** Referencia Cliente */
+            referencia_cliente: string;
+            /** Revision */
+            revision: number;
+            /** Sucursal */
+            sucursal: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
         };
         /** ComprasLineasSalida */
         ComprasLineasSalida: {
@@ -5719,6 +5976,11 @@ export interface components {
             numero: string;
             /** Texto */
             texto: string;
+        };
+        /** EntregaEntrada */
+        EntregaEntrada: {
+            /** Entregada En */
+            entregada_en?: string | null;
         };
         /** EnvioSalida */
         EnvioSalida: {
@@ -6606,6 +6868,38 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /** NoReponerEntrada */
+        NoReponerEntrada: {
+            /**
+             * Motivo Codigo
+             * @enum {string}
+             */
+            motivo_codigo: "descontinuado_proveedor" | "sale_de_linea" | "otro";
+            /** Motivo Texto */
+            motivo_texto?: string | null;
+            /** Sucursal Id */
+            sucursal_id?: string | null;
+            /** Vigente Desde */
+            vigente_desde?: string | null;
+        };
+        /**
+         * NoReponerMarca
+         * @description La marca vigente de un producto: el motivo, desde cuándo y dónde (sin sucursal = toda la empresa).
+         */
+        NoReponerMarca: {
+            /** Desde */
+            desde: string | null;
+            /** Motivo */
+            motivo: string;
+            /** Motivo Codigo */
+            motivo_codigo?: string | null;
+            /** Politica Id */
+            politica_id?: string | null;
+            /** Sucursal */
+            sucursal?: string | null;
+            /** Sucursal Id */
+            sucursal_id: string | null;
+        };
         /** Notas */
         Notas: {
             /** Notas */
@@ -6852,6 +7146,11 @@ export interface components {
         };
         /** OrdenLinea */
         OrdenLinea: {
+            /**
+             * Calzadas
+             * @default []
+             */
+            calzadas: components["schemas"]["CalzadaEnLinea"][];
             /** Cantidad */
             cantidad: number;
             /** Cantidad Cancelada */
@@ -6879,10 +7178,21 @@ export interface components {
             monto_linea_clp: number;
             /** Motivo Cambio */
             motivo_cambio: string | null;
+            /**
+             * Pedidos
+             * @default []
+             */
+            pedidos: components["schemas"]["PedidoEnLinea"][];
             /** Revision */
             revision: number;
             /** Saldo */
             saldo: number;
+            /**
+             * Tipo Linea
+             * @default reposicion
+             * @enum {string}
+             */
+            tipo_linea: "reposicion" | "calzada" | "pedido_sucursal";
         };
         /** OrdenResumen */
         OrdenResumen: {
@@ -7065,6 +7375,22 @@ export interface components {
             texto: string;
             /** Titulo */
             titulo: string;
+        };
+        /** PedidoEnLinea */
+        PedidoEnLinea: {
+            /** Cantidad */
+            cantidad: number;
+            /** Estado */
+            estado: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Motivo */
+            motivo: string;
+            /** Revision */
+            revision: number;
         };
         /**
          * PedidoProveedor
@@ -7397,6 +7723,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            no_reponer?: components["schemas"]["NoReponerMarca"] | null;
             /** Proveedor Id */
             proveedor_id: string | null;
             /** Proveedor Nombre */
@@ -7696,6 +8023,18 @@ export interface components {
             inicia_en: string;
             /** Motivo */
             motivo: string;
+        };
+        /** ResolucionEntrada */
+        ResolucionEntrada: {
+            /** Cantidad */
+            cantidad?: number | string | null;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "aceptar" | "rechazar";
+            /** Respuesta */
+            respuesta?: string | null;
         };
         /** RespuestaAbastin */
         RespuestaAbastin: {
@@ -8056,6 +8395,72 @@ export interface components {
             /** Referencia Pedido Escrito */
             referencia_pedido_escrito: string;
         };
+        /** SolicitudEntrada */
+        SolicitudEntrada: {
+            /** Cantidad */
+            cantidad: number | string;
+            /** Motivo */
+            motivo: string;
+            /** Producto Id */
+            producto_id?: string | null;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
+            /** Texto Producto */
+            texto_producto?: string | null;
+        };
+        /** SolicitudSucursalSalida */
+        SolicitudSucursalSalida: {
+            /** Cantidad */
+            cantidad: number;
+            /** Codigo */
+            codigo: string | null;
+            /**
+             * Creado En
+             * Format: date-time
+             */
+            creado_en: string;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Estado */
+            estado: string;
+            /** Estado Texto */
+            estado_texto: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Linea Id */
+            linea_id: string | null;
+            /** Linea Revision */
+            linea_revision: number | null;
+            /** Motivo */
+            motivo: string;
+            /** Orden Compra Id */
+            orden_compra_id: string | null;
+            /** Orden Numero */
+            orden_numero: number | null;
+            /** Producto Id */
+            producto_id: string | null;
+            /** Respuesta */
+            respuesta: string | null;
+            /** Resuelta En */
+            resuelta_en: string | null;
+            /** Revision */
+            revision: number;
+            /** Sucursal */
+            sucursal: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
+            /** Texto Producto */
+            texto_producto: string | null;
+        };
         /** StockSalida */
         StockSalida: {
             /** Datos */
@@ -8177,6 +8582,7 @@ export interface components {
             multiplo: number;
             /** Nivel Objetivo */
             nivel_objetivo: number;
+            no_reponer?: components["schemas"]["NoReponerMarca"] | null;
             /** Origen Politica */
             origen_politica?: string | null;
             /** Plazo Dias */
@@ -10229,6 +10635,175 @@ export interface operations {
             };
         };
     };
+    listar_calzadas_api_v1_compras_calzadas_get: {
+        parameters: {
+            query?: {
+                estado?: ("pendiente" | "en_orden" | "entregada" | "anulada") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraCalzadaSalida"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    crear_calzada_api_v1_compras_calzadas_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalzadaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraCalzadaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agregar_calzada_api_v1_compras_calzadas__calzada_id__agregar_a_orden_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                calzada_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraCalzadaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anular_calzada_api_v1_compras_calzadas__calzada_id__anular_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                calzada_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraCalzadaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    entregar_calzada_api_v1_compras_calzadas__calzada_id__entregada_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                calzada_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EntregaEntrada"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraCalzadaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ver_compras_por_linea_api_v1_compras_lineas_get: {
         parameters: {
             query?: never;
@@ -11576,6 +12151,35 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deshacer_no_reponer_api_v1_no_reponer__politica_id__deshacer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                politica_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -14192,6 +14796,72 @@ export interface operations {
             };
         };
     };
+    ver_no_reponer_api_v1_productos__producto_id__no_reponer_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                producto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoReponerMarca"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marcar_no_reponer_api_v1_productos__producto_id__no_reponer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                producto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoReponerEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoReponerMarca"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     confirmar_api_v1_proveedor_pedido_confirmar_post: {
         parameters: {
             query?: never;
@@ -15019,6 +15689,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimulacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_solicitudes_api_v1_solicitudes_sucursal_get: {
+        parameters: {
+            query?: {
+                estado?: ("pendiente" | "aceptada" | "rechazada") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudSucursalSalida"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    crear_solicitud_api_v1_solicitudes_sucursal_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SolicitudEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudSucursalSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolver_solicitud_api_v1_solicitudes_sucursal__pedido_id__resolver_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                pedido_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolucionEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudSucursalSalida"];
                 };
             };
             /** @description Validation Error */

@@ -44,7 +44,35 @@ it("una sola cantidad (la editable), sin columna «Cambio» vacía y con rótulo
   expect(cabeceras).toEqual(["Código", "Descripción", "Costo", "Total", "Cantidad y motivo"]);
   expect(doc.querySelector('label[for="cant-l1"]')?.className).toBe("rotulo-movil");
   expect(doc.querySelector('label[for="cant-l1"]')?.textContent).toBe("Cantidad de AR-1");
-  expect(doc.querySelector<HTMLInputElement>("#mot-l1")?.placeholder).toBe("Motivo del cambio");
+  expect(doc.querySelector<HTMLInputElement>("#mot-l1")?.placeholder).toBe("Motivo (opcional)");
+});
+
+it("las líneas calzadas y los pedidos de sucursal van en «Para clientes y sucursales», con su etiqueta y Aceptar/Rechazar", async () => {
+  const calzada = {
+    ...LINEA, id: "l2", cantidad: 3, cantidad_sugerida: null, tipo_linea: "calzada",
+    calzadas: [{ id: "c1", referencia_cliente: "COT-77", necesita_para: "2026-12-20", cantidad: 3, estado: "en_orden" }],
+  };
+  const pedido = {
+    ...LINEA, id: "l3", codigo: "B-2", descripcion: "Producto Dos", cantidad: 4, cantidad_sugerida: null, tipo_linea: "pedido_sucursal",
+    pedidos: [{ id: "s1", revision: 1, motivo: "Lo piden en el mesón", cantidad: 4, estado: "pendiente" }],
+  };
+  const doc = await dibujar([LINEA, calzada, pedido] as (typeof LINEA)[]);
+  const bloque = doc.querySelector('section[aria-labelledby="t-especiales"]');
+  expect(bloque?.querySelector("h2")?.textContent).toBe("Para clientes y sucursales");
+  expect(bloque?.textContent).toContain("Calzada · COT-77 · para el 20-12-2026");
+  expect(bloque?.textContent).toContain("Pedido de sucursal · Lo piden en el mesón");
+  expect([...(bloque?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual(
+    expect.arrayContaining(["Aceptar", "Rechazar"]),
+  );
+  expect(doc.querySelector<HTMLInputElement>("#resp-s1")?.placeholder).toBe("¿Por qué no se compra? Se lo contamos a la sucursal.");
+  expect(doc.body.textContent).toContain("Esta orden tiene pedidos de sucursal sin revisar. Acéptalos o recházalos antes de seguir.");
+  // La tabla de reposición no mezcla las líneas especiales.
+  expect(doc.querySelector('[aria-label="Líneas de la orden"]')?.textContent).not.toContain("COT-77");
+});
+
+it("más del doble de lo sugerido solo avisa", async () => {
+  const doc = await dibujar([{ ...LINEA, cantidad: 100 }]);
+  expect(doc.body.textContent).toContain("Estás pidiendo más del doble de lo que sugiere Abasto. Es tu decisión;");
 });
 
 it("con una línea cambiada aparece «Cambio» con lo sugerido", async () => {

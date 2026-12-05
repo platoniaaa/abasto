@@ -87,9 +87,10 @@ function columnas(editar: boolean, conMarcas: boolean): ColumnaTabla<ProductoFil
       clave: "marcas",
       titulo: "Marcas",
       celda: (p) =>
-        p.es_critico || p.es_estacional_declarado ? (
+        p.es_critico || p.es_estacional_declarado || p.no_reponer ? (
           <span className="chips">
             {p.es_critico && <span className="chip ambar">Crítico</span>}
+            {p.no_reponer && <span className="chip gris">No reponer</span>}
             {p.es_estacional_declarado && (
               <span className="chip neutro">De temporada</span>
             )}
