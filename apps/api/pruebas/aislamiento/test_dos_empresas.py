@@ -272,6 +272,7 @@ _TABLAS_ENCARGADO = (
     "foto_stock",
     "membresia_sucursal",
     "orden_compra",
+    "orden_compra_pregunta_recepcion",
     "politica_asignada",
     "recepcion",
     "resultado_motor",

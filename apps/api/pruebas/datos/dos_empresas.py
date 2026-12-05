@@ -202,7 +202,7 @@ def _motor(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
 
 
 def _compras(con: Con, e: EmpresaDelConjunto, n: int) -> None:
-    """Una OC enviada por sucursal, con su línea, su recepción y la línea de la recepción."""
+    """Una OC enviada por sucursal, con su línea, su recepción, la línea de la recepción y su pregunta de recepción."""
     producto, proveedor = _producto(con, e), _proveedor(con, e)
     for i, sucursal in enumerate(e.sucursales, start=1):
         oc = _uno(
@@ -234,6 +234,11 @@ def _compras(con: Con, e: EmpresaDelConjunto, n: int) -> None:
             "INSERT INTO abasto.recepcion_linea (empresa_id, recepcion_id, orden_compra_linea_id, producto_id, cantidad) "
             "VALUES (%s, %s, %s, %s, 4)",
             (e.id, recepcion, linea, producto),
+        )
+        con.execute(
+            "INSERT INTO abasto.orden_compra_pregunta_recepcion (empresa_id, orden_compra_id, sucursal_id, primera_pregunta_dia, "
+            "ultimo_aviso_dia, avisos_enviados) VALUES (%s, %s, %s, current_date, current_date, 1)",
+            (e.id, oc, sucursal),
         )
 
 
@@ -468,7 +473,9 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("venta", "foto_stock"), _movimientos),
     **dict.fromkeys(("corrida_motor", "resultado_motor", "ajuste_manual", "resultado_traslado"), _motor),
     **dict.fromkeys(("comprometido", "producto_equivalencia", "politica_asignada", "configuracion_motor"), _entradas_motor),
-    **dict.fromkeys(("orden_compra", "orden_compra_linea", "recepcion", "recepcion_linea"), _compras),
+    **dict.fromkeys(
+        ("orden_compra", "orden_compra_linea", "recepcion", "recepcion_linea", "orden_compra_pregunta_recepcion"), _compras
+    ),
     **dict.fromkeys(("conversacion", "mensaje", "consumo_ia", "reserva_ia"), _conversaciones),
     **dict.fromkeys(("traslado", "traslado_linea", "traslado_recepcion"), _traslados),
     **dict.fromkeys(("carga_previa", "carga_parte", "mapeo_columna"), _cargas_previas),
