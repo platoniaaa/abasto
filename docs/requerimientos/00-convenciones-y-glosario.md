@@ -449,6 +449,7 @@ Las definiciones precisas (fórmulas) son de 03. Aquí va el significado común 
 | Término | Definición |
 |---|---|
 | Orden de compra (OC) | Pedido a un proveedor para una sucursal de destino |
+| Formato para tu sistema | Columnas, separadores y fechas con que Abasto entrega las OC aprobadas para cargarlas en el sistema de compras o contabilidad de la pyme (04 RF-COM-035) |
 | Unidad de compra y factor | Unidad en que vende el proveedor (por ejemplo, caja de 12) y cuántas unidades base trae |
 | MOQ | Mínimo de compra por producto, en unidades base |
 | Múltiplo | Cantidad por caja o empaque en que hay que pedir, en unidades base |
@@ -797,6 +798,7 @@ Estas transiciones, igual que las de §6.1 a §6.7, son las que 07 siembra en `t
 | Lógica de red: compra por escalón, reparto, traslados sugeridos | No (apagada) | Sí | 1 | 03 |
 | Sugerencias con explicación, filtros, ajuste manual, reglas recurrentes | Sí | Sí | 1 | 04 |
 | OC con ciclo completo: armado, aprobación, PDF, Excel, correo, recepción, atraso | Sí | Sí | 1 | 04 |
+| OC en formato para tu sistema (CSV, Excel o JSON; una o varias) y su formato configurable | Sí | Sí | 1 | 04 |
 | Documento de traslado | No | Sí | 1 | 04 |
 | Indicadores, línea base, modo sombra, adherencia | Sí | Sí | 1 | 04 |
 | Abastin como asesor de configuración | Sí con tope | Sí con tope | 1 | 05 |
@@ -1102,6 +1104,8 @@ Vista de alto nivel; el detalle es de 01. "Sus sucursales" = las asignadas al En
 | Crear y editar OC, pedir aprobación | No | Sí | Sí | No |
 | Aprobar OC | No | Sí | No | No |
 | Enviar OC aprobada (PDF, Excel, correo) | No | Sí | Sí [PROPUESTA] | No |
+| Descargar OC para su sistema (una o varias) | No | Sí | Sí | Sus sucursales |
+| Cambiar el formato de OC para su sistema | Con acceso de lectura y escritura | Sí | No | No |
 | Registrar recepciones y confirmar recepciones inferidas | No | Sí | Sí [PROPUESTA] | Sus sucursales (destino) |
 | Cerrar saldo o anular OC | No | Sí | Cerrar saldo; anular sus OC no enviadas [PROPUESTA] | No |
 | Crear traslados | No | Sí | Sí [PROPUESTA] | No |

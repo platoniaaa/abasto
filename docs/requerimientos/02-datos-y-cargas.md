@@ -149,6 +149,7 @@ Maestros (producto, proveedor, producto × proveedor, códigos equivalentes, cal
   6. **CA6 (ubicuo).** La ficha del proveedor (`/datos/proveedores/{id}`) debe mostrar sus condiciones, sus días de pedido por sucursal (RF-DAT-017), sus productos con condiciones de compra y la fuente de su plazo según 03 (medido, declarado o por defecto, con el número de recepciones).
   7. **CA7 (por estado).** Mientras el usuario sea Comprador, Abasto debe mostrar el proveedor sin acciones de edición de sus condiciones.
   8. **CA8 (ubicuo).** Abasto debe guardar en cada proveedor, editables por el Administrador, `entrega_solo_en_central` (el proveedor despacha solo a la bodega central; lo usa 03 en el Paso 12, plan Pago) y `es_pedido_agrupado` (la pyme junta todo lo del proveedor en una sola OC; lo usa 03 en el Paso 8), ambos con valor por defecto "no".
+  9. **CA9 (ubicuo).** Abasto debe guardar el `rut` del proveedor (opcional) desde la ficha ("RUT (opcional)", con "Revisa el RUT: no es válido." si no cumple el dígito verificador) o desde el archivo de proveedores (columna "RUT proveedor"; una columna "RUT" sola se guarda también como RUT cuando es válido), sin borrar uno guardado cuando la fila no lo trae; lo usa el archivo para el sistema de la pyme (04 RF-COM-035).
 - **Fuentes:** [ESP Recorrido 2]; [EXP §4.8 regla 5]; [EXP §7.5]; [EXP §11 preguntas 22 a 25]; 00 §9 (configurar proveedores: Administrador).
 - **Relacionados:** entidad `proveedor`; RF-DAT-017; 03 (plazo vigente).
 
@@ -164,6 +165,7 @@ Maestros (producto, proveedor, producto × proveedor, códigos equivalentes, cal
   5. **CA5 (ubicuo).** Abasto debe registrar la advertencia `MOQ_NO_MULTIPLO` cuando MOQ > 0, múltiplo > 1 y el MOQ no es múltiplo del múltiplo, y la advertencia `MULTIPLO_NO_CALZA_FACTOR` cuando f > 1 y el múltiplo no es múltiplo de f.
   6. **CA6 (por evento).** Cuando un archivo de productos trae `proveedor_principal` y no existe el producto × proveedor, Abasto debe crearlo con los valores por defecto de CA1 y `es_principal` = sí.
   7. **CA7 (ubicuo).** Abasto debe mostrar en la ficha del producto, por proveedor, "Se compra en {unidad_compra} de {f} {unidad_base}; mínimo {moq}; múltiplo {multiplo}; costo ${costo} por {unidad_compra}".
+  8. **CA8 (por evento).** Cuando un archivo de productos trae la columna "Código en el proveedor" (también "SKU del proveedor", "Código producto proveedor" o "Código artículo proveedor"; a lo más 60 caracteres), Abasto debe guardarla como `codigo_proveedor` del producto × proveedor principal, y conservar el código anterior solo si el proveedor no cambió y la fila no lo trae; lo usa el archivo para el sistema de la pyme (04 RF-COM-035).
 - **Fuentes:** [ESP Motor]; [EXP §7.7] (factor por producto × proveedor, versionado por fecha); [EXP §9.5]; [EXP §13.2 punto 3] (plazo buscado por el proveedor deducido); [PMC §2.3].
 - **Relacionados:** entidad `producto_proveedor`; RF-DAT-001; 03 (redondeo); 04 (líneas de OC).
 
