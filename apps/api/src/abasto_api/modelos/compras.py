@@ -25,7 +25,7 @@ from sqlalchemy.types import TIMESTAMP
 
 from abasto_api.modelos.base import Base
 from abasto_api.modelos.bloques import BloqueAutoriaEditable, BloqueAutoriaInsercion, BloqueBorradoLogico, BloqueEmpresa
-from abasto_api.modelos.tipos import CANTIDAD, CORREO, DIAS_HABILES, FRACCION, MONTO_CLP
+from abasto_api.modelos.tipos import CANTIDAD, CORREO, DIAS_HABILES, FRACCION, MONTO_CLP, RUT
 
 _UUID_AUTOMATICO = text("gen_random_uuid()")
 _AHORA = text("now()")
@@ -89,6 +89,8 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
     """Días ISO en que despacha (1 = lunes). Solo informativo en la ficha (confianza T3)."""
     forma_envio: Mapped[str | None] = mapped_column(Text)
     """`despacho` (lo traen) o `retiro` (lo vas a buscar)."""
+    rut: Mapped[str | None] = mapped_column(RUT)
+    """El RUT del proveedor (opcional): sale en las OC «para tu sistema»."""
 
 
 class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
@@ -150,6 +152,10 @@ class ProductoProveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogic
         CheckConstraint("moq >= 0", name="moq_no_negativo"),
         CheckConstraint("multiplo > 0", name="multiplo_positivo"),
         CheckConstraint("factor > 0", name="factor_positivo"),
+        CheckConstraint(
+            "length(codigo_proveedor) BETWEEN 1 AND 60 AND codigo_proveedor = btrim(codigo_proveedor)",
+            name="codigo_proveedor_formato",
+        ),
         Index(
             "uq_producto_proveedor_principal",
             "empresa_id",
@@ -170,6 +176,8 @@ class ProductoProveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogic
     factor: Mapped[Decimal | None] = mapped_column(CANTIDAD)
     unidad_compra: Mapped[str | None] = mapped_column(Text)
     costo_compra_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    codigo_proveedor: Mapped[str | None] = mapped_column(Text)
+    """El código del producto en el proveedor (02 RF-DAT-014): sale en las OC «para tu sistema»."""
 
 
 class Venta(BloqueEmpresa, Base):

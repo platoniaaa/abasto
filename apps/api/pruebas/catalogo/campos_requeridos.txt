@@ -228,3 +228,9 @@ suscripcion_push.endpoint
 suscripcion_push.clave_p256dh
 suscripcion_push.clave_auth
 suscripcion_push.expira_en
+
+# Bloque 5 (OC en formato para tu sistema; revisión d5f7a9c1e3b6)
+empresa.formato_oc_sistema
+empresa.formato_oc_sistema_revision
+proveedor.rut
+producto_proveedor.codigo_proveedor
