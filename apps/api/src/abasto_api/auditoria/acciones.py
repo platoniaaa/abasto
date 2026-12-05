@@ -84,6 +84,7 @@ class Accion(StrEnum):
     ORDEN_COMPRA_ENVIADA = "orden_compra.enviada"
     ORDEN_COMPRA_CERRADA_CON_FALTANTE = "orden_compra.cerrada_con_faltante"
     RECEPCION_REGISTRADA = "recepcion.registrada"
+    ORDEN_COMPRA_RECEPCION_RESPONDIDA = "orden_compra.recepcion_respondida"
     ORDEN_COMPRA_ANULADA = "orden_compra.anulada"
     ORDEN_COMPRA_SEGUIMIENTO_ENVIADO = "orden_compra.seguimiento_enviado"
     ORDEN_COMPRA_CORREO_REBOTADO = "orden_compra.correo_rebotado"
@@ -241,6 +242,7 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.ORDEN_COMPRA_ENVIADA: "Marcó como enviada una orden de compra",
     Accion.ORDEN_COMPRA_CERRADA_CON_FALTANTE: "Cerró una orden de compra con faltante",
     Accion.RECEPCION_REGISTRADA: "Registró una recepción",
+    Accion.ORDEN_COMPRA_RECEPCION_RESPONDIDA: "Respondió si llegó un pedido",
     Accion.ORDEN_COMPRA_ANULADA: "Anuló una orden de compra",
     Accion.ORDEN_COMPRA_SEGUIMIENTO_ENVIADO: "Envió al proveedor el correo de seguimiento de una orden de compra atrasada",
     Accion.ORDEN_COMPRA_CORREO_REBOTADO: "El correo de una orden de compra al proveedor rebotó",

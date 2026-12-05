@@ -31,6 +31,8 @@ ACCIONES_DE_04 = frozenset(
         "proveedor.correo_cambiado",
         "abastin.revision_hecha",
         "recepcion.registrada",
+        # Pregunta diaria de recepción (04 RF-COM-035, decisión del fundador del 05-12-2026).
+        "orden_compra.recepcion_respondida",
         # Aprobación por canal y precios visibles (05 §3.15.2 y 01 §6.4, decisiones del fundador del 18-11-2026).
         "abastin.aprobacion_configurada",
         "abastin.aprobacion_por_canal",

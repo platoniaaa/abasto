@@ -1,0 +1,117 @@
+"""Las reglas puras de la pregunta diaria de recepción (04 RF-COM-035; compras/recepcion_insistente.py)."""
+
+from datetime import date
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+
+from abasto_api.compras import recepcion_insistente as ri
+from abasto_api.compras.ordenes import LineaRecibida
+from abasto_api.errores import ErrorAbasto
+from abasto_motor.calendario import Calendario
+
+LUNES = date(2026, 12, 7)
+MARTES = date(2026, 12, 8)  # feriado (Inmaculada Concepción) en el calendario de prueba
+MIERCOLES = date(2026, 12, 9)
+JUEVES = date(2026, 12, 10)
+VIERNES = date(2026, 12, 11)
+SABADO = date(2026, 12, 12)
+LUNES_SIGUIENTE = date(2026, 12, 14)
+CAL = Calendario(feriados={MARTES: "nacional"})
+
+
+def _linea(codigo: str, saldo: str) -> ri.LineaSaldo:
+    return ri.LineaSaldo(uuid4(), codigo, f"Producto {codigo}", "unidad", Decimal(saldo))
+
+
+def test_fecha_efectiva_prioriza_lo_que_dijo_la_persona_luego_el_proveedor_luego_la_linea_y_al_final_el_respaldo() -> None:
+    a, b, c, d = date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3), date(2026, 12, 4)
+    assert ri.fecha_efectiva(a, b, c, d) == a
+    assert ri.fecha_efectiva(None, b, c, d) == b
+    assert ri.fecha_efectiva(None, None, c, d) == c
+    assert ri.fecha_efectiva(None, None, None, d) == d
+    assert ri.fecha_efectiva(None, None, None, None) is None
+
+
+def test_toca_preguntar_hoy_o_si_ya_paso_y_no_antes() -> None:
+    assert ri.toca_preguntar(LUNES, LUNES)
+    assert ri.toca_preguntar(date(2026, 12, 1), LUNES)
+    assert not ri.toca_preguntar(MIERCOLES, LUNES)
+    assert not ri.toca_preguntar(None, LUNES)
+
+
+def test_dia_de_insistencia_cuenta_dias_habiles_de_la_sucursal() -> None:
+    assert ri.dia_insistencia(CAL, LUNES, LUNES) == 1
+    assert ri.dia_insistencia(CAL, LUNES, MIERCOLES) == 2  # el martes es feriado
+    assert ri.dia_insistencia(CAL, LUNES, JUEVES) == 3
+    assert ri.dia_insistencia(CAL, LUNES, LUNES_SIGUIENTE) == 5
+
+
+def test_avisa_un_dia_habil_una_sola_vez_y_corta_en_cinco() -> None:
+    assert ri.debe_avisar(CAL, LUNES, None, 0)
+    assert not ri.debe_avisar(CAL, SABADO, None, 0)  # no hábil
+    assert not ri.debe_avisar(CAL, MARTES, LUNES, 1)  # feriado
+    assert not ri.debe_avisar(CAL, LUNES, LUNES, 1)  # ya avisó hoy
+    assert ri.debe_avisar(CAL, MIERCOLES, LUNES, 1)
+    assert ri.debe_avisar(CAL, VIERNES, JUEVES, 4)
+    assert not ri.debe_avisar(CAL, LUNES_SIGUIENTE, VIERNES, ri.MAX_AVISOS)
+
+
+def test_escala_al_comprador_y_al_administrador_desde_el_tercer_dia_o_sin_encargado() -> None:
+    assert not ri.escalar(1, hay_encargado=True)
+    assert not ri.escalar(2, hay_encargado=True)
+    assert ri.escalar(3, hay_encargado=True)
+    assert ri.escalar(1, hay_encargado=False)
+
+
+def test_alerta_fija_y_dias_sin_confirmar_en_dias_corridos() -> None:
+    assert not ri.alerta_fija(4)
+    assert ri.alerta_fija(5)
+    assert ri.dias_sin_confirmar(None, LUNES) == 0
+    assert ri.dias_sin_confirmar(LUNES, LUNES_SIGUIENTE) == 7
+
+
+def test_siguiente_dia_habil_no_es_hoy_aunque_hoy_sea_habil() -> None:
+    assert ri.siguiente_dia_habil(CAL, LUNES) == MIERCOLES  # salta el feriado
+    assert ri.siguiente_dia_habil(CAL, VIERNES) == LUNES_SIGUIENTE
+    assert ri.siguiente_dia_habil(CAL, SABADO) == LUNES_SIGUIENTE
+
+
+def test_textos_exactos_de_la_pregunta_y_del_aviso() -> None:
+    assert ri.texto_pregunta(12, "Ferretería Sur", "Casa matriz") == "¿Llegó el pedido N.º 12 de Ferretería Sur a Casa matriz?"
+    assert (
+        ri.texto_pregunta(12, "Ferretería Sur", "Casa matriz", "confirmar_inferida")
+        == "¿Confirmas que llegó el pedido N.º 12 de Ferretería Sur a Casa matriz?"
+    )
+    pregunta = ri.texto_pregunta(12, "Ferretería Sur", "Casa matriz")
+    assert ri.texto_aviso(pregunta, 2, 1) == pregunta
+    assert ri.texto_aviso(pregunta, 3, 3) == f"{pregunta} Lleva 3 días sin respuesta."
+    assert ri.texto_fecha(date(2026, 12, 9)) == "09-12-2026"
+
+
+def test_llego_completo_recibe_el_saldo_de_cada_linea_con_saldo() -> None:
+    a, b = _linea("A1", "48"), _linea("B1", "0")
+    assert ri.lineas_completo([a, b]) == [LineaRecibida(a.linea_id, Decimal("48"))]
+
+
+def test_llego_parcial_exige_una_cantidad_y_no_mas_de_lo_que_faltaba() -> None:
+    a, b = _linea("A1", "10"), _linea("B1", "4")
+    with pytest.raises(ErrorAbasto) as vacio:
+        ri.validar_parcial([a, b], [LineaRecibida(a.linea_id, Decimal(0))])
+    assert vacio.value.mensaje == 'Indica al menos una cantidad recibida o elige "No ha llegado".'
+    with pytest.raises(ErrorAbasto) as demas:
+        ri.validar_parcial([a, b], [LineaRecibida(b.linea_id, Decimal("4.5"))])
+    assert demas.value.mensaje == "En B1 llegaron más unidades de las que faltaban (4). Revisa la cantidad."
+    ok = ri.validar_parcial([a, b], [LineaRecibida(a.linea_id, Decimal(3)), LineaRecibida(b.linea_id, Decimal(0))])
+    assert ok == [LineaRecibida(a.linea_id, Decimal(3))]
+
+
+def test_no_ha_llegado_ofrece_el_seguimiento_solo_atrasada_y_a_quien_puede_enviar() -> None:
+    assert ri._cola_no_llego(atrasada=True, puede_enviar=True) == (ri.TEXTO_OFERTA_SEGUIMIENTO, True)
+    assert ri._cola_no_llego(atrasada=False, puede_enviar=True) == (ri.TEXTO_SIN_ATRASO, False)
+    assert ri._cola_no_llego(atrasada=True, puede_enviar=False) == (ri.TEXTO_ENCARGADO, False)
+
+
+async def test_hoy_no_hay_recepciones_inferidas_que_confirmar() -> None:
+    assert await ri.inferidas_pendientes(None, [uuid4()]) == {}  # type: ignore[arg-type]
