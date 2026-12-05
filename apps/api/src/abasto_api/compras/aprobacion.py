@@ -6,7 +6,8 @@ uso con vencimiento. Responder «dale» por ese enlace aprueba con el mismo cont
 persona, `ordenes_compra.aprobar`, que sea una de las aprobadoras y la misma marca `confirmacion = "dale"`. La RLS de
 `orden_compra` hace que un enlace de otra empresa no se encuentre. Nada sale al proveedor sin esa aprobación.
 
-Se guarda solo el SHA-256 del token; aprobar o rechazar lo borra, así que un enlace usado no vuelve a servir.
+Se guarda solo el SHA-256 del token; cualquier respuesta por el enlace («dale», «Ahora no» o el «dale» de quien solo pide la
+aprobación) lo borra, así que un enlace usado no vuelve a servir.
 """
 
 import hashlib
@@ -255,6 +256,10 @@ class Aviso:
     """«¿Envío la orden a X por $Y (n productos)?», con el prefijo de la re-pregunta si corresponde (`compras.preguntas`)."""
     token_ahora_no: str | None = None
     """El enlace «Ahora no» de un solo uso de la pregunta (correo)."""
+    aprueba: bool = True
+    """Si la persona aprueba; si no, su «dale» solo pide el visto bueno de un Administrador (el texto lo dice)."""
+    envia: bool = True
+    """Si «dale» sale al proveedor (plan con envío y proveedor sin portal)."""
 
 
 def avisos_de(preguntas: Sequence[Any]) -> list[Aviso]:
@@ -275,6 +280,8 @@ def avisos_de(preguntas: Sequence[Any]) -> list[Aviso]:
             p.canal_proveedor,
             p.texto,
             p.token_ahora_no,
+            p.aprueba,
+            p.envia,
         )
         for p in preguntas
         if p.canal in ("correo", "whatsapp", "teams") and p.token_aprobar
@@ -332,6 +339,16 @@ async def buscar_enlace(sesion: AsyncSession, token: str, usuario_id: UUID) -> E
     return EnlaceVigente(fila.id, fila.numero, fila.proveedor, comprador.texto_clp(fila.monto_total_clp))
 
 
+async def _quemar_si_no_aprobo(sesion: AsyncSession, hecho: Any) -> None:
+    """El enlace de la orden es de un solo uso con cualquier respuesta, no solo con «dale» (que ya lo quema al aprobar).
+
+    «Ahora no» o el «dale» de quien no aprueba (pide la aprobación) también lo dejan sin efecto: el mismo enlace, reenviado o
+    vuelto a abrir, no sirve para aprobar después. El día siguiente Abasto deja uno nuevo si vuelve a preguntar.
+    """
+    if hecho.respuesta != "dale":
+        await comprador.quemar_enlace(sesion, hecho.orden_id)
+
+
 Resuelta = Literal["aprobada", "pospuesta", "aprobacion_pedida"]
 _RESUELTA: Final[dict[str, Resuelta]] = {"dale": "aprobada", "pidio_aprobacion": "aprobacion_pedida", "ahora_no": "pospuesta"}
 
@@ -374,6 +391,7 @@ async def responder(
         texto_libre=texto_libre,
         canal=canal,
     )
+    await _quemar_si_no_aprobo(sesion, hecho)
     return _RESUELTA[hecho.respuesta], hecho.envio, enlace
 
 
@@ -497,4 +515,5 @@ async def responder_por_aviso(
         puede_aprobar=puede_aprobar,
         canal=canal,
     )
+    await _quemar_si_no_aprobo(sesion, hecho)
     return _RESUELTA[hecho.respuesta], hecho.envio, enlace

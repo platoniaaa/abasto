@@ -183,11 +183,12 @@ def test_canal_correo_manda_el_enlace_al_aprobador(cuentas: Any) -> None:
     avisos = [c for c in cuentas.correos() if c["tipo"] == "abastin_aprobacion"]
     assert len(avisos) == 2
     assert {c["destinatario"] for c in avisos} == {"canal4@abasto.test"}
-    # Cada pregunta trae sus tres respuestas: «Dale, envíala», «Quiero ajustarla» y «Ahora no».
+    # Cada pregunta trae sus tres respuestas: «Dale, envíala», «Quiero ajustarla» (con el enlace de la pregunta, para que quede
+    # anotada) y «Ahora no».
     assert all(e.startswith("http") for c in avisos for e in c["enlaces"])
     assert all(
         any("/aprobar/" in e for e in c["enlaces"])
-        and any("/ordenes/" in e for e in c["enlaces"])
+        and any("/ajustar/" in e for e in c["enlaces"])
         and any("/ahora-no/" in e for e in c["enlaces"])
         for c in avisos
     )

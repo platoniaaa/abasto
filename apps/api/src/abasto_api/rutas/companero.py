@@ -7,6 +7,8 @@
 - `POST /abastin/ahora_no/enlace` con `{token}` en el cuerpo: qué pregunta trae el enlace «Ahora no» del correo (solo lee).
 - `POST /abastin/ahora_no/responder`: «Ahora no» desde ese enlace, con su motivo. El enlace es de un solo uso, de la persona a la
   que se le preguntó, y vence a las 48 horas.
+- `POST /abastin/ajustar/responder`: «Quiero ajustarla» desde el mismo enlace del correo: queda anotada (Abasto no vuelve a
+  preguntar mañana como si nadie hubiera respondido) y devuelve el borrador. Mismas reglas: un solo uso, de la persona y vence.
 
 Los números salen de la OC que armó el motor; los textos, de plantillas (`compras.preguntas`). La IA no interviene.
 """
@@ -134,5 +136,16 @@ async def responder_ahora_no(solicitud: Request, cuerpo: AhoraNoEntrada) -> Preg
     async with abrir_transaccion(solicitud, identidad) as sesion:
         hecho = await preguntas.responder_por_token(
             sesion, cuerpo.token, identidad.usuario_id, cuerpo.motivo, cuerpo.texto, puede_aprobar(identidad)
+        )
+    return await _salida(solicitud, identidad, hecho)
+
+
+@enrutador.post("/abastin/ajustar/responder", response_model=PreguntaRespuestaSalida, dependencies=_EDITAR)
+async def responder_ajustar(solicitud: Request, cuerpo: EnlaceAhoraNoEntrada) -> PreguntaRespuestaSalida:
+    """«Quiero ajustarla» desde el enlace del correo: queda anotada, de un solo uso y vence; la orden no cambia."""
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        hecho = await preguntas.responder_por_token(
+            sesion, cuerpo.token, identidad.usuario_id, None, None, puede_aprobar(identidad), respuesta="ajustar"
         )
     return await _salida(solicitud, identidad, hecho)

@@ -154,6 +154,23 @@ async def _de_la_orden(motor: AsyncEngine, pendientes: list[_Pendiente], numero:
     return elegidos
 
 
+def una_por_orden(pendientes: list[_Pendiente]) -> list[_Pendiente]:
+    """Un aviso por persona y OC: la re-pregunta del día siguiente deja otro aviso vigente de la misma orden (05 RF-ABA-153).
+
+    Los dos son de la misma persona y la misma OC, así que da lo mismo cuál se marca: la respuesta escrita («dale 12») no queda
+    «ambigua» por eso. Sigue siéndolo el mismo número de OC en dos empresas, o en dos personas, que se responden con el botón o en
+    la app.
+    """
+    vistos: set[tuple[UUID, UUID, UUID]] = set()
+    salida = []
+    for p in pendientes:
+        clave = (p.empresa_id, p.usuario_id, p.orden_id)
+        if clave not in vistos:
+            vistos.add(clave)
+            salida.append(p)
+    return salida
+
+
 async def procesar(solicitud: Request, respuesta: Respuesta, correo: AdaptadorCorreo | None = None) -> Resultado:
     """Aplica una respuesta entrante; devuelve qué pasó (para contar, nunca para el registro con datos)."""
     motor = solicitud.app.state.motores.api
@@ -178,7 +195,7 @@ async def procesar(solicitud: Request, respuesta: Respuesta, correo: AdaptadorCo
         if not pendientes:
             return "ya_respondida"
     else:
-        pendientes = await _de_la_orden(motor, pendientes, numero)
+        pendientes = una_por_orden(await _de_la_orden(motor, pendientes, numero))
         if not pendientes:
             return "sin_aviso"
     if len(pendientes) > 1:

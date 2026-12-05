@@ -65,6 +65,19 @@ def _preparada(intento: int) -> preguntas.PreguntaPreparada:
     )
 
 
+def test_sin_envio_pregunta_si_la_aprueba_en_vez_de_si_la_envia() -> None:
+    assert preguntas.texto_pregunta("Ferretería Sur", 100000, 2, envia=False) == (
+        "¿Apruebo la orden a Ferretería Sur por $100.000 (2 productos)?"
+    )
+    assert preguntas.envia(True, "correo") and preguntas.envia(True, "whatsapp")
+    assert not preguntas.envia(False, "correo")  # Gratis: aprobar no la envía
+    assert not preguntas.envia(True, "portal")  # el portal lo carga la persona
+    sin_envio = preguntas.PreguntaPreparada(
+        uuid4(), ORDEN, 12, "Ferretería Sur", Decimal(100000), 2, PRINCIPAL, "Ana", "a@abasto.test", 1, "correo", envia=False
+    )
+    assert sin_envio.texto.startswith("¿Apruebo la orden")
+
+
 def test_la_repregunta_lleva_su_prefijo() -> None:
     assert _preparada(1).texto == "¿Envío la orden a Ferretería Sur por $100.000 (2 productos)?"
     assert _preparada(2).texto.startswith("Te lo pregunto de nuevo: ¿Envío la orden")
@@ -114,10 +127,31 @@ def test_ahora_no_de_hoy_no_vuelve_a_preguntar_y_abre_un_ciclo_nuevo_manana() ->
     assert (manana.preguntar_a, manana.intento, manana.dias_esperando) == ((PRINCIPAL,), 1, 0)
 
 
-def test_dale_o_aprobacion_pedida_cierran_la_pregunta() -> None:
-    for respuesta in ("dale", "pidio_aprobacion"):
-        d = decidir(ORDEN, [Historial(PRINCIPAL, LUNES, 1, respuesta)], PRINCIPAL, REEMPLAZO, MIERCOLES, HABILES)
-        assert (d.preguntar_a, d.motivo) == ((), "cerrada")
+def test_dale_cierra_la_pregunta() -> None:
+    d = decidir(ORDEN, [Historial(PRINCIPAL, LUNES, 1, "dale")], PRINCIPAL, REEMPLAZO, MIERCOLES, HABILES)
+    assert (d.preguntar_a, d.motivo) == ((), "cerrada")
+
+
+ADMIN_A = UUID(int=3)
+ADMIN_B = UUID(int=4)
+
+
+def test_aprobacion_pedida_no_deja_la_orden_parada_pregunta_a_quienes_aprueban() -> None:
+    # El encargado (Comprador) pidió el «dale» el lunes: hoy no se vuelve a preguntar.
+    pedida = [Historial(PRINCIPAL, LUNES, 1, "pidio_aprobacion")]
+    grupo = (ADMIN_A, ADMIN_B)
+    assert decidir(ORDEN, pedida, PRINCIPAL, REEMPLAZO, LUNES, HABILES, grupo).motivo == "respondida_hoy"
+    # Martes: Abasto les pregunta a quienes aprueban.
+    martes = decidir(ORDEN, pedida, PRINCIPAL, REEMPLAZO, MARTES, HABILES, grupo)
+    assert (martes.preguntar_a, martes.intento) == (grupo, 1)
+    # Miércoles, sin respuesta: una re-pregunta a los mismos.
+    con_martes = [*pedida, Historial(ADMIN_A, MARTES, 1), Historial(ADMIN_B, MARTES, 1)]
+    miercoles = decidir(ORDEN, con_martes, PRINCIPAL, REEMPLAZO, MIERCOLES, HABILES, grupo)
+    assert (miercoles.preguntar_a, miercoles.intento) == (grupo, 2)
+    # Jueves: ya no pregunta y avisa que la orden espera (dos días hábiles desde el martes).
+    con_miercoles = [*con_martes, Historial(ADMIN_A, MIERCOLES, 2), Historial(ADMIN_B, MIERCOLES, 2)]
+    jueves = decidir(ORDEN, con_miercoles, PRINCIPAL, REEMPLAZO, MIERCOLES + timedelta(days=1), HABILES, grupo)
+    assert (jueves.preguntar_a, jueves.motivo, jueves.con_espera) == ((), "agotada", True)
 
 
 def test_que_preguntar_decide_por_cada_orden() -> None:
@@ -144,6 +178,14 @@ def test_matutino_con_preguntas_pregunta_en_vez_de_informar() -> None:
     assert "espera tu respuesta hace 2 días" in texto and texto.count("Nada sale al proveedor sin tu «dale».") == 1
     assert "conviene pedir" not in texto
     assert matutino.cuerpo(m).startswith("Tengo una orden lista para tu respuesta:")
+
+
+def test_matutino_por_whatsapp_dice_como_responder_cada_pregunta() -> None:
+    p = matutino.Pregunta(ORDEN, 12, "Ferretería Sur", preguntas.texto_pregunta("Ferretería Sur", 100000, 2))
+    m = _m(preguntas=(p,))
+    assert "Responde «dale 12» o «ahora no 12»." in matutino.cuerpo(m, con_ayuda=True)
+    assert "Responde «dale 12»" in matutino.texto(m, "Ana", con_ayuda=True)
+    assert "Responde" not in matutino.cuerpo(m)  # por correo van los enlaces
 
 
 def test_matutino_sin_preguntas_mantiene_el_texto_de_siempre() -> None:
@@ -210,3 +252,57 @@ def test_canal_efectivo_acotado_por_plan_y_vinculo() -> None:
     assert efectivo(None, "whatsapp", todos, None, "a@b.test") == CanalEfectivo("whatsapp", None)
     assert efectivo("correo", "app", todos, None, None).canal == "app"
     assert efectivo("app", "whatsapp", todos, "+56911112222", "a@b.test").canal == "app"
+
+
+# ------------------------------------------------------------------------------------------- respuestas por canal y correo
+
+
+def test_la_repregunta_no_deja_ambigua_la_respuesta_escrita() -> None:
+    from abasto_api.canales.entrante import _Pendiente, una_por_orden
+
+    empresa, otra_empresa = uuid4(), uuid4()
+    ayer = _Pendiente(uuid4(), empresa, PRINCIPAL, ORDEN, "a")
+    hoy = _Pendiente(uuid4(), empresa, PRINCIPAL, ORDEN, "b")
+    assert una_por_orden([ayer, hoy]) == [ayer]
+    # El mismo número de OC en otra empresa sigue siendo ambiguo.
+    otra = _Pendiente(uuid4(), otra_empresa, PRINCIPAL, uuid4(), "c")
+    assert len(una_por_orden([ayer, hoy, otra])) == 2
+
+
+def test_los_enlaces_del_correo_dicen_lo_que_pasa_y_ajustar_queda_anotado() -> None:
+    from abasto_api.canales import entrega
+
+    web = "https://app.abasto.test"
+    p = matutino.Pregunta(ORDEN, 12, "Ferretería Sur", "¿Envío…?", "tok-aprobar", "tok-pregunta")
+    assert entrega.enlaces_pregunta(web, p) == [
+        ("Dale, envíala", f"{web}/aprobar/tok-aprobar"),
+        ("Quiero ajustarla", f"{web}/ajustar/tok-pregunta"),
+        ("Ahora no", f"{web}/ahora-no/tok-pregunta"),
+    ]
+    comprador = matutino.Pregunta(ORDEN, 12, "Ferretería Sur", "¿Envío…?", "t", "u", aprueba=False)
+    assert entrega.enlaces_pregunta(web, comprador)[0][0] == "Dale, pídele el visto bueno a un Administrador"
+    gratis = matutino.Pregunta(ORDEN, 12, "Ferretería Sur", "¿Apruebo…?", "t", "u", envia=False)
+    assert entrega.enlaces_pregunta(web, gratis)[0][0] == "Dale, apruébala"
+    assert entrega.que_pasa_con_dale(False, True, "correo") == "le pido el «dale» a un Administrador"
+    assert entrega.que_pasa_con_dale(True, False, "correo") == "queda aprobada y después la envías tú desde la orden"
+    assert entrega.que_pasa_con_dale(True, False, "portal").startswith("queda lista para cargarla en el portal")
+    assert entrega.que_pasa_con_dale(True, True, "whatsapp") == "se la envío al proveedor por WhatsApp"
+
+
+def test_resumen_por_correo_un_mensaje_de_la_manana_aunque_el_ciclo_pase_antes() -> None:
+    from abasto_api.trabajos.correos_ciclo import recibe_resumen_por_correo
+
+    de_abasto = (PRINCIPAL, REEMPLAZO)
+    otro = UUID(int=9)
+    # El encargado con correo: su mensaje de la mañana es el de Abasto, aunque la revisión sea más tarde que el ciclo.
+    assert not recibe_resumen_por_correo(PRINCIPAL, "correo", de_abasto, True, set())
+    assert not recibe_resumen_por_correo(REEMPLAZO, "correo", de_abasto, True, set())
+    # Si hoy Abasto no revisa, sí le llega el resumen.
+    assert recibe_resumen_por_correo(PRINCIPAL, "correo", de_abasto, False, set())
+    # Con WhatsApp propio (aunque la empresa elija correo), no por correo.
+    assert not recibe_resumen_por_correo(otro, "whatsapp", de_abasto, True, set())
+    # Quien ya recibió hoy el mensaje de Abasto, no.
+    assert not recibe_resumen_por_correo(otro, "correo", de_abasto, True, {otro})
+    # Otro Administrador con correo, o el encargado «solo en la app»: como antes.
+    assert recibe_resumen_por_correo(otro, "correo", de_abasto, True, set())
+    assert recibe_resumen_por_correo(PRINCIPAL, "app", de_abasto, True, set())

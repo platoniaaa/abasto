@@ -80,6 +80,10 @@ class EnlaceSalida(BaseModel):
     numero: int
     proveedor: str
     monto_texto: str
+    aprueba: bool = True
+    """Si quien abre el enlace aprueba las propuestas (permiso y aprobadores del dueño); si no, su «dale» pide el visto bueno."""
+    envia: bool = True
+    """Si «dale» sale al proveedor (plan con envío y proveedor sin portal); si no, solo queda aprobada."""
 
 
 class RespuestaEntrada(ModeloEntrada):
@@ -235,7 +239,10 @@ async def ver_enlace(solicitud: Request, cuerpo: EnlaceEntrada) -> EnlaceSalida:
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         enlace = await aprobacion.buscar_enlace(sesion, cuerpo.token, identidad.usuario_id)
-    return EnlaceSalida(**enlace.__dict__)
+        aprueba = puede_aprobar(identidad) and await aprobacion.aprueba_propuestas(sesion, identidad.usuario_id)
+        canal_proveedor = await preguntas.canal_proveedor_de(sesion, enlace.orden_id)
+        envia = preguntas.envia(await preguntas.envia_al_proveedor(sesion), canal_proveedor)
+    return EnlaceSalida(**enlace.__dict__, aprueba=aprueba, envia=envia)
 
 
 def puede_aprobar(identidad: ContextoSolicitud) -> bool:
@@ -294,6 +301,8 @@ class PreguntaSalida(BaseModel):
     dias_esperando: int
     puede_aprobar: bool
     """Si es falso, «Dale» solo pide el visto bueno de un Administrador."""
+    envia: bool = True
+    """Si «Dale» sale al proveedor; si es falso (plan sin envío o proveedor con portal), «Dale» solo la aprueba."""
 
 
 class MatutinoSalida(BaseModel):
@@ -325,6 +334,8 @@ async def ver_matutino(solicitud: Request) -> MatutinoSalida:
         config = await aprobacion.leer(sesion)
         abiertas, esperas = await preguntas.abiertas(sesion, identidad.usuario_id)
         aprueba = puede_aprobar(identidad) and await aprobacion.aprueba_propuestas(sesion, identidad.usuario_id)
+        # «te avisa por …»: el canal de esta persona (05 RF-ABA-151), no el de la empresa.
+        mi_canal = (await preferencia.canal_de_persona(sesion, identidad.usuario_id)).canal
     return MatutinoSalida(
         ordenes=resumen.ordenes,
         total_clp=float(resumen.total_clp),
@@ -343,7 +354,7 @@ async def ver_matutino(solicitud: Request) -> MatutinoSalida:
         ],
         texto=matutino.texto(resumen),
         ahorro=resumen.ahorro,
-        canal=config.canal,
+        canal=mi_canal,
         hora=config.hora,
         revisado_en=None if config.ultima_en is None else config.ultima_en.isoformat(),
         preguntas=[
@@ -357,6 +368,7 @@ async def ver_matutino(solicitud: Request) -> MatutinoSalida:
                 texto=p.texto,
                 dias_esperando=p.dias_esperando,
                 puede_aprobar=aprueba,
+                envia=p.envia,
             )
             for p in abiertas
         ],

@@ -4513,6 +4513,16 @@
       },
       "EnlaceSalida": {
         "properties": {
+          "aprueba": {
+            "default": true,
+            "title": "Aprueba",
+            "type": "boolean"
+          },
+          "envia": {
+            "default": true,
+            "title": "Envia",
+            "type": "boolean"
+          },
           "monto_texto": {
             "title": "Monto Texto",
             "type": "string"
@@ -10116,6 +10126,11 @@
             "title": "Dias Esperando",
             "type": "integer"
           },
+          "envia": {
+            "default": true,
+            "title": "Envia",
+            "type": "boolean"
+          },
           "monto_clp": {
             "title": "Monto Clp",
             "type": "number"
@@ -15309,6 +15324,48 @@
           }
         },
         "summary": "Responder Ahora No",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/ajustar/responder": {
+      "post": {
+        "description": "«Quiero ajustarla» desde el enlace del correo: queda anotada, de un solo uso y vence; la orden no cambia.",
+        "operationId": "responder_ajustar_api_v1_abastin_ajustar_responder_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnlaceAhoraNoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreguntaRespuestaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Responder Ajustar",
         "tags": [
           "comprador digital"
         ]

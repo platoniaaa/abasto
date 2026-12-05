@@ -6,18 +6,25 @@ motivo. Una pregunta por orden, persona y día; una re-pregunta al día siguient
 los dos días hábiles. Nada sale al proveedor sin el «dale» de una persona que aprueba.
 """
 
+import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from cuentas.test_aprobacion_canal import _con_correo_pv1, _config, _empresa
-from cuentas.test_canales_b10 import _admin, _boton, _verificar_whatsapp, _webhook, whatsapp  # noqa: F401
+from cuentas.test_canales_b10 import _admin, _boton, _texto, _verificar_whatsapp, _webhook, whatsapp  # noqa: F401
 from cuentas.test_comprador_digital import _bandeja, _por_proveedor, _revisar, encolador  # noqa: F401
 from utiles_correo import EncoladorFalso
 
+from abasto_api.abastin import matutino
+from abasto_api.bd import adaptador
+from abasto_api.bd.adaptador import crear_motores, sesion_de_empresa
 from abasto_api.canales.mensajeria import WhatsAppSimulado
+from abasto_api.claves import ClavesPlataforma
 from abasto_api.compras import servicio
+from abasto_api.trabajos.contexto import contexto_de_trabajo
 
 ENCARGADO = "/api/v1/abastin/encargado"
 MI_CANAL = "/api/v1/abastin/mi_canal"
@@ -37,6 +44,22 @@ def _responder(cuentas: Any, cab: dict[str, str], orden_id: str, respuesta: str,
     return cuentas.cliente.post(
         f"/api/v1/abastin/preguntas/{orden_id}/responder", json=cuerpo, headers={**cab, "Idempotency-Key": str(uuid4())}
     )
+
+
+def _en_empresa(cuentas: Any, empresa: UUID, hacer: Callable[[Any], Awaitable[Any]]) -> Any:
+    """Corre `hacer(sesion)` en una transacción con el contexto de sistema de la empresa, como el trabajador."""
+
+    async def correr() -> Any:
+        motores = crear_motores(cuentas.config, ClavesPlataforma.por_defecto())
+        try:
+            async with sesion_de_empresa(motores.trabajador, contexto_de_trabajo(empresa, "prueba", None)) as sesion:
+                return await hacer(sesion)
+        finally:
+            await motores.api.dispose()
+            await motores.trabajador.dispose()
+
+    with asyncio.Runner(loop_factory=adaptador.fabrica_de_bucle) as ejecutor:
+        return ejecutor.run(correr())
 
 
 def _preguntas(cuentas: Any, empresa: UUID) -> list[tuple[Any, ...]]:
@@ -219,14 +242,17 @@ def test_dale_del_comprador_pide_aprobacion_y_el_del_administrador_envia(
     assert r.status_code == 200, r.text
     assert (r.json()["respuesta"], r.json()["mensaje"]) == ("pidio_aprobacion", "Listo. Le pedí el «dale» a un Administrador.")
     assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=uno["id"]) == "por_aprobar"
-    assert encolador.llamadas == []
+    # Nada sale al proveedor (sí el aviso «orden por aprobar» a los Administradores).
+    assert [x for x in encolador.llamadas if x["tipo"] == "oc_proveedor"] == []
 
     # El Administrador responde «dale»: aprueba y sigue al proveedor con el flujo de siempre.
     r = _responder(cuentas, cab, uno["id"], "dale")
     assert r.status_code == 200, r.text
     assert (r.json()["respuesta"], r.json()["estado_envio"]) == ("dale", "en_cola")
     assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=uno["id"]) == "aprobada"
-    assert [(x["tipo"], x["referencia_id"]) for x in encolador.llamadas] == [("oc_proveedor", UUID(uno["id"]))]
+    assert [(x["tipo"], x["referencia_id"]) for x in encolador.llamadas if x["tipo"] == "oc_proveedor"] == [
+        ("oc_proveedor", UUID(uno["id"]))
+    ]
     assert any(f.accion == "abastin.pregunta_respondida" for f in cuentas.auditoria(empresa))
 
     # «Quiero ajustarla» lleva al borrador; un Encargado de sucursal no responde.
@@ -287,5 +313,154 @@ def test_un_mensaje_de_la_manana_por_persona_y_dia(cuentas: Any, whatsapp: Whats
     assert _revision_diaria(cuentas, tmp_path / "buzon")["fallidas"] == 0
     matutinos = [m for m in whatsapp.leer(empresa) if "Buenos días" in m["texto"]]
     preguntas = [m for m in whatsapp.leer(empresa) if "Si respondes «dale»" in m["texto"]]
-    assert len(matutinos) == 1 and len(preguntas) == 2
+    # Un solo mensaje: las preguntas van dentro, con cómo responderlas por escrito; no salen además sueltas con botones.
+    assert len(matutinos) == 1 and preguntas == []
+    assert matutinos[0]["texto"].count("Responde «dale ") == 2
     assert cuentas.valor("SELECT count(*) FROM abasto.matutino_persona WHERE empresa_id = %(e)s", e=empresa) == 1
+    # La revisión de arriba no vuelve a pasar el mismo día, así que el tope lo prueba `avisos` directo: la segunda vez, nada.
+    assert len(_en_empresa(cuentas, empresa, lambda s: matutino.avisos(s))) == 0
+    cuentas.ejecutar("DELETE FROM abasto.matutino_persona WHERE empresa_id = %(e)s", e=empresa)
+    assert len(_en_empresa(cuentas, empresa, lambda s: matutino.avisos(s))) == 1
+    assert len(_en_empresa(cuentas, empresa, lambda s: matutino.avisos(s))) == 0
+
+
+@pytest.mark.bd
+def test_dale_escrito_no_queda_ambiguo_con_la_repregunta(cuentas: Any, whatsapp: WhatsAppSimulado) -> None:  # noqa: F811
+    empresa, cab = _empresa(cuentas, "Compañero Ocho", "companero8@abasto.test")
+    admin = _admin(cuentas, empresa)
+    _verificar_whatsapp(cuentas, whatsapp, empresa, admin, cab)
+    assert _config(cuentas, cab, canal="whatsapp").status_code == 200
+    _revisar(cuentas, cab)
+    orden_id, numero = cuentas.fila(
+        "SELECT o.id, o.numero FROM abasto.orden_compra o WHERE o.empresa_id = %(e)s "
+        "AND EXISTS (SELECT 1 FROM abasto.aviso_canal a WHERE a.orden_compra_id = o.id) ORDER BY o.numero LIMIT 1",
+        e=empresa,
+    )
+    # La re-pregunta del día siguiente deja otro aviso vigente de la misma orden y la misma persona.
+    cuentas.ejecutar(
+        "INSERT INTO abasto.aviso_canal "
+        "(empresa_id, usuario_id, orden_compra_id, canal, destino_hash, referencia_hash, vence_en) "
+        "SELECT empresa_id, usuario_id, orden_compra_id, canal, destino_hash, md5(random()::text), vence_en "
+        "FROM abasto.aviso_canal WHERE orden_compra_id = %(o)s",
+        o=orden_id,
+    )
+    assert _webhook(cuentas, [_texto(f"dale {numero}")]).json()["aplicados"] == 1
+    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) != "borrador"
+
+
+@pytest.mark.bd
+def test_el_enlace_de_la_orden_es_de_un_solo_uso_con_cualquier_respuesta(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Compañero Nueve", "companero9@abasto.test")
+    assert _config(cuentas, cab, canal="correo").status_code == 200
+    carla = cuentas.persona("carla.companero9@abasto.test", "Carla Compras")
+    cuentas.miembro(empresa, carla, "comprador")
+    cab_c = cuentas.cabeceras(carla, empresa)
+    assert _guardar_encargado(cuentas, cab, carla.usuario_id).status_code == 200
+    _revisar(cuentas, cab)
+    tokens = [
+        e.rsplit("/", 1)[-1]
+        for c in cuentas.correos()
+        if c["tipo"] == "abastin_aprobacion"
+        for e in c["enlaces"]
+        if "/aprobar/" in e
+    ]
+    assert len(tokens) == 2
+    primero, segundo = tokens
+
+    def responder(cabeceras: dict[str, str], token: str, respuesta: str) -> Any:
+        cuerpo = {"token": token, "respuesta": respuesta, "canal": "correo"}
+        if respuesta == "dale":
+            cuerpo["confirmacion"] = "dale"
+        return cuentas.cliente.post("/api/v1/abastin/aprobacion/responder", json=cuerpo, headers=cabeceras)
+
+    # «Ahora no» por el enlace: después el mismo enlace no aprueba (ni reenviado a un Administrador).
+    assert responder(cab_c, primero, "no").status_code == 200
+    assert responder(cab, primero, "dale").status_code == 404
+    # El «dale» de la Compradora pide la aprobación una vez; el mismo enlace no sirve para repetirlo ni para aprobar.
+    r = responder(cab_c, segundo, "dale")
+    assert r.status_code == 200 and r.json()["resultado"] == "aprobacion_pedida"
+    assert responder(cab_c, segundo, "dale").status_code == 404
+    assert responder(cab, segundo, "dale").status_code == 404
+    assert (
+        cuentas.valor(
+            "SELECT count(*) FROM abasto.orden_compra WHERE empresa_id = %(e)s AND estado IN ('aprobada', 'enviada')", e=empresa
+        )
+        == 0
+    )
+
+
+@pytest.mark.bd
+def test_quien_no_es_encargado_no_calla_la_pregunta(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Compañero Diez", "companero10@abasto.test")
+    carla = cuentas.persona("carla.companero10@abasto.test", "Carla Compras")
+    cuentas.miembro(empresa, carla, "comprador")
+    _revisar(cuentas, cab)
+    orden = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]["id"]
+    cab_c = cuentas.cabeceras(carla, empresa)
+    # Carla no es encargada ni reemplazo y Abasto no le preguntó: no puede responder «Ahora no» ni «Quiero ajustarla».
+    assert _responder(cuentas, cab_c, orden, "ahora_no").status_code == 403
+    assert _responder(cuentas, cab_c, orden, "ajustar").status_code == 403
+    assert orden in {p["orden_id"] for p in cuentas.cliente.get(MATUTINO, headers=cab).json()["preguntas"]}
+    # La encargada sí.
+    assert _responder(cuentas, cab, orden, "ahora_no").status_code == 200
+
+
+@pytest.mark.bd
+def test_aprobacion_pedida_se_le_pregunta_a_quien_aprueba_al_dia_siguiente(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Compañero Once", "companero11@abasto.test")
+    admin = _admin(cuentas, empresa)
+    carla = cuentas.persona("carla.companero11@abasto.test", "Carla Compras")
+    cuentas.miembro(empresa, carla, "comprador")
+    cab_c = cuentas.cabeceras(carla, empresa)
+    assert _guardar_encargado(cuentas, cab, carla.usuario_id).status_code == 200
+    _revisar(cuentas, cab)
+    orden = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]["id"]
+    r = _responder(cuentas, cab_c, orden, "dale")
+    assert r.status_code == 200 and r.json()["respuesta"] == "pidio_aprobacion"
+    # Repetir el «dale» no vuelve a pedir la aprobación.
+    assert _responder(cuentas, cab_c, orden, "dale").status_code == 409
+    # Al día siguiente Abasto le pregunta al Administrador que aprueba (la encargada no aprueba).
+    cuentas.ejecutar("UPDATE abasto.pregunta_compra SET dia = dia - 1 WHERE empresa_id = %(e)s", e=empresa)
+    _revisar(cuentas, cab)
+    nuevas = [f for f in _preguntas(cuentas, empresa) if str(f[0]) == orden and f[2] == servicio.hoy()]
+    assert [(f[1], f[3]) for f in nuevas] == [(admin.usuario_id, 1)]
+    tarjeta = cuentas.cliente.get(MATUTINO, headers=cab).json()
+    assert orden in {p["orden_id"] for p in tarjeta["preguntas"]}
+    assert orden not in {p["orden_id"] for p in cuentas.cliente.get(MATUTINO, headers=cab_c).json()["preguntas"]}
+
+
+@pytest.mark.bd
+def test_quiero_ajustarla_por_el_enlace_del_correo_queda_anotada(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Compañero Doce", "companero12@abasto.test")
+    assert _config(cuentas, cab, canal="correo").status_code == 200
+    _revisar(cuentas, cab)
+    enlaces = [e for c in cuentas.correos() if c["tipo"] == "abastin_aprobacion" for e in c["enlaces"]]
+    ajustar = [e.rsplit("/", 1)[-1] for e in enlaces if "/ajustar/" in e]
+    assert len(ajustar) == 2
+    r = cuentas.cliente.post("/api/v1/abastin/ajustar/responder", json={"token": ajustar[0]}, headers=cab)
+    assert r.status_code == 200, r.text
+    assert r.json()["respuesta"] == "ajustar" and "/ordenes/" in r.json()["url"]
+    orden = r.json()["orden_id"]
+    assert cuentas.valor("SELECT respuesta FROM abasto.pregunta_compra WHERE orden_compra_id = %(o)s", o=orden) == "ajustar"
+    # Un solo uso: el mismo enlace ya no sirve, tampoco para «Ahora no».
+    assert cuentas.cliente.post("/api/v1/abastin/ajustar/responder", json={"token": ajustar[0]}, headers=cab).status_code == 404
+    assert cuentas.cliente.post("/api/v1/abastin/ahora_no/responder", json={"token": ajustar[0]}, headers=cab).status_code == 404
+
+
+@pytest.mark.bd
+def test_el_resumen_por_correo_no_duplica_el_mensaje_de_abasto(cuentas: Any) -> None:
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from abasto_api.correo.plantillas import ZONA_SANTIAGO  # noqa: PLC0415
+    from abasto_api.trabajos.correos_ciclo import envios_del_dia  # noqa: PLC0415
+
+    empresa, cab = _empresa(cuentas, "Compañero Trece", "companero13@abasto.test")
+    admin = _admin(cuentas, empresa)
+    # La empresa elige correo y Abasto revisa a las 23: el ciclo de correos de las 8 pasa antes que la revisión.
+    assert _config(cuentas, cab, canal="correo", hora=23, dias=[1, 2, 3, 4, 5, 6, 7]).status_code == 200
+    _revisar(cuentas, cab)
+    ocho = datetime.now(ZONA_SANTIAGO).replace(hour=8, minute=0, second=0, microsecond=0).astimezone(UTC)
+    envios = _en_empresa(cuentas, empresa, lambda s: envios_del_dia(s, empresa, "http://localhost:3000", ocho))
+    resumenes = [e for e in envios if e.plantilla == "resumen_matutino"]
+    # La encargada recibe solo el mensaje de Abasto, a la hora de la revisión.
+    assert admin.usuario_id not in {e.usuario_id for e in resumenes}

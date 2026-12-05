@@ -389,21 +389,24 @@ class AvisoDueno:
 
 
 async def _destinatarios(sesion: AsyncSession, canales: tuple[str, ...]) -> list[tuple[Any, Any]]:
-    """El encargado de compras y su reemplazo (05 RF-ABA-150) con su canal (05 RF-ABA-151), si es uno de `canales`."""
+    """El encargado de compras (05 RF-ABA-150) con su canal (05 RF-ABA-151), si es uno de `canales`.
+
+    Solo el encargado: el reemplazo entra cuando el encargado no responde en el día, y eso lo lleva la re-pregunta del día
+    siguiente (`compras.preguntas`). Un aviso o un atraso no espera respuesta, así que no va a los dos a la vez.
+    """
     from abasto_api.canales import preferencia  # noqa: PLC0415 -- canales importa compras
     from abasto_api.compras import encargado  # noqa: PLC0415
 
     destinatarios = await encargado.destinatarios_de_compras(sesion)
     if destinatarios is None:
         return []
-    personas = [m for m in (destinatarios.principal, destinatarios.reemplazo) if m is not None]
+    personas = [destinatarios.principal]
     efectivos = await preferencia.canales_de_personas(sesion, [m.id for m in personas])
     return [(m, efectivos[m.id]) for m in personas if efectivos[m.id].canal in canales]
 
 
 async def avisos_al_dueno(sesion: AsyncSession, orden_id: UUID, asunto: str, texto: str) -> list[AvisoDueno]:
-    """Los avisos al encargado de compras y a su reemplazo, cada uno por su canal. Con `app` no hay: la novedad queda en la
-    bandeja."""
+    """Los avisos al encargado de compras, por su canal. Con `app` no hay: la novedad queda en la bandeja."""
     return [
         AvisoDueno(canal.canal, m.id, m.nombre, m.correo, orden_id, asunto, texto, canal.destino)
         for m, canal in await _destinatarios(sesion, ("correo", "whatsapp", "teams"))
@@ -411,8 +414,8 @@ async def avisos_al_dueno(sesion: AsyncSession, orden_id: UUID, asunto: str, tex
 
 
 async def avisos_de_atraso(sesion: AsyncSession, atrasadas: Sequence[UUID]) -> list[AvisoDueno]:
-    """Atrasos al encargado de compras y a su reemplazo por WhatsApp o Teams: por correo y en la app ya avisa `oc.atrasada`
-    (04 RF-COM-020), así no llega dos veces."""
+    """Atrasos al encargado de compras por WhatsApp o Teams: por correo y en la app ya avisa `oc.atrasada` (04 RF-COM-020), así
+    no llega dos veces."""
     if not atrasadas:
         return []
     personas = await _destinatarios(sesion, ("whatsapp", "teams"))

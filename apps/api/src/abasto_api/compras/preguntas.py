@@ -4,7 +4,9 @@ Decisión del fundador del 05-12-2026 («Abasto como compañero»). En vez de so
 compras por cada orden que armó y cada respuesta mueve el trabajo:
 
 - «Dale, envíala»: aprueba y envía con el flujo de siempre (`comprador.aprobar`) si la persona tiene `ordenes_compra.aprobar`;
-  si no (Comprador), pide el «dale» a un Administrador (`ordenes.pedir_aprobacion`). Nada sale al proveedor sin ese clic.
+  si no (Comprador), pide el «dale» a un Administrador (`ordenes.pedir_aprobacion`). Nada sale al proveedor sin ese clic. Desde
+  el día siguiente, si ni el encargado ni su reemplazo aprueban, Abasto les pregunta a quienes aprueban (con el mismo
+  seguimiento: una re-pregunta y la línea de espera), así la orden no queda parada sin aviso.
 - «Quiero ajustarla»: queda anotado y la persona va al borrador.
 - «Ahora no», con un motivo corto opcional: Abasto no vuelve a preguntar por esa orden ese día. La orden no cambia; el motivo
   queda guardado y auditado.
@@ -48,8 +50,9 @@ VIGENCIA_ENLACE: Final = timedelta(hours=48)
 INTENTOS: Final = 2
 """Una pregunta y una sola re-pregunta al día siguiente; después solo la línea de espera."""
 DIAS_PARA_ESPERA: Final = 2
-CIERRAN: Final = frozenset({"dale", "pidio_aprobacion"})
-"""Respuestas que cierran la pregunta para siempre (la OC sale o espera a un Administrador)."""
+CIERRAN: Final = frozenset({"dale"})
+"""Respuestas que cierran la pregunta para siempre (la OC sale). «pidio_aprobacion» no: desde el día siguiente Abasto les pregunta
+a quienes aprueban."""
 
 PREFIJO_REPREGUNTA: Final = "Te lo pregunto de nuevo: "
 TEXTO_APROBADA: Final = "Listo, la orden a {proveedor} va en camino."
@@ -59,6 +62,7 @@ TEXTO_AJUSTAR: Final = "Te dejo el borrador para que lo ajustes."
 TEXTO_ENLACE_USADO: Final = "Este enlace ya se usó o venció. Revisa la orden en Abasto."
 TEXTO_YA_RESPONDIDA: Final = "Ya respondiste esta pregunta hoy."
 TEXTO_NO_ESPERA: Final = "Esta orden ya no espera tu respuesta."
+TEXTO_NO_ES_TUYA: Final = "Abasto no te preguntó por esta orden: la responde el encargado de compras o su reemplazo."
 
 
 # ------------------------------------------------------------------------------------------------------------ plantillas
@@ -68,9 +72,14 @@ def texto_productos(n: int) -> str:
     return "1 producto" if n == 1 else f"{n} productos"
 
 
-def texto_pregunta(proveedor: str, monto: Decimal | float, productos: int) -> str:
-    """«¿Envío la orden a Ferretería Sur por $480.000 (3 productos)?». Solo formato: los números vienen de la OC."""
-    return f"¿Envío la orden a {proveedor} por {comprador.texto_clp(monto)} ({texto_productos(productos)})?"
+def texto_pregunta(proveedor: str, monto: Decimal | float, productos: int, *, envia: bool = True) -> str:
+    """«¿Envío la orden a Ferretería Sur por $480.000 (3 productos)?». Solo formato: los números vienen de la OC.
+
+    Si «dale» no la manda al proveedor (plan sin envío o proveedor con portal), pregunta «¿Apruebo la orden…?»: no promete un
+    envío que no ocurre.
+    """
+    verbo = "Envío" if envia else "Apruebo"
+    return f"¿{verbo} la orden a {proveedor} por {comprador.texto_clp(monto)} ({texto_productos(productos)})?"
 
 
 def texto_espera(proveedor: str, dias: int) -> str:
@@ -149,8 +158,13 @@ def decidir(
     reemplazo: UUID | None,
     hoy: date,
     dias_habiles: DiasHabiles,
+    grupo: Sequence[UUID] | None = None,
 ) -> Decision:
-    """Qué hacer hoy con una orden: preguntar (intento 1), re-preguntar una vez (intento 2, también al reemplazo) o nada."""
+    """Qué hacer hoy con una orden: preguntar (intento 1), re-preguntar una vez (intento 2, también al reemplazo) o nada.
+
+    Con `grupo` (la orden espera el «dale» y ni el encargado ni su reemplazo aprueban) se les pregunta a esas personas, las que
+    aprueban, en los dos intentos.
+    """
     if any(h.respuesta in CIERRAN for h in historial):
         return Decision(orden_id, motivo="cerrada")
     if any(h.respuesta is not None and h.dia == hoy for h in historial):
@@ -160,10 +174,10 @@ def decidir(
     if hoy in dias:
         return Decision(orden_id, dias_esperando=espera, motivo="ya_preguntada_hoy")
     if not dias:
-        return Decision(orden_id, (principal,), 1, espera)
+        return Decision(orden_id, tuple(grupo) if grupo else (principal,), 1, espera)
     if len(dias) < INTENTOS:
         quienes = (principal,) if reemplazo is None or reemplazo == principal else (principal, reemplazo)
-        return Decision(orden_id, quienes, 2, espera)
+        return Decision(orden_id, tuple(grupo) if grupo else quienes, 2, espera)
     return Decision(orden_id, dias_esperando=espera, motivo="agotada")
 
 
@@ -209,10 +223,14 @@ class PreguntaPreparada:
     """La referencia de un solo uso de `aviso_canal` (botones «Dale» y «No» de WhatsApp o Teams)."""
     canal_proveedor: str = "correo"
     dias_esperando: int = 0
+    aprueba: bool = True
+    """Si la persona aprueba las propuestas; si no, su «dale» solo pide el visto bueno de un Administrador."""
+    envia: bool = True
+    """Si «dale» sale al proveedor (plan con envío y proveedor sin portal); si no, solo queda aprobada."""
 
     @property
     def texto(self) -> str:
-        pregunta = texto_pregunta(self.proveedor, self.monto_clp, self.productos)
+        pregunta = texto_pregunta(self.proveedor, self.monto_clp, self.productos, envia=self.envia)
         return PREFIJO_REPREGUNTA + pregunta if self.intento > 1 else pregunta
 
 
@@ -229,10 +247,11 @@ class PreguntaAbierta:
     intento: int
     dias_esperando: int
     estado: str
+    envia: bool = True
 
     @property
     def texto(self) -> str:
-        return texto_pregunta(self.proveedor, self.monto_clp, self.productos)
+        return texto_pregunta(self.proveedor, self.monto_clp, self.productos, envia=self.envia)
 
 
 @dataclass(frozen=True)
@@ -276,12 +295,59 @@ def _pendientes(lista: Sequence[comprador.Propuesta]) -> list[comprador.Propuest
     return [p for p in lista if p.estado in comprador.ESTADOS_PROPUESTA]
 
 
+@dataclass(frozen=True)
+class _Persona:
+    nombre: str
+    correo: str
+
+
+async def _aprobadores(sesion: AsyncSession) -> dict[UUID, _Persona]:
+    """Quienes aprueban las propuestas de Abasto: `ordenes_compra.aprobar` y no quedaron fuera de los aprobadores del dueño."""
+    from abasto_api.compras import aprobacion  # noqa: PLC0415 -- aprobacion importa este módulo
+
+    config = await aprobacion.leer(sesion)
+    return {
+        UUID(str(p.id)): _Persona(str(p.nombre), str(p.correo))
+        for p in await aprobacion.personas_que_aprueban(sesion)
+        if config.aprobadores is None or p.id in config.aprobadores
+    }
+
+
+async def envia_al_proveedor(sesion: AsyncSession) -> bool:
+    """Si el plan envía la OC al proveedor al aprobarla (`envio_pedidos_proveedor`); si no, «dale» solo la aprueba."""
+    from abasto_api.planes import ClaveFuncion, funcion_habilitada  # noqa: PLC0415 -- planes importa avisos
+
+    return await funcion_habilitada(sesion, ClaveFuncion.ENVIO_PEDIDOS_PROVEEDOR)
+
+
+def envia(plan_envia: bool, canal_proveedor: str) -> bool:
+    """«Dale» sale al proveedor solo si el plan lo envía y el proveedor no recibe por su portal (ahí la persona lo carga)."""
+    return plan_envia and canal_proveedor != "portal"
+
+
+async def canal_proveedor_de(sesion: AsyncSession, orden_id: UUID) -> str:
+    """Por dónde recibe pedidos el proveedor de la orden (`proveedor.canal_pedido`); la RLS deja solo las de la empresa."""
+    valor = (
+        await sesion.execute(
+            text(
+                "SELECT pv.canal_pedido FROM abasto.orden_compra o JOIN abasto.proveedor pv ON pv.id = o.proveedor_id "
+                "WHERE o.id = :id"
+            ),
+            {"id": orden_id},
+        )
+    ).scalar_one_or_none()
+    return str(valor or "correo")
+
+
 async def preparar(sesion: AsyncSession, hoy: date | None = None) -> Preparacion:
     """Hace las preguntas de hoy por las órdenes que esperan (05 RF-ABA-152 y 153) y devuelve las recién hechas.
 
     Inserta con `ON CONFLICT DO NOTHING`: si ya se preguntó hoy a esa persona por esa orden (otra revisión, manual o automática),
     no hace nada. A quien le llega por correo, WhatsApp o Teams le deja el enlace de aprobación de un solo uso de la orden
     (`aprobacion_token_hash`), el enlace «Ahora no» de su pregunta y, en WhatsApp o Teams, la referencia de los botones.
+
+    Una orden que espera el «dale» de un Administrador (`por_aprobar`) se le pregunta solo a quien puede aprobarla: al encargado
+    o al reemplazo si aprueban y, si ninguno de los dos aprueba, a quienes aprueban.
     """
     hoy = hoy or servicio.hoy()
     destinatarios = await encargado.destinatarios_de_compras(sesion)
@@ -293,27 +359,31 @@ async def preparar(sesion: AsyncSession, hoy: date | None = None) -> Preparacion
     contar = await habiles(sesion, hoy)
     previas = await historial(sesion, [p.id for p in pendientes])
     reemplazo = destinatarios.reemplazo.id if destinatarios.reemplazo else None
-    decisiones = {
-        d.orden_id: d
-        for d in que_preguntar(previas, [p.id for p in pendientes], destinatarios.principal.id, reemplazo, hoy, contar)
-    }
-    personas = {m.id: m for m in (destinatarios.principal, destinatarios.reemplazo) if m is not None}
+    aprobadores = await _aprobadores(sesion)
+    personas: dict[UUID, _Persona] = dict(aprobadores)
+    personas.update(
+        {m.id: _Persona(m.nombre, m.correo) for m in (destinatarios.principal, destinatarios.reemplazo) if m is not None}
+    )
     from abasto_api.canales import preferencia  # noqa: PLC0415 -- canales importa compras
 
     canales = await preferencia.canales_de_personas(sesion, personas)
+    plan_envia = await envia_al_proveedor(sesion)
     hechas: list[PreguntaPreparada] = []
     esperas: dict[UUID, list[str]] = {}
     for propuesta in pendientes:
-        decision = decisiones[propuesta.id]
+        grupo: tuple[UUID, ...] | None = None
+        if propuesta.estado == "por_aprobar" and not any(u in aprobadores for u in destinatarios.ids):
+            grupo = tuple(aprobadores) or None
+        decision = decidir(propuesta.id, previas.get(propuesta.id, ()), destinatarios.principal.id, reemplazo, hoy, contar, grupo)
         productos = len(propuesta.lineas)
         if decision.con_espera:
-            for uid in personas:
+            for uid in grupo or destinatarios.ids:
                 esperas.setdefault(uid, []).append(texto_espera(propuesta.proveedor, decision.dias_esperando))
         nuevas: list[PreguntaPreparada] = []
         for uid in decision.preguntar_a:
+            if propuesta.estado == "por_aprobar" and uid not in aprobadores:
+                continue  # ya espera el «dale» de un Administrador: quien no aprueba no tiene qué responder
             persona = personas[uid]
-            if propuesta.estado == "por_aprobar" and persona.rol not in encargado.ROLES_QUE_APRUEBAN:
-                continue  # ya espera el «dale» de un Administrador: el Comprador no tiene qué responder
             canal = canales[uid]
             token_ahora_no = secrets.token_urlsafe(32) if canal.canal != "app" else None
             from abasto_api.compras.aprobacion import hash_de  # noqa: PLC0415 -- aprobacion importa este módulo
@@ -353,6 +423,8 @@ async def preparar(sesion: AsyncSession, hoy: date | None = None) -> Preparacion
                     token_ahora_no=token_ahora_no,
                     canal_proveedor=propuesta.canal_pedido,
                     dias_esperando=decision.dias_esperando,
+                    aprueba=uid in aprobadores,
+                    envia=envia(plan_envia, propuesta.canal_pedido),
                 )
             )
         hechas.extend(await _con_enlaces(sesion, nuevas))
@@ -409,6 +481,7 @@ async def abiertas(sesion: AsyncSession, usuario_id: UUID, hoy: date | None = No
     for f in filas:
         por_orden.setdefault(f.orden_compra_id, []).append(f)
     contar = await habiles(sesion, hoy)
+    plan_envia = await envia_al_proveedor(sesion)
     salida: list[PreguntaAbierta] = []
     esperas: list[str] = []
     for orden_id, lista in por_orden.items():
@@ -439,6 +512,7 @@ async def abiertas(sesion: AsyncSession, usuario_id: UUID, hoy: date | None = No
                 int(ultima.intento),
                 espera,
                 propuesta.estado,
+                envia(plan_envia, propuesta.canal_pedido),
             )
         )
         if espera >= DIAS_PARA_ESPERA:
@@ -479,10 +553,24 @@ _RESPONDER = text(
     UPDATE abasto.pregunta_compra
        SET respuesta = :r, motivo = :mo, motivo_texto = :t, respondida_en = now(), referencia_hash = NULL
      WHERE orden_compra_id = :o AND usuario_id = :u AND dia = :d
-       AND (respondida_en IS NULL OR CAST(:r AS text) IN ('dale', 'pidio_aprobacion'))
+       AND (respondida_en IS NULL
+            OR (CAST(:r AS text) IN ('dale', 'pidio_aprobacion') AND respuesta IS DISTINCT FROM CAST(:r AS text)))
     RETURNING id
     """
 )
+
+
+_PREGUNTA_ABIERTA = text(
+    "SELECT 1 FROM abasto.pregunta_compra WHERE orden_compra_id = :o AND usuario_id = :u AND respuesta IS NULL LIMIT 1"
+)
+
+
+async def le_pregunto(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> bool:
+    """Si la orden es asunto de esta persona: es el encargado o su reemplazo, o Abasto le preguntó y no ha respondido."""
+    destinatarios = await encargado.destinatarios_de_compras(sesion)
+    if destinatarios is not None and usuario_id in destinatarios.ids:
+        return True
+    return (await sesion.execute(_PREGUNTA_ABIERTA, {"o": orden_id, "u": usuario_id})).first() is not None
 
 
 async def responder(
@@ -501,7 +589,11 @@ async def responder(
 
     «dale» aprueba con `comprador.aprobar` (monto máximo, quema el enlace) si `puede_aprobar`; si no, pide la aprobación. «Ahora
     no» no cambia la orden. Si la persona responde sin que Abasto le haya preguntado hoy (por ejemplo, desde la bandeja), la
-    pregunta se anota igual.
+    pregunta se anota igual; pero «Quiero ajustarla» y «Ahora no» solo los responde el encargado, su reemplazo o a quien Abasto
+    le preguntó (`le_pregunto`): así nadie más calla la pregunta ni reinicia la cuenta de la espera.
+
+    Cambiar una respuesta ya dada solo se puede hacia «dale» o «pidio_aprobacion», y no a la misma (repetir «dale» de quien no
+    aprueba no vuelve a pedir la aprobación).
     """
     if respuesta not in ("dale", "ajustar", "ahora_no"):
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Responde «Dale, envíala», «Quiero ajustarla» o «Ahora no».")
@@ -515,6 +607,9 @@ async def responder(
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     if orden.estado not in comprador.ESTADOS_PROPUESTA:
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje=TEXTO_NO_ESPERA)
+    if respuesta != "dale" and not await le_pregunto(sesion, orden_id, usuario_id):
+        # «Quiero ajustarla» y «Ahora no» callan la pregunta del día: solo los responde a quien Abasto le pregunta.
+        raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje=TEXTO_NO_ES_TUYA)
     await sesion.execute(
         _INSERTAR,
         {
@@ -586,7 +681,7 @@ class EnlaceAhoraNo:
 
 _POR_TOKEN = text(
     """
-    SELECT q.id, q.orden_compra_id, q.monto_clp, q.productos, o.numero, pv.nombre AS proveedor
+    SELECT q.id, q.orden_compra_id, q.monto_clp, q.productos, o.numero, pv.nombre AS proveedor, pv.canal_pedido
       FROM abasto.pregunta_compra q
       JOIN abasto.orden_compra o ON o.id = q.orden_compra_id
       JOIN abasto.proveedor pv ON pv.id = o.proveedor_id
@@ -610,14 +705,23 @@ async def por_token(sesion: AsyncSession, token: str, usuario_id: UUID) -> Enlac
         fila.orden_compra_id,
         int(fila.numero),
         str(fila.proveedor),
-        texto_pregunta(fila.proveedor, fila.monto_clp, fila.productos),
+        texto_pregunta(
+            fila.proveedor, fila.monto_clp, fila.productos, envia=envia(await envia_al_proveedor(sesion), str(fila.canal_pedido))
+        ),
     )
 
 
 async def responder_por_token(
-    sesion: AsyncSession, token: str, usuario_id: UUID, motivo: str | None, texto_libre: str | None, puede_aprobar: bool
+    sesion: AsyncSession,
+    token: str,
+    usuario_id: UUID,
+    motivo: str | None,
+    texto_libre: str | None,
+    puede_aprobar: bool,
+    respuesta: Literal["ahora_no", "ajustar"] = "ahora_no",
 ) -> Resultado:
-    """«Ahora no» desde el enlace del correo: de un solo uso (responder borra la huella) y vence a las 48 horas."""
+    """«Ahora no» o «Quiero ajustarla» desde el enlace del correo: de un solo uso (responder borra la huella) y vence a las 48
+    horas. Los dos usan el mismo enlace de la pregunta: responder una cosa deja sin efecto la otra."""
     enlace = await por_token(sesion, token, usuario_id)
     # Un solo uso: la huella se borra aunque la pregunta del enlace sea de otro día.
     await sesion.execute(
@@ -627,7 +731,7 @@ async def responder_por_token(
         sesion,
         enlace.orden_id,
         usuario_id,
-        "ahora_no",
+        respuesta,
         puede_aprobar=puede_aprobar,
         motivo=motivo,
         texto_libre=texto_libre,

@@ -31,6 +31,11 @@ def enlace_ahora_no(web_url_base: str, token: str) -> str:
     return f"{web_url_base.rstrip('/')}/ahora-no/{token}"
 
 
+def enlace_ajustar(web_url_base: str, token: str) -> str:
+    """«Quiero ajustarla» del correo: anota la respuesta con el enlace de un solo uso de la pregunta y abre el borrador."""
+    return f"{web_url_base.rstrip('/')}/ajustar/{token}"
+
+
 _TRAS_APROBAR = {
     "correo": "se la envío al proveedor por correo",
     "whatsapp": "se la envío al proveedor por WhatsApp",
@@ -38,9 +43,35 @@ _TRAS_APROBAR = {
 }
 
 
+TRAS_APROBAR_SIN_ENVIO = "queda aprobada y después la envías tú desde la orden"
+TRAS_PEDIR_APROBACION = "le pido el «dale» a un Administrador"
+BOTON_DALE = "Dale, envíala"
+BOTON_DALE_SIN_ENVIO = "Dale, apruébala"
+BOTON_DALE_COMPRADOR = "Dale, pídele el visto bueno a un Administrador"
+
+
+def que_pasa_con_dale(aprueba: bool, envia: bool, canal_proveedor: str) -> str:
+    """Lo que pasa de verdad con «dale»: quien no aprueba solo pide el visto bueno; sin envío (plan o portal) solo se aprueba."""
+    if not aprueba:
+        return TRAS_PEDIR_APROBACION
+    if canal_proveedor == "portal":
+        return _TRAS_APROBAR["portal"]
+    if not envia:
+        return TRAS_APROBAR_SIN_ENVIO
+    return _TRAS_APROBAR.get(canal_proveedor, _TRAS_APROBAR["correo"])
+
+
+def boton_dale(aprueba: bool, envia: bool) -> str:
+    """El texto del enlace «Dale» del correo: el mismo criterio que el botón de la tarjeta de Inicio."""
+    if not aprueba:
+        return BOTON_DALE_COMPRADOR
+    return BOTON_DALE if envia else BOTON_DALE_SIN_ENVIO
+
+
 def texto_del_aviso(aviso: Aviso, enlace: str) -> str:
-    """La pregunta de Abasto por una orden. Lo que pasa con «dale» depende del canal del proveedor (el portal no se envía)."""
-    despues = _TRAS_APROBAR.get(aviso.canal_proveedor, _TRAS_APROBAR["correo"])
+    """La pregunta de Abasto por una orden. Lo que pasa con «dale» depende de quién responde, del plan y del canal del
+    proveedor (el portal no se envía)."""
+    despues = que_pasa_con_dale(aviso.aprueba, aviso.envia, aviso.canal_proveedor)
     pregunta = aviso.texto_pregunta or f"¿Envío la OC N° {aviso.numero} a {aviso.proveedor} por {aviso.monto_texto}?"
     return (
         f"Hola {aviso.nombre}, soy Abasto. {pregunta} "
@@ -105,13 +136,20 @@ async def entregar(
 
 
 def enlaces_pregunta(web_url_base: str, aviso: Any) -> list[tuple[str, str]]:
-    """Las tres respuestas de una pregunta como enlaces: «Dale, envíala», «Quiero ajustarla» y «Ahora no» (si hay token)."""
+    """Las tres respuestas de una pregunta como enlaces: «Dale, envíala», «Quiero ajustarla» y «Ahora no».
+
+    «Quiero ajustarla» y «Ahora no» usan el enlace de un solo uso de la pregunta: así la respuesta queda anotada y Abasto no
+    vuelve a preguntar mañana como si nadie hubiera respondido. Sin ese enlace, «Quiero ajustarla» abre la orden.
+    """
     lista = []
     if getattr(aviso, "token", None) or getattr(aviso, "token_aprobar", None):
-        lista.append(("Dale, envíala", enlace_de(web_url_base, getattr(aviso, "token", None) or aviso.token_aprobar)))
-    lista.append(("Quiero ajustarla", enlace_de_orden(web_url_base, aviso.orden_id)))
+        nombre = boton_dale(getattr(aviso, "aprueba", True), getattr(aviso, "envia", True))
+        lista.append((nombre, enlace_de(web_url_base, getattr(aviso, "token", None) or aviso.token_aprobar)))
     if aviso.token_ahora_no:
+        lista.append(("Quiero ajustarla", enlace_ajustar(web_url_base, aviso.token_ahora_no)))
         lista.append(("Ahora no", enlace_ahora_no(web_url_base, aviso.token_ahora_no)))
+    else:
+        lista.append(("Quiero ajustarla", enlace_de_orden(web_url_base, aviso.orden_id)))
     return lista
 
 
@@ -199,8 +237,9 @@ async def entregar_matutino(
     """El mensaje de la mañana de Abasto por el canal de cada persona (05 RF-ABA-149 y 153).
 
     Por correo es un solo correo con todas las preguntas y, en cada una, sus enlaces «Dale, envíala», «Quiero ajustarla» y
-    «Ahora no». Por WhatsApp o Teams va el resumen (plantilla `abastin_resumen_matutino`); las preguntas salen aparte, cada una
-    con la plantilla de botones aprobada (`entregar`).
+    «Ahora no». Por WhatsApp o Teams es un solo mensaje (plantilla `abastin_resumen_matutino`) con todas las preguntas y cómo
+    responder cada una por escrito («dale 12» o «ahora no 12», con el mismo aviso de un solo uso que los botones): a quien recibe
+    este mensaje no le salen además las preguntas sueltas (05 RF-ABA-153, un mensaje de la mañana por persona y día).
     """
     salidos = 0
     enlace = enlace_de_revision(web_url_base)

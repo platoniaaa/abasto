@@ -59,6 +59,8 @@ class Pregunta:
     texto: str
     token_aprobar: str | None = None
     token_ahora_no: str | None = None
+    aprueba: bool = True
+    envia: bool = True
 
 
 @dataclass(frozen=True)
@@ -95,20 +97,24 @@ def _linea(d: Destacado) -> str:
     return texto
 
 
-def _preguntas_y_cierre(m: Matutino) -> str:
+def _preguntas_y_cierre(m: Matutino, con_ayuda: bool = False) -> str:
     from abasto_api.compras import preguntas  # noqa: PLC0415 -- preguntas importa comprador
 
-    partes = [p.texto for p in m.preguntas] + list(m.esperas) + [preguntas.CIERRE]
+    lineas = [f"{p.texto} {preguntas.ayuda_whatsapp(p.numero)}" if con_ayuda else p.texto for p in m.preguntas]
+    partes = lineas + list(m.esperas) + [preguntas.CIERRE]
     if m.ahorro:
         partes.append(m.ahorro)
     return " ".join(partes)
 
 
-def cuerpo(m: Matutino) -> str:
-    """El resumen sin el saludo, corto. Solo formato: cada número viene del motor."""
+def cuerpo(m: Matutino, con_ayuda: bool = False) -> str:
+    """El resumen sin el saludo, corto. Solo formato: cada número viene del motor.
+
+    `con_ayuda` (WhatsApp o Teams) suma a cada pregunta cómo responderla por escrito: «Responde «dale 12» o «ahora no 12»».
+    """
     if m.preguntas:
         cuantas = "una orden lista" if len(m.preguntas) == 1 else f"{len(m.preguntas)} órdenes listas"
-        return f"Tengo {cuantas} para tu respuesta: " + _preguntas_y_cierre(m)
+        return f"Tengo {cuantas} para tu respuesta: " + _preguntas_y_cierre(m, con_ayuda)
     extra = f" {m.ahorro}" if m.ahorro else ""
     esperas = "".join(f" {e}" for e in m.esperas)
     if not m.hay_pedido:
@@ -120,12 +126,12 @@ def cuerpo(m: Matutino) -> str:
     return resumen + esperas + " Nada se envía sin tu «dale»." + extra
 
 
-def texto(m: Matutino, nombre: str | None = None) -> str:
+def texto(m: Matutino, nombre: str | None = None, con_ayuda: bool = False) -> str:
     """El resumen en palabras, con el saludo. Solo formato: cada número viene del motor."""
     if m.preguntas:
         from abasto_api.compras import preguntas  # noqa: PLC0415
 
-        return f"{preguntas.encabezado(nombre, len(m.preguntas))} {_preguntas_y_cierre(m)}"
+        return f"{preguntas.encabezado(nombre, len(m.preguntas))} {_preguntas_y_cierre(m, con_ayuda)}"
     saludo = f"Buenos días {nombre}, soy Abasto." if nombre else "Buenos días, soy Abasto."
     return f"{saludo} {cuerpo(m)}"
 
@@ -214,7 +220,16 @@ _UNA_VEZ_AL_DIA = text(
 
 def _preguntas_de(preparadas: Sequence[Any], usuario_id: UUID) -> tuple[Pregunta, ...]:
     return tuple(
-        Pregunta(p.orden_id, p.numero, p.proveedor, p.texto, p.token_aprobar, p.token_ahora_no)
+        Pregunta(
+            p.orden_id,
+            p.numero,
+            p.proveedor,
+            p.texto,
+            p.token_aprobar,
+            p.token_ahora_no,
+            getattr(p, "aprueba", True),
+            getattr(p, "envia", True),
+        )
         for p in preparadas
         if p.usuario_id == usuario_id
     )
@@ -256,5 +271,11 @@ async def avisos(
             continue
         propias = _preguntas_de(preparadas, p.id)
         m = replace(resumen, preguntas=propias, esperas=tuple((esperas or {}).get(p.id, ())))
-        salida.append(AvisoMatutino(canal.canal, p.id, p.nombre, p.correo, texto(m, p.nombre), canal.destino, cuerpo(m), propias))
+        # Por WhatsApp o Teams las preguntas no salen sueltas con botones: se responden por escrito con el número de la OC.
+        ayuda = canal.canal in ("whatsapp", "teams")
+        salida.append(
+            AvisoMatutino(
+                canal.canal, p.id, p.nombre, p.correo, texto(m, p.nombre, ayuda), canal.destino, cuerpo(m, ayuda), propias
+            )
+        )
     return salida

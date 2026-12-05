@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/abastin/ajustar/responder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Responder Ajustar
+         * @description «Quiero ajustarla» desde el enlace del correo: queda anotada, de un solo uso y vence; la orden no cambia.
+         */
+        post: operations["responder_ajustar_api_v1_abastin_ajustar_responder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/abastin/aprobacion": {
         parameters: {
             query?: never;
@@ -5854,6 +5874,16 @@ export interface components {
         };
         /** EnlaceSalida */
         EnlaceSalida: {
+            /**
+             * Aprueba
+             * @default true
+             */
+            aprueba: boolean;
+            /**
+             * Envia
+             * @default true
+             */
+            envia: boolean;
             /** Monto Texto */
             monto_texto: string;
             /** Numero */
@@ -7620,6 +7650,11 @@ export interface components {
         PreguntaSalida: {
             /** Dias Esperando */
             dias_esperando: number;
+            /**
+             * Envia
+             * @default true
+             */
+            envia: boolean;
             /** Monto Clp */
             monto_clp: number;
             /** Numero */
@@ -9268,6 +9303,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AhoraNoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreguntaRespuestaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    responder_ajustar_api_v1_abastin_ajustar_responder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceAhoraNoEntrada"];
             };
         };
         responses: {
