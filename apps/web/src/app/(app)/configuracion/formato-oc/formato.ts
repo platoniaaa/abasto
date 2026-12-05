@@ -88,3 +88,37 @@ export function formatoDelFormulario(datos: FormData, actual: Formato, plantilla
     encabezado: datos.get("encabezado") === "si",
   };
 }
+
+/** El nombre que se repite entre las columnas (sin importar mayúsculas ni espacios), o `null`: tu sistema no las distinguiría. */
+export function nombreRepetido(formato: Formato): string | null {
+  const vistos = new Set<string>();
+  for (const columna of formato.columnas) {
+    const nombre = columna.nombre.trim().toLocaleLowerCase("es-CL");
+    if (vistos.has(nombre)) return columna.nombre;
+    vistos.add(nombre);
+  }
+  return null;
+}
+
+/** Si «Subir» o «Bajar» movió de verdad la columna (no se mueve una que no sale, ni la primera hacia arriba). */
+export function seMovio(datos: FormData, actual: Formato, plantillas: Plantillas): boolean {
+  if (!datos.get("mover")) return false;
+  const sinMover = new FormData();
+  for (const [clave, valor] of datos.entries()) if (clave !== "mover") sinMover.append(clave, valor);
+  const con = formatoDelFormulario(datos, actual, plantillas).columnas.map((c) => c.clave);
+  const sin = formatoDelFormulario(sinMover, actual, plantillas).columnas.map((c) => c.clave);
+  return con.join() !== sin.join();
+}
+
+/** Si dos formatos sacan el mismo archivo (mismas columnas, nombres, orden, separadores, fechas, decimales y encabezado). */
+export function mismoFormato(a: Formato, b: Formato): boolean {
+  const columnas = (f: Formato) => JSON.stringify(f.columnas.map((c) => [c.clave, c.nombre]));
+  return (
+    a.plantilla === b.plantilla &&
+    columnas(a) === columnas(b) &&
+    a.separador === b.separador &&
+    a.formato_fecha === b.formato_fecha &&
+    a.separador_decimal === b.separador_decimal &&
+    a.encabezado === b.encabezado
+  );
+}

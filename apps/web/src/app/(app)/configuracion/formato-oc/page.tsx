@@ -4,14 +4,14 @@ import type { components } from "../../../../api/esquema";
 import { Aviso } from "../../../../componentes/Aviso";
 import { llamarApi } from "../../../../lib/api";
 import { puedo } from "../../../../lib/rol";
-import { TEXTO_GUARDADO, enviarFormato } from "./acciones";
-import { type Clave, DATO_DE_COLUMNA, type Formato, OBLIGATORIAS, formatoDelFormulario, vistaPrevia } from "./formato";
+import { TEXTOS_INFO, enviarFormato, guardarDelFormulario } from "./acciones";
+import { type Clave, DATO_DE_COLUMNA, type Formato, OBLIGATORIAS, vistaPrevia } from "./formato";
 
 type Salida = components["schemas"]["FormatoSalida"];
 
 async function guardar(revision: number, actual: Formato, plantillas: Salida["plantillas"], datos: FormData) {
   "use server";
-  await enviarFormato(revision, formatoDelFormulario(datos, actual, plantillas), TEXTO_GUARDADO);
+  await guardarDelFormulario(revision, actual, plantillas, datos);
 }
 
 async function volverAChile(revision: number) {
@@ -28,8 +28,10 @@ function filas(formato: Formato, chile: Formato): { clave: Clave; nombre: string
 }
 
 /** Formato de órdenes para tu sistema (bloque 5): cómo salen las OC que se descargan en CSV y Excel. */
-export default async function FormatoOrdenes({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
-  const { error, ok } = await searchParams;
+export default async function FormatoOrdenes({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string; info?: string }> }) {
+  const { error, ok, info } = await searchParams;
+  // `info` es un código conocido (nunca un texto que venga en la dirección).
+  const textoInfo = info !== undefined && Object.hasOwn(TEXTOS_INFO, info) ? TEXTOS_INFO[info as keyof typeof TEXTOS_INFO] : null;
   if (!(await puedo("empresa.editar"))) return <Aviso variante="info">Solo un Administrador puede cambiar el formato de las órdenes.</Aviso>;
   const r = await llamarApi<Salida>("/api/v1/empresa/formato-oc");
   if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
@@ -49,6 +51,7 @@ export default async function FormatoOrdenes({ searchParams }: { searchParams: P
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      {textoInfo && <div className="aviso info" role="status"><p>{textoInfo}</p></div>}
       <form action={guardar.bind(null, revision, formato, plantillas)}>
         <section className="tarjeta mb" aria-labelledby="t-plantilla">
           <h2 id="t-plantilla">Plantilla</h2>

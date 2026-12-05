@@ -11,7 +11,7 @@ vi.mock("../../../../lib/api", () => ({ llamarApi: (...args: unknown[]) => llama
 vi.mock("../../../../lib/rol", () => ({ puedo: () => puedo() }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
 
-import { type Formato, formatoDelFormulario, vistaPrevia } from "./formato";
+import { type Formato, formatoDelFormulario, nombreRepetido, vistaPrevia } from "./formato";
 import FormatoOrdenes from "./page";
 
 const CLAVES = [
@@ -28,12 +28,12 @@ const CHILE: Formato = {
 };
 const GENERICA: Formato = { ...CHILE, plantilla: "generica", columnas: CLAVES.map((clave) => ({ clave, nombre: clave })), separador: ",", formato_fecha: "aaaa-mm-dd", separador_decimal: "." };
 
-async function dibujar(datos: Record<string, unknown> = {}) {
+async function dibujar(datos: Record<string, unknown> = {}, parametros: Record<string, string> = {}) {
   llamarApi.mockImplementation(async () => ({
     ok: true,
     datos: { formato: CHILE, es_por_defecto: true, plantillas: { chile: CHILE, generica: GENERICA }, revision: 4, ...datos },
   }));
-  const html = renderToStaticMarkup(await FormatoOrdenes({ searchParams: Promise.resolve({}) }));
+  const html = renderToStaticMarkup(await FormatoOrdenes({ searchParams: Promise.resolve(parametros) }));
   return new DOMParser().parseFromString(html, "text/html");
 }
 
@@ -93,6 +93,14 @@ describe("/configuracion/formato-oc", () => {
     expect(fila("producto_codigo")).toContain("Tu código del producto");
     expect(fila("codigo_proveedor")).toContain("Código del producto en el catálogo del proveedor");
     expect(doc.querySelector(".vista-previa")?.textContent).toBe("OC;SKU;SKU prov;Cant;Fecha;Aviso\n1024;000123;FE-9;12,5;05-12-2026;");
+  });
+
+  it("un aviso sin cambios llega como código conocido; un texto inventado en la dirección no se muestra", async () => {
+    const doc = await dibujar({}, { info: "sin_mover" });
+    expect(doc.querySelector(".aviso.info")?.textContent).toContain("No se guardó nada: esa columna no sale en el archivo.");
+    const otro = await dibujar({}, { info: "Llama al 600 para recuperar tu cuenta" });
+    expect(otro.querySelector(".aviso.info")).toBeNull();
+    expect(otro.body.textContent).not.toContain("Llama al 600");
   });
 
   it("sin permiso no muestra el formulario ni llama a la API", async () => {
@@ -157,6 +165,70 @@ describe("lo que guarda el formulario", () => {
   it("cambiar de plantilla parte de cero con esa plantilla", () => {
     const f = formatoDelFormulario(datos([...base.slice(1), ["plantilla", "generica"]]), CHILE, { chile: CHILE, generica: GENERICA });
     expect(f).toEqual(GENERICA);
+  });
+});
+
+describe("nombres repetidos", () => {
+  it("dos columnas con el mismo nombre (sin importar mayúsculas ni espacios) se detectan", () => {
+    const cols = (nombres: string[]): Formato => ({ ...CHILE, columnas: nombres.map((nombre, i) => ({ clave: CLAVES[i], nombre })) });
+    expect(nombreRepetido(cols(["OC", "Código", " código "]))).toBe(" código ");
+    expect(nombreRepetido(cols(["OC", "Código", "Código prov"]))).toBeNull();
+  });
+});
+
+describe("guardarDelFormulario", () => {
+  const propio: Formato = { ...CHILE, columnas: [CHILE.columnas[0], CHILE.columnas[7], CHILE.columnas[11], CHILE.columnas[16]] };
+  const plantillas = { chile: CHILE, generica: GENERICA };
+  function formulario(extra: [string, string][] = [], nombres: Record<string, string> = {}) {
+    const f = new FormData();
+    f.append("plantilla", "chile");
+    // Como la pantalla: primero las que salen, en su orden; después las demás.
+    const salen = propio.columnas.map((c) => c.clave);
+    for (const clave of [...salen, ...CLAVES.filter((c) => !salen.includes(c))]) f.append("orden", clave);
+    for (const c of propio.columnas) f.append(`nombre_${c.clave}`, nombres[c.clave] ?? c.nombre);
+    f.append("separador", ";");
+    f.append("formato_fecha", "dd-mm-aaaa");
+    f.append("separador_decimal", ",");
+    f.append("encabezado", "si");
+    for (const [k, v] of extra) f.append(k, v);
+    return f;
+  }
+  beforeEach(() => {
+    llamarApi.mockReset();
+    llamarApi.mockImplementation(async () => ({ ok: true, estado: 200, datos: {} }));
+  });
+
+  it("con dos columnas del mismo nombre no llama a la API y dice cuál se repite", async () => {
+    const { guardarDelFormulario, textoRepetido } = await import("./acciones");
+    await expect(guardarDelFormulario(4, propio, plantillas, formulario([], { cantidad: "Col producto_codigo" }))).rejects.toThrow(
+      `redirigir:/configuracion/formato-oc?error=${encodeURIComponent(textoRepetido("Col producto_codigo"))}`,
+    );
+    expect(llamarApi).not.toHaveBeenCalled();
+  });
+
+  it("«Subir» en una columna que no sale no guarda ni dice «Formato guardado»", async () => {
+    const { guardarDelFormulario } = await import("./acciones");
+    await expect(guardarDelFormulario(4, propio, plantillas, formulario([["mover", "unidad:arriba"]]))).rejects.toThrow(
+      "redirigir:/configuracion/formato-oc?info=sin_mover",
+    );
+    expect(llamarApi).not.toHaveBeenCalled();
+  });
+
+  it("si además cambió otra cosa, guarda y dice que la columna no se movió", async () => {
+    const { TEXTO_GUARDADO_SIN_MOVER, guardarDelFormulario } = await import("./acciones");
+    await expect(
+      guardarDelFormulario(4, propio, plantillas, formulario([["mover", "unidad:arriba"], ["incluir", "descripcion"]])),
+    ).rejects.toThrow(`redirigir:/configuracion/formato-oc?ok=${encodeURIComponent(TEXTO_GUARDADO_SIN_MOVER)}`);
+    expect(llamarApi).toHaveBeenCalledTimes(1);
+  });
+
+  it("«Bajar» en una columna que sale la mueve y dice «Formato guardado»", async () => {
+    const { TEXTO_GUARDADO, guardarDelFormulario } = await import("./acciones");
+    await expect(guardarDelFormulario(4, propio, plantillas, formulario([["mover", "numero_oc:abajo"]]))).rejects.toThrow(
+      `redirigir:/configuracion/formato-oc?ok=${encodeURIComponent(TEXTO_GUARDADO)}`,
+    );
+    const cuerpo = llamarApi.mock.calls[0][1].cuerpo as { formato: Formato };
+    expect(cuerpo.formato.columnas.map((c) => c.clave)).toEqual(["producto_codigo", "numero_oc", "cantidad", "aviso"]);
   });
 });
 
