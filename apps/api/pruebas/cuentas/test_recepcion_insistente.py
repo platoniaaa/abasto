@@ -484,7 +484,10 @@ def test_la_fecha_nueva_pasa_a_ser_la_fecha_esperada_y_quita_el_atraso(cuentas: 
     nueva = HOY + timedelta(days=5)
     r = _responder(cuentas, cab, orden_id, {"respuesta": "no_llego", "fecha_nueva": nueva.isoformat()})
     assert r.status_code == 200, r.text
-    assert r.json()["seguimiento_disponible"] is True  # estaba atrasada: se ofrece el seguimiento que ya existe
+    # Estaba atrasada, pero con fecha nueva la OC deja de estarlo en la misma transacción: no se promete un seguimiento que
+    # `preparar_seguimiento` rechazaría con 409 (hallazgo 2 de la revisión general).
+    assert r.json()["seguimiento_disponible"] is False
+    assert "Te dejamos listo" not in r.json()["mensaje"]
     assert _fechas_lineas(cuentas, orden_id) == {nueva}
     assert cuentas.valor("SELECT es_atrasada FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) is False
     # La revisión de atrasos mide desde la fecha nueva y no la vuelve a marcar con la confirmación vieja.
@@ -494,3 +497,29 @@ def test_la_fecha_nueva_pasa_a_ser_la_fecha_esperada_y_quita_el_atraso(cuentas: 
     _confirma_proveedor(cuentas, orden_id, HOY - timedelta(days=14))
     _en_trabajo(cuentas, empresa, seguimiento.marcar_atrasadas)
     assert cuentas.valor("SELECT es_atrasada FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) is True
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-COM-035.CA2", "RF-COM-035.CA6")
+def test_llego_parcial_no_borra_la_fecha_nueva_ni_vuelve_a_atrasar_la_orden(cuentas: Any) -> None:
+    empresa, cab, orden_id = _enviada(cuentas, "Recepción Catorce", "recepcion14@abasto.test")
+    _confirma_proveedor(cuentas, orden_id, HOY - timedelta(days=14))
+    _en_trabajo(cuentas, empresa, seguimiento.marcar_atrasadas)
+    nueva = HOY + timedelta(days=5)
+    assert _responder(cuentas, cab, orden_id, {"respuesta": "no_llego", "fecha_nueva": nueva.isoformat()}).status_code == 200
+    # Llega la fecha nueva y llega una parte: la fecha nueva sigue siendo la base del atraso.
+    cuentas.ejecutar("UPDATE abasto.orden_compra_pregunta_recepcion SET preguntar_desde = %(f)s", f=HOY)
+    (p,) = _preguntas(cuentas, cab, orden_id)
+    linea = p["lineas"][0]["linea_id"]
+    r = _responder(cuentas, cab, orden_id, {"respuesta": "parcial", "lineas": [{"linea_id": linea, "cantidad": "1"}]})
+    assert r.status_code == 200, r.text
+    assert (
+        cuentas.valor("SELECT fecha_nueva FROM abasto.orden_compra_pregunta_recepcion WHERE orden_compra_id = %(o)s", o=orden_id)
+        == nueva
+    )
+    _en_trabajo(cuentas, empresa, seguimiento.marcar_atrasadas)
+    assert cuentas.valor("SELECT es_atrasada FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) is False
+    # «No ha llegado» sin fecha tampoco la borra.
+    assert _responder(cuentas, cab, orden_id, {"respuesta": "no_llego"}).status_code == 200
+    _en_trabajo(cuentas, empresa, seguimiento.marcar_atrasadas)
+    assert cuentas.valor("SELECT es_atrasada FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) is False

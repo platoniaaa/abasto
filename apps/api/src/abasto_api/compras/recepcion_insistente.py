@@ -361,7 +361,7 @@ _GUARDAR_RESPUESTA = text(
     VALUES (:o, :s, :desde, :fecha_nueva, :respuesta, :u, now(), NULL, 0)
     ON CONFLICT (empresa_id, orden_compra_id) DO UPDATE SET
         preguntar_desde = EXCLUDED.preguntar_desde,
-        fecha_nueva = EXCLUDED.fecha_nueva,
+        fecha_nueva = coalesce(EXCLUDED.fecha_nueva, orden_compra_pregunta_recepcion.fecha_nueva),
         ultima_respuesta = EXCLUDED.ultima_respuesta,
         respondida_por = EXCLUDED.respondida_por,
         respondida_en = EXCLUDED.respondida_en,
@@ -490,7 +490,9 @@ async def responder(
                 if fecha_nueva is not None
                 else "Anotado. Te volveremos a preguntar el próximo día hábil."
             )
-            cola, seguimiento_disponible = _cola_no_llego(bool(datos.es_atrasada), puede_enviar)
+            # Con fecha nueva la OC deja de estar atrasada en esta misma transacción (decisión 2c): no se promete un seguimiento
+            # que `seguimiento.preparar_seguimiento` rechazaría con 409.
+            cola, seguimiento_disponible = _cola_no_llego(bool(datos.es_atrasada) and fecha_nueva is None, puede_enviar)
             mensaje = f"{base} {cola}"
             if fecha_nueva is not None:
                 # «La fecha esperada pasa a esa» (decisión, punto 2c): las líneas con saldo y el atraso de la OC.
