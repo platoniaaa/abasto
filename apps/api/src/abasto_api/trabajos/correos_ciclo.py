@@ -202,6 +202,7 @@ _QUIEBRES = text(
     "SELECT count(*) FROM abasto.resultado_motor r WHERE r.es_riesgo_quiebre AND r.corrida_id = "
     "(SELECT c.id FROM abasto.corrida_motor c ORDER BY c.creado_en DESC LIMIT 1)"
 )
+_MATUTINO_DE_HOY = text("SELECT usuario_id FROM abasto.matutino_persona WHERE dia = :hoy")
 _ENTREGAS_HOY = text(
     "SELECT count(*) FROM abasto.orden_compra o WHERE o.estado IN ('enviada', 'recepcion_parcial') AND "
     "(o.proveedor_fecha_entrega = :hoy OR EXISTS (SELECT 1 FROM abasto.orden_compra_linea l "
@@ -304,7 +305,8 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
                 "enlace": f"{web}/datos",
             }
             envios.append(_envio(empresa_id, a, "datos_sin_actualizar", etapa_datos, datos))
-    # TODO(definitiva): la verificación de WhatsApp o Teams es por persona; en esta rama el canal es de la empresa (simulado).
+    # Abasto como compañero (05 RF-ABA-153): quien ya recibió hoy el mensaje de la mañana de Abasto (`matutino_persona`, por su
+    # canal) no recibe además este resumen: a lo más un mensaje de la mañana por persona y día.
     if resumen_por_correo(str(empresa.abastin_canal_aprobacion) in CANALES_CON_MENSAJERIA, ahora):
         from abasto_api.compras import aprobacion  # noqa: PLC0415 -- el trabajo diario carga compras solo al usarlo
 
@@ -312,7 +314,10 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
         quiebres = int((await sesion.execute(_QUIEBRES)).scalar_one())
         entregas = int((await sesion.execute(_ENTREGAS_HOY, {"hoy": hoy})).scalar_one())
         if por_aprobar or quiebres or entregas:
+            ya_recibieron = {UUID(str(f.usuario_id)) for f in await sesion.execute(_MATUTINO_DE_HOY, {"hoy": hoy})}
             for p in await aprobacion.personas_que_aprueban(sesion):
+                if UUID(str(p.id)) in ya_recibieron:
+                    continue
                 persona = Persona(UUID(str(p.id)), str(p.nombre), str(p.correo))
                 datos = {
                     "nombre": persona.nombre,

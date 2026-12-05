@@ -105,6 +105,10 @@ class Accion(StrEnum):
     ABASTIN_REVISION_HECHA = "abastin.revision_hecha"
     ABASTIN_APROBACION_CONFIGURADA = "abastin.aprobacion_configurada"
     ABASTIN_APROBACION_POR_CANAL = "abastin.aprobacion_por_canal"
+    EMPRESA_ENCARGADO_COMPRAS_CAMBIADO = "empresa.encargado_compras_cambiado"
+    ABASTIN_CANAL_PREFERIDO_CAMBIADO = "abastin.canal_preferido_cambiado"
+    ORDEN_COMPRA_POSPUESTA = "orden_compra.pospuesta"
+    ABASTIN_PREGUNTA_RESPONDIDA = "abastin.pregunta_respondida"
     PROVEEDOR_CANAL_CAMBIADO = "proveedor.canal_cambiado"
     PROVEEDOR_CAMBIADO = "proveedor.cambiado"
     PROVEEDOR_FRECUENCIA_ACEPTADA = "proveedor.frecuencia_aceptada"
@@ -264,6 +268,10 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.ABASTIN_REVISION_HECHA: "Abasto revisó los datos y armó sus propuestas de órdenes de compra",
     Accion.ABASTIN_APROBACION_CONFIGURADA: "Cambió cómo se aprueban las propuestas de Abasto",
     Accion.ABASTIN_APROBACION_POR_CANAL: "Respondió una propuesta de Abasto por correo, WhatsApp o Teams",
+    Accion.EMPRESA_ENCARGADO_COMPRAS_CAMBIADO: "Cambió el encargado de compras",
+    Accion.ABASTIN_CANAL_PREFERIDO_CAMBIADO: "Cambió dónde le habla Abasto",
+    Accion.ORDEN_COMPRA_POSPUESTA: "Dejó una orden de compra para otro día",
+    Accion.ABASTIN_PREGUNTA_RESPONDIDA: "Respondió una pregunta de Abasto sobre una orden",
     Accion.PROVEEDOR_CANAL_CAMBIADO: "Cambió el canal de pedido de un proveedor",
     Accion.PROVEEDOR_CAMBIADO: "Cambió los datos de la ficha de un proveedor",
     Accion.PROVEEDOR_FRECUENCIA_ACEPTADA: "Aceptó cada cuánto conviene pedirle a un proveedor",

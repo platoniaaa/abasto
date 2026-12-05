@@ -58,7 +58,9 @@ async def revisar_empresas(motor: AsyncEngine, trabajo_id: str, opciones: Opcion
             ahorro = await _linea_de_ahorro(motor, empresa_id, trabajo_id) if opciones is not None else None
             async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
                 revision = await comprador.revisar(sesion, "automatica")
-                matutinos = tuple(await matutino.avisos(sesion, ahorro=ahorro))
+                matutinos = tuple(
+                    await matutino.avisos(sesion, ahorro=ahorro, preparadas=revision.preguntas, esperas=revision.esperas)
+                )
             revisadas += 1
             if opciones is not None and (revision.avisos or revision.novedades or matutinos):
                 await _entregar(opciones, empresa_id, revision.avisos, revision.novedades, matutinos)
@@ -109,9 +111,13 @@ async def _entregar(
         correo: AdaptadorCorreo | None = crear_adaptador_correo(opciones)
     except Exception:  # noqa: BLE001 -- sin proveedor de correo, el aviso por correo no sale; la bandeja sigue
         correo = None
+    # Por correo, las preguntas van dentro del mensaje de la mañana (un solo correo por persona y día); por WhatsApp o Teams, el
+    # resumen va una vez y cada pregunta con la plantilla de botones aprobada.
+    con_matutino = {m.usuario_id for m in matutinos if m.canal == "correo"}
+    avisos = tuple(a for a in avisos if not (a.canal == "correo" and a.usuario_id in con_matutino))
+    await entrega.entregar_matutino(matutinos, empresa_id, opciones.web_url_base, correo, whatsapp)
     await entrega.entregar(avisos, empresa_id, opciones.web_url_base, correo, whatsapp)
     await entrega.entregar_al_dueno(novedades, empresa_id, opciones.web_url_base, correo, whatsapp)
-    await entrega.entregar_matutino(matutinos, empresa_id, opciones.web_url_base, correo, whatsapp)
 
 
 def registrar_revision_diaria(app: procrastinate.App, motor: AsyncEngine, opciones: OpcionesCorreo | None = None) -> None:
