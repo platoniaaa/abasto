@@ -2881,7 +2881,7 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `PATCH /api/v1/politicas_asignadas/{id}` | A, S-E | — | Campos que cambian | 200 con la fila nueva (la anterior queda cerrada) | Rev |
 | `DELETE /api/v1/politicas_asignadas/{id}` | A, S-E | — | — | 204 (cierra la fila) | Rev |
 | `GET /api/v1/productos/{id}/no-reponer` | A, C, E, S-L | — | — | Lista de marcas «No reponer» vigentes | — |
-| `POST /api/v1/productos/{id}/no-reponer` | A, C, S-E | — | `sucursal_id`, `motivo_codigo`, `motivo_texto`, `vigente_desde` | 201 con la marca; 409 si hay otra regla | — |
+| `POST /api/v1/productos/{id}/no-reponer` | A, C, S-E | — | `sucursal_id`, `motivo_codigo`, `motivo_texto`, `vigente_desde` | 201 con la marca (con `aviso` si en alguna sucursal manda otra regla del producto); reutiliza una `no_comprar` de antes; 409 si en ese alcance hay una regla de otro modo | — |
 | `POST /api/v1/no-reponer/{politica_id}/deshacer` | A, C, S-E | — | — | 204 | — |
 | `GET /api/v1/compras-calzadas` | A, C, E, S-L | — | Filtro `estado` | Lista | — |
 | `POST /api/v1/compras-calzadas` | A, C, S-E | — | `producto_id`, `sucursal_id`, `cantidad`, `referencia_cliente`, `necesita_para`, `nota` | 201 con la calzada y su `aviso` | Idem |

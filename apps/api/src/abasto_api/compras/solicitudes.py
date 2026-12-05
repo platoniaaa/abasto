@@ -1,9 +1,12 @@
 """Pedidos de sucursal (decisión del fundador del bloque 4): la ida y vuelta entre el Encargado y el Comprador.
 
 El Encargado pide un producto para su sucursal (del catálogo o descrito con sus palabras). Si el producto tiene proveedor
-principal, el pedido entra como línea «Pedido de sucursal» al borrador de ese proveedor × sucursal; si no, queda en la lista.
-El Comprador lo acepta (puede ajustar la cantidad) o lo rechaza con una respuesta, y la sucursal recibe el aviso. Una orden con
-pedidos sin revisar no se manda a aprobar ni se envía. La IA no decide nada aquí.
+principal y ya hay un borrador de ese proveedor × sucursal, el pedido entra ahí como línea «Pedido de sucursal». Si no, espera
+en Pedidos y entra solo al próximo borrador: cuando el Comprador arma las órdenes, elige el proveedor principal o lo acepta
+(`enganchar_pendientes`). Lo mismo pasa con un pedido que salió de una orden (se quitó la línea, quedó en 0 o se anuló la orden):
+vuelve a esperar y la sucursal recibe el aviso. El Comprador lo acepta (puede ajustar la cantidad, en Pedidos o en la línea de
+la orden) o lo rechaza con una respuesta, y la sucursal recibe el aviso. Una orden con pedidos sin revisar no se manda a
+aprobar ni se envía. La IA no decide nada aquí.
 """
 
 from datetime import datetime
@@ -99,6 +102,49 @@ def _nombre(producto: Any, texto_producto: str | None) -> str:
     return texto_producto or ""
 
 
+async def enganchar_pendientes(sesion: AsyncSession, producto_id: UUID | None = None) -> int:
+    """Pone en el borrador de su proveedor principal × sucursal los pedidos del catálogo que esperan sin orden.
+
+    Lo llaman los pasos del Comprador (armar órdenes, elegir el proveedor principal); con `producto_id`, solo los de ese
+    producto. Un pedido cuyo producto sigue sin proveedor principal se queda esperando. Devuelve cuántos entraron.
+    """
+    filas = (
+        await sesion.execute(
+            text(
+                "SELECT id, producto_id, sucursal_id, cantidad, estado FROM abasto.solicitud_sucursal "
+                "WHERE estado = 'pendiente' AND producto_id IS NOT NULL AND orden_compra_linea_id IS NULL "
+                "AND (CAST(:p AS uuid) IS NULL OR producto_id = :p) ORDER BY creado_en FOR UPDATE"
+            ),
+            {"p": producto_id},
+        )
+    ).all()
+    enganchados = 0
+    for fila in filas:
+        linea = await lineas_especiales.agregar_al_borrador(
+            sesion, fila.producto_id, fila.sucursal_id, Decimal(fila.cantidad), "pedido_sucursal"
+        )
+        if linea is None:
+            continue
+        await sesion.execute(
+            text("UPDATE abasto.solicitud_sucursal SET orden_compra_linea_id = :l WHERE id = :id"), {"l": linea, "id": fila.id}
+        )
+        enganchados += 1
+    return enganchados
+
+
+async def _linea_del_pedido(sesion: AsyncSession, linea_id: UUID) -> Any:
+    """La línea del pedido con cuántos pedidos suma: si es solo este, la cantidad de la línea es la del pedido."""
+    return (
+        await sesion.execute(
+            text(
+                "SELECT l.orden_compra_id, l.revision, l.cantidad, (SELECT count(*) FROM abasto.solicitud_sucursal x "
+                "WHERE x.orden_compra_linea_id = l.id) AS pedidos FROM abasto.orden_compra_linea l WHERE l.id = :l"
+            ),
+            {"l": linea_id},
+        )
+    ).first()
+
+
 async def crear(
     sesion: AsyncSession,
     sucursal_id: UUID,
@@ -160,6 +206,40 @@ async def crear(
     return await ver(sesion, pedido_id)
 
 
+async def avisar_devueltos(sesion: AsyncSession, devueltos: list[Any]) -> None:
+    """Un pedido ya aceptado salió de su orden y vuelve a «Esperando al comprador»: la sucursal lo sabe y queda en la auditoría.
+
+    `devueltos`: filas con `id`, `revision`, `sucursal_id`, `cantidad`, `producto_id`, `codigo`, `descripcion` y `texto_producto`.
+    """
+    from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415 -- evita el ciclo con avisos
+
+    for fila in devueltos:
+        await registrar_auditoria(
+            sesion,
+            AccionAuditada.SOLICITUD_SUCURSAL_RESUELTA,
+            "solicitud_sucursal",
+            fila.id,
+            {"estado": "aceptada"},
+            {"estado": "pendiente"},
+            {"motivo": "salio_de_la_orden"},
+        )
+        nombre = _nombre(fila if fila.producto_id is not None else None, fila.texto_producto)
+        await emitir_evento(
+            sesion,
+            "solicitud.resuelta",
+            ContenidoEvento(
+                proceso_id=f"solicitud.devuelta:{fila.id}:{fila.revision}",
+                texto=(
+                    f"Tu pedido de {numero_es(float(fila.cantidad))} de {nombre} salió de la orden y vuelve a esperar al"
+                    " comprador. Entra al próximo borrador o el comprador te avisa si no se compra."
+                )[:500],
+                entidad="solicitud_sucursal",
+                entidad_id=fila.id,
+                sucursal_ids=(UUID(str(fila.sucursal_id)),),
+            ),
+        )
+
+
 async def resolver(
     sesion: AsyncSession,
     pedido_id: UUID,
@@ -190,6 +270,8 @@ async def resolver(
     texto_respuesta = (respuesta or "").strip() or None
     linea = fila.orden_compra_linea_id
     nueva_cantidad = fila.cantidad
+    actual = None if linea is None else await _linea_del_pedido(sesion, linea)
+    solo_este = actual is not None and actual.pedidos == 1
     if decision == "rechazar":
         if texto_respuesta is None:
             raise ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_FALTA_RESPUESTA)
@@ -200,27 +282,32 @@ async def resolver(
             ),
             {"r": texto_respuesta, "u": usuario_id, "id": pedido_id},
         )
-        if linea is not None:
-            await lineas_especiales.restar_de_la_linea(sesion, linea, Decimal(fila.cantidad))
+        if actual is not None:
+            # Si la línea es solo de este pedido sale entera, aunque el Comprador ya le haya cambiado la cantidad.
+            restar = actual.cantidad if solo_este else min(Decimal(fila.cantidad), actual.cantidad)
+            await lineas_especiales.restar_de_la_linea(sesion, linea, restar)
     else:
-        if cantidad is not None and cantidad != fila.cantidad:
+        if cantidad is None:
+            if actual is not None and solo_este:
+                # Sin otra cantidad, lo aceptado es lo que dice la línea (el Comprador pudo ajustarla en la orden).
+                nueva_cantidad = actual.cantidad
+        else:
             nueva_cantidad = cantidad
-            if linea is not None:
-                actual = (
-                    await sesion.execute(
-                        text("SELECT orden_compra_id, revision, cantidad FROM abasto.orden_compra_linea WHERE id = :l"),
-                        {"l": linea},
-                    )
-                ).one()
-                await ordenes.cambiar_linea(
-                    sesion, actual.orden_compra_id, linea, int(actual.revision), actual.cantidad - fila.cantidad + cantidad, None
-                )
+            if actual is not None:
+                objetivo = cantidad if solo_este else actual.cantidad - fila.cantidad + cantidad
+                if objetivo != actual.cantidad:
+                    await ordenes.cambiar_linea(sesion, actual.orden_compra_id, linea, int(actual.revision), objetivo, None)
+        if linea is None and fila.producto_id is not None:
+            # Un pedido del catálogo que esperaba sin orden entra ahora al borrador de su proveedor principal.
+            linea = await lineas_especiales.agregar_al_borrador(
+                sesion, fila.producto_id, fila.sucursal_id, Decimal(nueva_cantidad), "pedido_sucursal"
+            )
         await sesion.execute(
             text(
                 "UPDATE abasto.solicitud_sucursal SET estado = 'aceptada', cantidad = :c, respuesta = :r, resuelta_por = :u, "
-                "resuelta_en = now() WHERE id = :id"
+                "resuelta_en = now(), orden_compra_linea_id = :l WHERE id = :id"
             ),
-            {"c": nueva_cantidad, "r": texto_respuesta, "u": usuario_id, "id": pedido_id},
+            {"c": nueva_cantidad, "r": texto_respuesta, "u": usuario_id, "id": pedido_id, "l": linea},
         )
     hacia = "rechazada" if decision == "rechazar" else "aceptada"
     await registrar_auditoria(
@@ -237,14 +324,18 @@ async def resolver(
     else:
         texto = f"El comprador aceptó tu pedido de {numero_es(float(nueva_cantidad))} de {nombre}."
         if linea is None:
-            texto += " Lo va a gestionar aparte."
+            texto += (
+                " Lo va a gestionar aparte."
+                if fila.producto_id is None
+                else " Entra a una orden apenas el producto tenga proveedor principal."
+            )
     from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415 -- evita el ciclo con avisos
 
     await emitir_evento(
         sesion,
         "solicitud.resuelta",
         ContenidoEvento(
-            proceso_id=f"solicitud.resuelta:{pedido_id}",
+            proceso_id=f"solicitud.resuelta:{pedido_id}:{fila.revision}",
             texto=texto[:500],
             entidad="solicitud_sucursal",
             entidad_id=pedido_id,

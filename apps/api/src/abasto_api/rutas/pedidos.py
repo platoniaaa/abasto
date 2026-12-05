@@ -193,7 +193,7 @@ async def listar_solicitudes(
 async def crear_solicitud(
     solicitud: Request, cuerpo: SolicitudEntrada, _clave: Annotated[ClaveRegistrada, Depends(_control_crear)]
 ) -> solicitudes.SolicitudSucursalSalida:
-    """«Pedir un producto»: avisa al Comprador y, si el producto tiene proveedor principal, lo deja en su borrador."""
+    """«Pedir un producto»: avisa al Comprador; si ya hay borrador del proveedor principal para la sucursal, entra ahí."""
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         return await solicitudes.crear(

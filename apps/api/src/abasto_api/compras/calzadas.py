@@ -231,10 +231,14 @@ async def anular(sesion: AsyncSession, calzada_id: UUID, revision: int) -> Compr
 async def reintentar_pendientes(sesion: AsyncSession, producto_id: UUID) -> int:
     """Al elegir el proveedor principal de un producto, sus calzadas «Por agregar» entran solas al borrador.
 
-    Devuelve cuántas quedaron en orden. Sin proveedor principal no hace nada.
+    Los pedidos de sucursal de ese producto que esperaban sin orden también entran (`solicitudes.enganchar_pendientes`).
+    Devuelve cuántas calzadas quedaron en orden. Sin proveedor principal no hace nada.
     """
     if await lineas_especiales.proveedor_principal(sesion, producto_id) is None:
         return 0
+    from abasto_api.compras import solicitudes  # noqa: PLC0415 -- mismo patrón de importación tardía del módulo
+
+    await solicitudes.enganchar_pendientes(sesion, producto_id)
     filas = (
         await sesion.execute(
             text(

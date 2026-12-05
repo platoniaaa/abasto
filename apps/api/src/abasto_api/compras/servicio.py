@@ -1396,6 +1396,11 @@ async def armar_ordenes(
             {"o": orden_id, "c": corrida.id},
         )
         creadas.append(orden_id)
+    if origen != _ORIGEN_ABASTIN:
+        # Los pedidos de sucursal que esperan sin orden entran ahora al borrador de su proveedor principal (bloque 4).
+        from abasto_api.compras import solicitudes  # noqa: PLC0415 -- solicitudes llega a ordenes, que importa este módulo
+
+        await solicitudes.enganchar_pendientes(sesion)
     return ResultadoArmado(creadas, pendientes)
 
 

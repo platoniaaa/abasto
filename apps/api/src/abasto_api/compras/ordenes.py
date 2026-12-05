@@ -124,7 +124,8 @@ TEXTO_PEDIDOS_SIN_REVISAR: Final = "Esta orden tiene pedidos de sucursal sin rev
 async def soltar_pedidos(sesion: AsyncSession, *, linea_ids: Sequence[UUID] = (), orden_id: UUID | None = None) -> None:
     """Antes de borrar líneas o anular la orden: la compra calzada y el pedido de sucursal vuelven a esperar (bloque 4).
 
-    La calzada en orden vuelve a «Por agregar» y el pedido aceptado vuelve a «Esperando al comprador»; ninguno se pierde.
+    La calzada en orden vuelve a «Por agregar» y el pedido aceptado vuelve a «Esperando al comprador» (con aviso a la sucursal);
+    ninguno se pierde: el pedido entra al próximo borrador cuando el Comprador arma las órdenes.
     La entregada conserva su línea: ya es historia de una orden enviada.
     """
     filtro = "orden_compra_linea_id = ANY(CAST(:ids AS uuid[]))"
@@ -141,6 +142,18 @@ async def soltar_pedidos(sesion: AsyncSession, *, linea_ids: Sequence[UUID] = ()
         ),
         datos,
     )
+    # Los pedidos aceptados que salen de la orden vuelven a esperar; la sucursal recibe el aviso (`avisar_devueltos`). Los que
+    # esperan sin orden entran al próximo borrador (`solicitudes.enganchar_pendientes`).
+    devueltos = (
+        await sesion.execute(
+            text(
+                "SELECT ss.id, ss.revision, ss.sucursal_id, ss.cantidad, ss.producto_id, p.codigo, p.descripcion, "
+                "ss.texto_producto FROM abasto.solicitud_sucursal ss LEFT JOIN abasto.producto p ON p.id = ss.producto_id "
+                f"WHERE ss.{filtro} AND ss.estado = 'aceptada'"
+            ),
+            datos,
+        )
+    ).all()
     await sesion.execute(
         text(
             "UPDATE abasto.solicitud_sucursal SET orden_compra_linea_id = NULL, "
@@ -148,6 +161,10 @@ async def soltar_pedidos(sesion: AsyncSession, *, linea_ids: Sequence[UUID] = ()
         ),
         datos,
     )
+    if devueltos:
+        from abasto_api.compras import solicitudes  # noqa: PLC0415 -- solicitudes importa lineas_especiales, que importa este
+
+        await solicitudes.avisar_devueltos(sesion, list(devueltos))
 
 
 async def _exigir_pedidos_revisados(sesion: AsyncSession, orden_id: UUID) -> None:

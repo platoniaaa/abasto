@@ -6,7 +6,8 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from cuentas.test_ciclo_orden import HOY, _calcular, _empresa, _orden, _post, _sugerencias
+from cuentas.caso_a1 import AYER
+from cuentas.test_ciclo_orden import HOY, _calcular, _empresa, _orden, _patch, _post, _sugerencias
 
 
 def _con_revision(cuentas: Any, tabla: str, fila_id: str, cab: dict[str, str]) -> dict[str, str]:
@@ -171,15 +172,51 @@ def test_compra_calzada_va_a_su_linea_compromete_al_enviarse_y_se_entrega(cuenta
     _calcular(cuentas, cab)
     enviada = _sugerencias(cuentas, cab)["A1"]
     # Enviada: la calzada suma 6 al tránsito y 6 al comprometido; se anulan y la reposición normal no cambia.
-    assert enviada["transito"] == 54
+    assert enviada["transito"] == 54 and enviada["cantidad_final"] == 48
+    datos = cuentas.cliente.get(f"/api/v1/sugerencias/{enviada['id']}", headers=cab).json()["datos_usados"]
+    assert (datos["transito"], datos["comprometido"]) == (54, 6)
+    dd_antes = enviada["dd"]
 
+    # El cliente se la llevó el día de la última venta cargada: esa venta pasa a especial y no infla la demanda normal.
     r = cuentas.cliente.post(
         f"/api/v1/compras-calzadas/{calzada['id']}/entregada",
-        json={"entregada_en": str(HOY)},
+        json={"entregada_en": str(AYER)},
         headers=_con_revision(cuentas, "compra_calzada", calzada["id"], cab),
     )
     assert r.status_code == 200 and r.json()["estado"] == "entregada", r.text
     assert cuentas.cliente.get("/api/v1/compras-calzadas?estado=entregada", headers=cab).json()[0]["id"] == calzada["id"]
+    _calcular(cuentas, cab)
+    entregada = _sugerencias(cuentas, cab)["A1"]
+    assert entregada["dd"] < dd_antes
+    datos = cuentas.cliente.get(f"/api/v1/sugerencias/{entregada['id']}", headers=cab).json()["datos_usados"]
+    assert datos["comprometido"] == 0
+
+
+@pytest.mark.bd
+def test_anular_una_calzada_de_una_orden_aprobada_queda_en_la_auditoria(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Calzada aprobada", "calzadaaprobada@abasto.test")
+    a1 = _sugerencias(cuentas, cab)["A1"]
+    cuerpo = {
+        "producto_id": a1["producto_id"],
+        "sucursal_id": str(cuentas.sucursal_principal(empresa)),
+        "cantidad": "10",
+        "referencia_cliente": "COT-12",
+        "necesita_para": str(HOY + timedelta(days=5)),
+    }
+    calzada = _post(cuentas, cab, "compras-calzadas", cuerpo).json()
+    orden_id = str(calzada["orden_compra_id"])
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/aprobar").status_code == 204
+    r = cuentas.cliente.post(
+        f"/api/v1/compras-calzadas/{calzada['id']}/anular",
+        headers=_con_revision(cuentas, "compra_calzada", calzada["id"], cab),
+    )
+    assert r.status_code == 200, r.text
+    assert _orden(cuentas, cab, orden_id)["orden"]["estado"] == "borrador"
+    (quitada,) = [f for f in cuentas.auditoria(empresa) if f.accion == "orden_compra.linea_quitada"]
+    assert quitada.antes["estado_orden"] == "aprobada" and quitada.antes["aprobada_por"] is not None
+    assert quitada.despues["estado_orden"] == "borrador" and quitada.detalle["orden_compra_id"] == orden_id
+    creada = [f for f in cuentas.auditoria(empresa) if f.accion == "orden_compra.linea_cambiada"]
+    assert [f.despues["tipo_linea"] for f in creada] == ["calzada"]
 
 
 @pytest.mark.bd
@@ -222,6 +259,8 @@ def test_pedido_de_sucursal_ida_y_vuelta_con_avisos(cuentas: Any) -> None:
     encargado = cuentas.persona("encargado.pedidos@abasto.test")
     cuentas.miembro(empresa, encargado, "encargado_sucursal", [principal])
     cab_e = cuentas.cabeceras(encargado, empresa)
+    # El Comprador ya armó las órdenes: el pedido del Encargado entra al borrador de su sucursal.
+    assert _post(cuentas, cab, "ordenes").status_code == 200
 
     pedido = {"sucursal_id": str(principal), "producto_id": b1["producto_id"], "cantidad": "4", "motivo": "Lo piden en el mesón"}
     assert _post(cuentas, cab_e, "solicitudes-sucursal", {**pedido, "sucursal_id": str(otra)}).status_code in (403, 404)
@@ -272,6 +311,114 @@ def test_pedido_de_sucursal_ida_y_vuelta_con_avisos(cuentas: Any) -> None:
     propios = cuentas.cliente.get("/api/v1/solicitudes-sucursal", headers=cab_e).json()
     assert {p["estado"] for p in propios} == {"aceptada", "rechazada"}
     assert _post(cuentas, cab, f"ordenes/{orden_id}/pedir_aprobacion").status_code == 204
+
+
+def _pedido(cuentas: Any, cab: dict[str, str], pedido_id: str) -> Any:
+    return next(p for p in cuentas.cliente.get("/api/v1/solicitudes-sucursal", headers=cab).json() if p["id"] == pedido_id)
+
+
+def _avisos_sucursal(cuentas: Any, empresa: Any) -> list[str]:
+    filas = cuentas.filas(
+        "SELECT texto FROM abasto.notificacion WHERE empresa_id = %(e)s AND evento = 'solicitud.resuelta' ORDER BY creado_en",
+        e=empresa,
+    )
+    return [f[0] for f in filas]
+
+
+@pytest.mark.bd
+def test_pedido_de_otra_sucursal_sin_borrador_espera_entra_al_armar_y_vuelve_si_sale(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Pedidos dos sucursales", "pedidosdos@abasto.test")
+    b1 = _sugerencias(cuentas, cab)["B1"]
+    # Las OC 1 y 2 van a la sucursal principal: el Encargado de Norte no las ve.
+    assert _post(cuentas, cab, "ordenes").status_code == 200
+    norte = cuentas.sucursal(empresa, "norte", "Norte")
+    encargado = cuentas.persona("encargado.norte@abasto.test")
+    cuentas.miembro(empresa, encargado, "encargado_sucursal", [norte])
+    cab_e = cuentas.cabeceras(encargado, empresa)
+
+    # Sin borrador para Norte, el pedido espera (antes chocaba con el número de una OC de otra sucursal).
+    pedido = {"sucursal_id": str(norte), "producto_id": b1["producto_id"], "cantidad": "4", "motivo": "Se acabó"}
+    r = _post(cuentas, cab_e, "solicitudes-sucursal", pedido)
+    assert r.status_code == 201, r.text
+    pedido_id = r.json()["id"]
+    assert (r.json()["estado"], r.json()["orden_compra_id"]) == ("pendiente", None)
+
+    # Al armar las órdenes, el Comprador lo ve en un borrador nuevo de Norte, con el número que sigue en la empresa.
+    assert _post(cuentas, cab, "ordenes").status_code == 200
+    visto = _pedido(cuentas, cab, pedido_id)
+    numeros = [f[0] for f in cuentas.filas("SELECT numero FROM abasto.orden_compra WHERE empresa_id = %(e)s", e=empresa)]
+    assert visto["orden_compra_id"] is not None and visto["orden_numero"] == max(numeros) and len(set(numeros)) == len(numeros)
+    orden_id, linea_id = visto["orden_compra_id"], visto["linea_id"]
+
+    # Lo acepta y después quita la línea: vuelve a esperar y la sucursal recibe el aviso.
+    ruta = f"/api/v1/solicitudes-sucursal/{pedido_id}/resolver"
+    r = cuentas.cliente.post(
+        ruta, json={"decision": "aceptar"}, headers=_con_revision(cuentas, "solicitud_sucursal", pedido_id, cab)
+    )
+    assert r.status_code == 200 and r.json()["estado"] == "aceptada", r.text
+    ruta_linea = f"/api/v1/ordenes/{orden_id}/lineas/{linea_id}"
+    revision = cuentas.valor("SELECT revision FROM abasto.orden_compra_linea WHERE id = %(l)s", l=linea_id)
+    assert cuentas.cliente.delete(ruta_linea, headers={**cab, "If-Match": f'"{revision}"'}).status_code == 204
+    devuelto = _pedido(cuentas, cab, pedido_id)
+    assert (devuelto["estado"], devuelto["orden_compra_id"]) == ("pendiente", None)
+    assert any("salió de la orden y vuelve a esperar al comprador" in t for t in _avisos_sucursal(cuentas, empresa))
+
+    # El próximo armado lo vuelve a poner en el borrador. El Comprador sube la línea a 10 y acepta con el atajo: se acepta 10.
+    assert _post(cuentas, cab, "ordenes").status_code == 200
+    de_nuevo = _pedido(cuentas, cab, pedido_id)
+    assert de_nuevo["linea_id"] is not None
+    ruta_linea = f"/api/v1/ordenes/{de_nuevo['orden_compra_id']}/lineas/{de_nuevo['linea_id']}"
+    assert _patch(cuentas, ruta_linea, json={"cantidad": "10"}, headers=cab).status_code == 204
+    r = cuentas.cliente.post(
+        ruta, json={"decision": "aceptar"}, headers=_con_revision(cuentas, "solicitud_sucursal", pedido_id, cab)
+    )
+    assert r.status_code == 200 and r.json()["cantidad"] == 10, r.text
+    assert "aceptó tu pedido de 10 de B1" in _avisos_sucursal(cuentas, empresa)[-1]
+
+
+@pytest.mark.bd
+def test_rechazar_un_pedido_cuya_linea_se_ajusto_la_quita_entera(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Pedido ajustado", "pedidoajustado@abasto.test")
+    b1 = _sugerencias(cuentas, cab)["B1"]
+    principal = cuentas.sucursal_principal(empresa)
+    pedido = {"sucursal_id": str(principal), "producto_id": b1["producto_id"], "cantidad": "4", "motivo": "Mesón"}
+    creado = _post(cuentas, cab, "solicitudes-sucursal", pedido).json()
+    ruta_linea = f"/api/v1/ordenes/{creado['orden_compra_id']}/lineas/{creado['linea_id']}"
+    assert _patch(cuentas, ruta_linea, json={"cantidad": "15"}, headers=cab).status_code == 204
+    r = cuentas.cliente.post(
+        f"/api/v1/solicitudes-sucursal/{creado['id']}/resolver",
+        json={"decision": "rechazar", "respuesta": "Ya viene en otra orden"},
+        headers=_con_revision(cuentas, "solicitud_sucursal", creado["id"], cab),
+    )
+    assert r.status_code == 200, r.text
+    detalle = _orden(cuentas, cab, creado["orden_compra_id"])["detalle"]
+    assert [x for x in detalle if x["tipo_linea"] == "pedido_sucursal"] == []
+
+
+@pytest.mark.bd
+def test_pedido_sin_proveedor_principal_entra_al_elegirlo(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Pedido sin proveedor", "pedidosinproveedor@abasto.test")
+    b1 = _sugerencias(cuentas, cab)["B1"]
+    proveedor = cuentas.valor(
+        "SELECT proveedor_id FROM abasto.producto_proveedor WHERE producto_id = %(p)s AND es_principal", p=b1["producto_id"]
+    )
+    cuentas.ejecutar("UPDATE abasto.producto_proveedor SET es_principal = false WHERE producto_id = %(p)s", p=b1["producto_id"])
+    pedido = {
+        "sucursal_id": str(cuentas.sucursal_principal(empresa)),
+        "producto_id": b1["producto_id"],
+        "cantidad": "6",
+        "motivo": "x",
+    }
+    creado = _post(cuentas, cab, "solicitudes-sucursal", pedido).json()
+    assert creado["orden_compra_id"] is None
+    revision = cuentas.valor("SELECT revision FROM abasto.producto WHERE id = %(p)s", p=b1["producto_id"])
+    r = cuentas.cliente.patch(
+        f"/api/v1/productos/{b1['producto_id']}",
+        json={"proveedor_id": str(proveedor)},
+        headers={**cab, "If-Match": f'"{revision}"'},
+    )
+    assert r.status_code == 200, r.text
+    assert _pedido(cuentas, cab, creado["id"])["orden_compra_id"] is not None
 
 
 @pytest.mark.bd

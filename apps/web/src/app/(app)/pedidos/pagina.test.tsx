@@ -7,7 +7,7 @@ vi.mock("../../../lib/api", () => ({ llamarApi: (...a: unknown[]) => llamarApi(.
 const permisos = new Set<string>();
 vi.mock("../../../lib/rol", () => ({ puedo: async (a: string) => permisos.has(a) }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
-vi.mock("./acciones", () => ({ crearCalzada: vi.fn(), pedirProducto: vi.fn(), cambiarCalzada: vi.fn(), resolverPedido: vi.fn() }));
+vi.mock("./acciones", () => ({ crearCalzada: vi.fn(), pedirProducto: vi.fn(), cambiarCalzada: vi.fn(), resolverPedido: vi.fn(), buscarProductos: vi.fn() }));
 
 import Pedidos from "./page";
 
@@ -65,4 +65,31 @@ it("las compras calzadas: advertencia, formulario y vacío", async () => {
   expect(doc.body.textContent).toContain("Referencia del cliente (ej. N° de cotización; no pongas datos personales)");
   expect(doc.querySelector("button[type=submit]")?.textContent).toBe("Guardar y agregar a la orden");
   expect(doc.body.textContent).toContain("No tienes compras calzadas. Úsalas cuando compras algo para un pedido confirmado de un cliente.");
+});
+
+it("el producto se busca en todo el catálogo: la página no corta en los primeros 200", async () => {
+  permisos.add("solicitudes_sucursal.crear");
+  respuestas([], []);
+  const doc = await dibujar("sucursal");
+  expect(doc.querySelector<HTMLInputElement>("#producto_id-buscar")?.type).toBe("search");
+  expect(doc.querySelector('label[for="producto_id-buscar"]')?.textContent).toBe("Buscar producto del catálogo");
+  expect(llamarApi).not.toHaveBeenCalledWith("/api/v1/productos?limite=200");
+});
+
+it("marcar entregada pide el día en que el cliente se la llevó, y aceptar deja ajustar la cantidad", async () => {
+  permisos.add("compras_calzadas.editar").add("solicitudes_sucursal.resolver");
+  const calzada = {
+    id: "c9", revision: 2, codigo: "A1", descripcion: "Producto A", sucursal: "Centro", cantidad: 6, referencia_cliente: "COT-1",
+    necesita_para: "2026-12-20", estado: "en_orden", orden_numero: 7, orden_compra_id: "o7",
+  };
+  respuestas([calzada], [PEDIDO]);
+  const calzadas = await dibujar("calzadas");
+  const fecha = calzadas.querySelector<HTMLInputElement>("#entrega-c9");
+  expect(fecha?.name).toBe("entregada_en");
+  expect(fecha?.required).toBe(true);
+  expect(calzadas.querySelector('label[for="entrega-c9"]')?.textContent).toBe("Día en que el cliente se la llevó");
+  const pedidos = await dibujar("sucursal");
+  const cantidad = pedidos.querySelector<HTMLInputElement>("#cant-s1");
+  expect(cantidad?.name).toBe("cantidad");
+  expect(cantidad?.placeholder).toBe("5");
 });

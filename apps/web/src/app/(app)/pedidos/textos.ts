@@ -16,6 +16,8 @@ export const TEXTOS = {
   vacioEncargado: "Aún no has pedido productos. Si en tu sucursal falta algo que Abasto no está pidiendo, pídelo aquí.",
   vacioComprador: "No hay pedidos de sucursal por revisar.",
   porQueNo: "¿Por qué no se compra? Se lo contamos a la sucursal.",
+  diaEntrega: "Día en que el cliente se la llevó",
+  cantidadAceptada: "Cantidad a comprar (vacía: la que dice la orden)",
 } as const;
 
 export const ESTADO_CALZADA: Record<string, string> = {

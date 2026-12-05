@@ -166,7 +166,9 @@ async function cambiarLinea(id: string, linea: string, revision: number, datos: 
 async function resolverPedido(id: string, pedido: string, revision: number, decision: "aceptar" | "rechazar", datos: FormData) {
   "use server";
   const respuesta = String(datos.get("respuesta") ?? "").trim();
-  const cuerpo = decision === "rechazar" ? { decision, respuesta } : { decision };
+  // Aceptar con otra cantidad ajusta la línea; vacía, queda la que dice la línea (si ya la cambiaste en la tabla).
+  const cantidad = String(datos.get("cantidad") ?? "").trim();
+  const cuerpo = decision === "rechazar" ? { decision, respuesta } : { decision, ...(cantidad ? { cantidad } : {}) };
   const ok = decision === "aceptar" ? "Aceptaste el pedido de la sucursal. Le avisamos." : "Rechazaste el pedido. Le contamos a la sucursal por qué.";
   volver(id, await llamarApi(`/api/v1/solicitudes-sucursal/${pedido}/resolver`, { metodo: "POST", cuerpo, revision }), ok);
 }
@@ -476,7 +478,9 @@ export default async function Orden({ params, searchParams }: { params: Promise<
                       <strong>{l.descripcion || l.codigo}</strong> · {num(x.cantidad)} u · Pedido de sucursal · {x.motivo}
                     </p>
                     <div className="acciones-fila">
-                      <form action={resolverPedido.bind(null, id, x.id, x.revision, "aceptar")}>
+                      <form className="acciones-fila" action={resolverPedido.bind(null, id, x.id, x.revision, "aceptar")}>
+                        <label className="oculto-visual" htmlFor={`cant-${x.id}`}>Cantidad a comprar (vacía: la que dice la línea)</label>
+                        <input id={`cant-${x.id}`} name="cantidad" type="number" min={0} step="any" placeholder={num(x.cantidad)} title="Cantidad a comprar (vacía: la que dice la línea)" />
                         <button className="btn sec2 peq" type="submit">Aceptar</button>
                       </form>
                       <form className="acciones-fila" action={resolverPedido.bind(null, id, x.id, x.revision, "rechazar")}>
