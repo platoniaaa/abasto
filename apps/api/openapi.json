@@ -5749,7 +5749,7 @@
               "$ref": "#/components/schemas/ColumnaFormatoOC"
             },
             "maxItems": 17,
-            "minItems": 3,
+            "minItems": 4,
             "title": "Columnas",
             "type": "array"
           },

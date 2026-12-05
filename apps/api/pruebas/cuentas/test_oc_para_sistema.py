@@ -6,6 +6,7 @@
 - Cada descarga queda en la auditoría (`exportacion.generada`, tipo `oc_para_sistema`, con la IP).
 - El lote excluye las importadas desde el sistema del cliente y valida el rango (hasta 3 meses).
 - El formato lo cambia el Administrador con If-Match; un Comprador recibe 403; `null` vuelve a la plantilla de Chile.
+- El soporte no baja OC para el sistema (ni con lectura y escritura) y una sola OC también cuenta en la tasa de exportaciones.
 """
 
 import csv
@@ -21,6 +22,7 @@ from cuentas.test_ciclo_orden import HOY, _empresa, _orden, _post
 from cuentas.test_flujo_compra import _subir, _xlsx
 from openpyxl import load_workbook
 
+from abasto_api.compras import formato_sistema
 from abasto_api.compras.formato_sistema import AVISO_SIN_CODIGO_PROVEEDOR, AVISO_SIN_RUT
 
 _SIN_DATOS = f"{AVISO_SIN_RUT} · {AVISO_SIN_CODIGO_PROVEEDOR}"
@@ -91,7 +93,7 @@ def test_una_oc_aprobada_sale_para_tu_sistema_con_los_montos_de_la_oc(cuentas: A
         float(linea["monto_linea_clp"]),
     )
     # Sin RUT del proveedor ni código del producto en el proveedor: la línea sale igual, con aviso.
-    assert fila["RUT proveedor"] == "" and fila["Código del proveedor"] == ""
+    assert fila["RUT proveedor"] == "" and fila["Código del producto en el proveedor"] == ""
     assert fila["Aviso"] == _SIN_DATOS
 
     (registro,) = _descargas(cuentas, empresa)
@@ -122,7 +124,7 @@ def test_una_oc_aprobada_sale_para_tu_sistema_con_los_montos_de_la_oc(cuentas: A
     )
     encabezado, *filas = _csv(_bajar(cuentas, cab, f"ordenes/{orden_id}/sistema"))
     fila = dict(zip(encabezado, filas[0], strict=True))
-    assert (fila["RUT proveedor"], fila["Código del proveedor"], fila["Aviso"]) == ("76123451-K", "FD-9", "")
+    assert (fila["RUT proveedor"], fila["Código del producto en el proveedor"], fila["Aviso"]) == ("76123451-K", "FD-9", "")
 
     documento = json.loads(_bajar(cuentas, cab, f"ordenes/{orden_id}/sistema", formato="json").content)
     (oc,) = documento["ordenes"]
@@ -194,6 +196,47 @@ def test_el_lote_junta_las_aprobadas_del_rango_sin_las_importadas(cuentas: Any) 
 
 
 @pytest.mark.bd
+def test_el_soporte_no_baja_y_una_oc_sola_cuenta_en_la_tasa(cuentas: Any) -> None:
+    """00 §9 «Descargar OC para su sistema»: No para el soporte; 06 RF-SEG-016.CA7: cuenta en la tasa de una o de varias."""
+    empresa, cab = _empresa(cuentas, "Para Sistema Cinco", "sistema5@abasto.test")
+    orden_id = _ordenes(cuentas, cab)["A1"]
+    _aprobar(cuentas, cab, orden_id)
+
+    fundador = cuentas.persona("sistema5.fundador@abasto.test", "Fundador", super_admin=True)
+    for alcance in ("lectura", "lectura_escritura"):
+        acceso = cuentas._acceso_de_soporte(fundador, empresa, alcance)
+        soporte = {**cuentas.cabeceras(fundador), "X-Abasto-Acceso-Soporte": str(acceso)}
+        assert _bajar(cuentas, soporte, f"ordenes/{orden_id}/sistema").status_code == 403
+        rango = {"desde": HOY.isoformat(), "hasta": HOY.isoformat()}
+        assert _bajar(cuentas, soporte, "ordenes/sistema", **rango).status_code == 403
+    assert _descargas(cuentas, empresa) == []
+
+    cuentas.fijar_configuracion("tasa_exportaciones_por_hora", 1)
+    assert _bajar(cuentas, cab, f"ordenes/{orden_id}/sistema").status_code == 200
+    r = _bajar(cuentas, cab, f"ordenes/{orden_id}/sistema", formato="xlsx")
+    assert r.status_code == 429, r.text
+    assert len(_descargas(cuentas, empresa)) == 1
+
+
+@pytest.mark.bd
+def test_si_el_archivo_falla_no_queda_una_descarga_en_la_auditoria(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """El archivo se arma antes de auditar, en la misma transacción: si falla, no queda registrada una descarga que no hubo."""
+    empresa, cab = _empresa(cuentas, "Para Sistema Seis", "sistema6@abasto.test")
+    orden_id = _ordenes(cuentas, cab)["A1"]
+    _aprobar(cuentas, cab, orden_id)
+
+    def falla(*_: Any, **__: Any) -> bytes:
+        raise RuntimeError("archivo de prueba que falla")
+
+    monkeypatch.setattr(formato_sistema, "archivo", falla)
+    assert _bajar(cuentas, cab, f"ordenes/{orden_id}/sistema", formato="xlsx").status_code == 500
+    assert _descargas(cuentas, empresa) == []
+    monkeypatch.undo()
+    assert _bajar(cuentas, cab, f"ordenes/{orden_id}/sistema", formato="xlsx").status_code == 200
+    assert len(_descargas(cuentas, empresa)) == 1
+
+
+@pytest.mark.bd
 def test_el_formato_lo_cambia_el_administrador_con_if_match(cuentas: Any) -> None:
     empresa, cab = _empresa(cuentas, "Para Sistema Cuatro", "sistema4@abasto.test")
     r = cuentas.cliente.get("/api/v1/empresa/formato-oc", headers=cab)
@@ -224,6 +267,19 @@ def test_el_formato_lo_cambia_el_administrador_con_if_match(cuentas: Any) -> Non
     r = cuentas.cliente.put("/api/v1/empresa/formato-oc", json={"formato": coma_y_coma}, headers=vigente)
     assert r.status_code == 422
     assert r.json()["error"]["mensaje"] == "Si separas las columnas con coma, los decimales deben ir con punto."
+    sin_aviso = {**generica, "columnas": [c for c in generica["columnas"] if c["clave"] != "aviso"]}
+    r = cuentas.cliente.put("/api/v1/empresa/formato-oc", json={"formato": sin_aviso}, headers=vigente)
+    assert r.status_code == 422
+    assert r.json()["error"]["mensaje"] == "Faltan columnas: N° OC, Código producto, Cantidad y Aviso siempre van en el archivo."
+    repetidos = {
+        **generica,
+        "columnas": [
+            {**c, "nombre": "codigo"} if c["clave"] in {"producto_codigo", "codigo_proveedor"} else c
+            for c in generica["columnas"]
+        ],
+    }
+    r = cuentas.cliente.put("/api/v1/empresa/formato-oc", json={"formato": repetidos}, headers=vigente)
+    assert r.status_code == 422 and r.json()["error"]["mensaje"].startswith("Dos columnas se llaman «codigo»")
 
     r = cuentas.cliente.put("/api/v1/empresa/formato-oc", json={"formato": generica}, headers=vigente)
     assert r.status_code == 200, r.text

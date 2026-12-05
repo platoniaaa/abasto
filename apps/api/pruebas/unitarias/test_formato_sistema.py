@@ -11,6 +11,7 @@ from openpyxl import load_workbook
 from pydantic import ValidationError
 
 from abasto_api.compras.formato_sistema import (
+    AVISO_CONTROL,
     AVISO_FORMULA,
     AVISO_SIN_CODIGO_PROVEEDOR,
     AVISO_SIN_RUT,
@@ -18,13 +19,16 @@ from abasto_api.compras.formato_sistema import (
     PLANTILLA_CHILE,
     PLANTILLA_GENERICA,
     TEXTO_COMA_Y_COMA,
+    TEXTO_FALTAN_COLUMNAS,
     ColumnaFormatoOC,
     FilaSistema,
     FormatoOC,
+    _de_la_base,
     a_csv,
     a_json,
     a_xlsx,
     avisos_de_datos,
+    cuantas_con_aviso,
     problema_del_formato,
     rango_santiago,
     validar_rango,
@@ -100,7 +104,34 @@ def test_columnas_obligatorias_y_repetidas() -> None:
     assert "repetida" in (problema_del_formato(_formato(columnas=repetida)) or "")
 
 
-@pytest.mark.parametrize("nombre", ["x" * 41, "", "   ", "con\nsalto"])
+def test_la_columna_aviso_no_se_puede_quitar() -> None:
+    """Sin la columna Aviso, el CSV saldría con datos faltantes sin decirlo (regla 4 de la decisión)."""
+    sin_aviso = [c for c in PLANTILLA_CHILE.columnas if c.clave != "aviso"]
+    assert problema_del_formato(_formato(columnas=sin_aviso)) == TEXTO_FALTAN_COLUMNAS
+    # Un formato guardado antes sin Aviso conserva lo demás y gana la columna al final (no vuelve a la plantilla de Chile).
+    propias = [ColumnaFormatoOC(clave=c, nombre=f"Col {c}") for c in ("numero_oc", "producto_codigo", "cantidad")]
+    leido = _de_la_base(_formato(columnas=propias, separador_decimal=".").model_dump(mode="json"))
+    assert [(c.clave, c.nombre) for c in leido.columnas] == [*((c.clave, c.nombre) for c in propias), ("aviso", "Aviso")]
+    assert leido.separador_decimal == "."
+
+
+def test_dos_columnas_no_pueden_llamarse_igual() -> None:
+    columnas = [
+        c.model_copy(update={"nombre": "Código"}) if c.clave in {"producto_codigo", "codigo_proveedor"} else c
+        for c in PLANTILLA_CHILE.columnas
+    ]
+    assert "Dos columnas se llaman «Código»" in (problema_del_formato(_formato(columnas=columnas)) or "")
+    columnas = [c.model_copy(update={"nombre": "cantidad"}) if c.clave == "unidad" else c for c in PLANTILLA_CHILE.columnas]
+    assert "Dos columnas" in (problema_del_formato(_formato(columnas=columnas)) or "")
+
+
+def test_los_dos_codigos_de_proveedor_se_distinguen_en_la_plantilla() -> None:
+    nombres = {c.clave: c.nombre for c in PLANTILLA_CHILE.columnas}
+    assert nombres["proveedor_codigo"] == "Código proveedor"
+    assert nombres["codigo_proveedor"] == "Código del producto en el proveedor"
+
+
+@pytest.mark.parametrize("nombre", ["x" * 41, "", "   ", "con\nsalto", "con\x0binvisible"])
 def test_nombre_de_columna_invalido(nombre: str) -> None:
     with pytest.raises(ValidationError):
         ColumnaFormatoOC(clave="cantidad", nombre=nombre)
@@ -121,9 +152,11 @@ def test_rango_de_fechas() -> None:
     with pytest.raises(ErrorAbasto) as error:
         validar_rango(date(2026, 1, 1), date(2026, 4, 3))
     assert error.value.mensaje == "El rango máximo es de 3 meses."
+    assert error.value.detalle == {"motivo": "rango_largo"}  # la web traduce el motivo, no muestra textos de la dirección
     with pytest.raises(ErrorAbasto) as error:
         validar_rango(date(2026, 2, 1), date(2026, 1, 31))
     assert error.value.mensaje == "La fecha de inicio debe ser anterior a la de término."
+    assert error.value.detalle == {"motivo": "rango_invertido"}
     inicio, fin = rango_santiago(date(2026, 12, 1), date(2026, 12, 31))
     assert inicio == datetime(2026, 12, 1, tzinfo=ZONA_SANTIAGO)
     assert fin == datetime(2027, 1, 1, tzinfo=ZONA_SANTIAGO)
@@ -188,6 +221,28 @@ def test_csv_neutraliza_textos_y_nombres_pero_no_numeros_negativos() -> None:
     assert lineas[1] == f"101;'=1+1;'@SUMA;-5;-7500;{AVISO_FORMULA}"
 
 
+def test_csv_no_cambia_textos_con_signos_a_mitad_y_los_pone_entre_comillas() -> None:
+    """Solo se neutraliza el comienzo de la celda (decisión del fundador); un signo después de una coma no se toca."""
+    fila = _fila(descripcion="Manguera 3/4, -10C a 60C", observacion="Llega lunes, +2 cajas", unidad="caja;-1")
+    texto = a_csv([fila], _formato(encabezado=False)).decode("utf-8")
+    assert '"Manguera 3/4, -10C a 60C"' in texto
+    assert '"Llega lunes, +2 cajas"' in texto
+    assert '"caja;-1"' in texto
+    assert "'" not in texto
+    assert AVISO_FORMULA not in texto
+    assert texto.rstrip("\r\n").endswith(";")
+
+
+def test_cuantas_con_aviso_segun_el_archivo() -> None:
+    filas = [_fila(), _fila(descripcion="=x"), _fila(proveedor_rut=None)]
+    assert cuantas_con_aviso(filas, "csv", PLANTILLA_CHILE) == 2
+    assert cuantas_con_aviso(filas, "xlsx", PLANTILLA_CHILE) == 1
+    assert cuantas_con_aviso(filas, "json", PLANTILLA_CHILE) == 1
+    # Solo cuentan los textos de las columnas que salen.
+    sin_descripcion = _formato(columnas=[c for c in PLANTILLA_CHILE.columnas if c.clave != "descripcion"])
+    assert cuantas_con_aviso(filas, "csv", sin_descripcion) == 1
+
+
 def test_montos_salen_tal_cual_aunque_no_cuadren() -> None:
     fila = _fila(cantidad=Decimal("3"), precio_unitario_neto=Decimal("10"), total_neto=Decimal("1234.5678"))
     texto = a_csv([fila], _formato(encabezado=False)).decode("utf-8")
@@ -224,14 +279,56 @@ def test_xlsx_numeros_fechas_codigos_y_avisos() -> None:
     assert primera[col["Código producto"]].data_type == "s"
     assert primera[col["Fecha OC"]].is_date
     assert primera[col["Fecha OC"]].number_format == "DD-MM-YYYY"
+    # En Excel basta marcar la celda como texto: el valor no cambia y no hay aviso de apóstrofo (06 RF-SEG-016.CA1).
     formula = segunda[col["Código producto"]]
     assert formula.data_type == "s"
-    assert formula.value == '\'=HYPERLINK("http://x")'
-    assert AVISO_SIN_RUT in segunda[col["Aviso"]].value
+    assert formula.value == '=HYPERLINK("http://x")'
+    assert segunda[col["Aviso"]].value == AVISO_SIN_RUT
     avisos = [[c.value for c in f] for f in libro["Avisos"].iter_rows()]
-    assert avisos[0] == ["N° OC", "Código producto", "Aviso"]
-    assert [101, '\'=HYPERLINK("http://x")', AVISO_SIN_RUT] in avisos
-    assert [101, '\'=HYPERLINK("http://x")', AVISO_FORMULA] in avisos
+    assert avisos[:3] == [["Resumen", None, None], ["Aviso", "Líneas", None], [AVISO_SIN_RUT, 1, None]]
+    assert ["N° OC", "Código producto", "Aviso"] in avisos
+    assert avisos[-1] == [101, '=HYPERLINK("http://x")', AVISO_SIN_RUT]
+
+
+def test_xlsx_no_cambia_codigos_que_empiezan_con_signo() -> None:
+    libro = load_workbook(io.BytesIO(a_xlsx([_fila(producto_codigo="-0045", descripcion="+IVA")], PLANTILLA_CHILE)))
+    hoja = libro["Órdenes"]
+    col = {c.value: i for i, c in enumerate(hoja[1])}
+    fila = list(hoja.iter_rows(min_row=2))[0]
+    assert (fila[col["Código producto"]].value, fila[col["Código producto"]].data_type) == ("-0045", "s")
+    assert fila[col["Descripción"]].value == "+IVA"
+    assert libro["Avisos"]["A1"].value == "Todas las líneas salieron completas."
+
+
+def test_un_caracter_de_control_no_tumba_el_excel_y_queda_avisado() -> None:
+    filas = [_fila(descripcion="Codo\x0b 90°", observacion="ok\x1f"), _fila(producto_codigo="B\x00")]
+    libro = load_workbook(io.BytesIO(a_xlsx(filas, PLANTILLA_CHILE)))
+    hoja = libro["Órdenes"]
+    col = {c.value: i for i, c in enumerate(hoja[1])}
+    primera, segunda = list(hoja.iter_rows(min_row=2))
+    assert primera[col["Descripción"]].value == "Codo 90°"
+    assert primera[col["Observación"]].value == "ok"
+    assert primera[col["Aviso"]].value == AVISO_CONTROL
+    assert segunda[col["Código producto"]].value == "B"
+    texto = a_csv(filas, _formato(encabezado=False)).decode("utf-8")
+    assert "Codo 90°" in texto and "\x0b" not in texto and "\x00" not in texto
+    assert texto.count(AVISO_CONTROL) == 2
+
+
+def test_la_hoja_avisos_pone_primero_lo_que_cambio_y_resume_por_tipo() -> None:
+    filas = [
+        _fila(producto_codigo="A", codigo_proveedor=None),
+        _fila(producto_codigo="B", codigo_proveedor=None),
+        _fila(numero_oc=102, producto_codigo="C", descripcion="x\x0by"),
+    ]
+    avisos = [[c.value for c in f] for f in load_workbook(io.BytesIO(a_xlsx(filas, PLANTILLA_CHILE)))["Avisos"].iter_rows()]
+    assert avisos[2:4] == [[AVISO_CONTROL, 1, None], [AVISO_SIN_CODIGO_PROVEEDOR, 2, None]]
+    detalle = avisos[avisos.index(["N° OC", "Código producto", "Aviso"]) + 1 :]
+    assert detalle == [
+        [102, "C", AVISO_CONTROL],
+        [101, "A", AVISO_SIN_CODIGO_PROVEEDOR],
+        [101, "B", AVISO_SIN_CODIGO_PROVEEDOR],
+    ]
 
 
 def test_xlsx_sin_avisos_lo_dice() -> None:

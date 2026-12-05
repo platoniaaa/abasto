@@ -84,6 +84,7 @@ class Accion(StrEnum):
     ORDENES_COMPRA_EDITAR = "ordenes_compra.editar"
     ORDENES_COMPRA_APROBAR = "ordenes_compra.aprobar"
     ORDENES_COMPRA_ENVIAR = "ordenes_compra.enviar"
+    ORDENES_COMPRA_DESCARGAR_SISTEMA = "ordenes_compra.descargar_sistema"
     RECEPCIONES_REGISTRAR = "recepciones.registrar"
     TRASLADOS_EDITAR = "traslados.editar"
     TRASLADOS_APROBAR = "traslados.aprobar"
@@ -185,6 +186,7 @@ TEXTO_DE_ACCION: Mapping[Accion, str] = MappingProxyType(
         Accion.ORDENES_COMPRA_EDITAR: "armar o cambiar órdenes de compra",
         Accion.ORDENES_COMPRA_APROBAR: "aprobar órdenes de compra",
         Accion.ORDENES_COMPRA_ENVIAR: "enviar órdenes de compra",
+        Accion.ORDENES_COMPRA_DESCARGAR_SISTEMA: "descargar órdenes de compra para tu sistema",
         Accion.RECEPCIONES_REGISTRAR: "registrar recepciones",
         Accion.TRASLADOS_EDITAR: "armar o anular traslados",
         Accion.TRASLADOS_APROBAR: "aprobar traslados",
@@ -243,6 +245,9 @@ EXPLICITAS: Mapping[Accion, frozenset[Actor]] = MappingProxyType(
         Accion.ORDENES_COMPRA_EDITAR: frozenset({_ADM, _COM}),
         Accion.ORDENES_COMPRA_APROBAR: frozenset({_ADM}),
         Accion.ORDENES_COMPRA_ENVIAR: frozenset({_ADM, _COM}),
+        # 00 §9 «Descargar OC para su sistema (una o varias)»: Administrador, Comprador y Encargado (sus sucursales, por la RLS);
+        # el soporte no, porque es una exportación de datos de la empresa (06 RF-SEG-032.CA1: el soporte no se lleva los datos).
+        Accion.ORDENES_COMPRA_DESCARGAR_SISTEMA: frozenset({_ADM, _COM, _ENC}),
         Accion.RECEPCIONES_REGISTRAR: frozenset({_ADM, _COM, _ENC}),
         # Traslados (decisión del fundador del 18-11-2026): el Comprador y el Administrador los arman desde lo sugerido; solo el
         # Administrador aprueba; el Encargado del origen prepara y despacha y el del destino recibe (la API revisa la sucursal).

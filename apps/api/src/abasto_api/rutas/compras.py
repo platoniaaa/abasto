@@ -534,6 +534,7 @@ async def _auditar_descarga(
     orden_id: UUID | None,
     formato: str,
     filas: list[formato_sistema.FilaSistema],
+    configuracion: formato_sistema.FormatoOC,
     filtros: dict[str, str | None] | None = None,
 ) -> None:
     """Cada descarga queda en la auditoría (`exportacion.generada`, con la IP), en la misma transacción."""
@@ -542,7 +543,7 @@ async def _auditar_descarga(
         "formato": formato,
         "ordenes": formato_sistema.cuantas_ordenes(filas),
         "lineas": len(filas),
-        "avisos": formato_sistema.cuantas_con_aviso(filas),
+        "avisos": formato_sistema.cuantas_con_aviso(filas, formato, configuracion),
     }
     if filtros is not None:
         detalle["filtros"] = filtros
@@ -558,14 +559,19 @@ async def _auditar_descarga(
     )
 
 
+# Solo Administrador, Comprador y Encargado (el soporte no se lleva los datos); cada archivo, de una OC o de varias, cuenta contra
+# `tasa_exportaciones_por_hora` (06 RF-SEG-016.CA7).
+_DESCARGAR_SISTEMA = [
+    *dependencias_de_empresa(Accion.ORDENES_COMPRA_DESCARGAR_SISTEMA),
+    Depends(exigir_tasa("tasa_exportaciones_por_hora")),
+]
+
+
 @enrutador.get(
     "/ordenes/sistema",
     response_class=Response,
     responses=_ARCHIVOS_SISTEMA,
-    dependencies=[
-        *dependencias_de_empresa(Accion.PRODUCTOS_VER),
-        Depends(exigir_tasa("tasa_exportaciones_por_hora")),
-    ],
+    dependencies=_DESCARGAR_SISTEMA,
 )
 async def descargar_lote_sistema(
     solicitud: Request,
@@ -586,10 +592,12 @@ async def descargar_lote_sistema(
             sesion, desde, hasta, sucursal_id, proveedor_id, await planes.desde_historial(sesion)
         )
         if not filas:
-            mensaje = formato_sistema.TEXTO_SIN_ORDENES
+            mensaje, motivo = formato_sistema.TEXTO_SIN_ORDENES, "sin_ordenes"
             if identidad.contexto.rol == RolContexto.ENCARGADO_SUCURSAL:
                 mensaje = mensaje.removesuffix(".") + formato_sistema.TEXTO_SIN_ORDENES_ENCARGADO + "."
-            raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=mensaje)
+                motivo = "sin_ordenes_sucursales"
+            # `detalle.motivo` es lo que la web traduce a su texto (no muestra textos que vengan en la dirección).
+            raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=mensaje, detalle={"motivo": motivo})
         configuracion = await formato_sistema.leer_formato(sesion)
         filtros = {
             "desde": desde.isoformat(),
@@ -597,8 +605,9 @@ async def descargar_lote_sistema(
             "sucursal_id": None if sucursal_id is None else str(sucursal_id),
             "proveedor_id": None if proveedor_id is None else str(proveedor_id),
         }
-        await _auditar_descarga(solicitud, sesion, None, formato, filas, filtros)
-    contenido = formato_sistema.archivo(filas, formato, configuracion)
+        # El archivo se arma antes de auditar: si fallara, la transacción se deshace y no queda una descarga que no ocurrió.
+        contenido = formato_sistema.archivo(filas, formato, configuracion)
+        await _auditar_descarga(solicitud, sesion, None, formato, filas, configuracion, filtros)
     return _archivo_privado(contenido, formato, f"ordenes_compra_{desde.isoformat()}_{hasta.isoformat()}")
 
 
@@ -759,15 +768,15 @@ async def descargar_pdf(solicitud: Request, orden_id: UUID) -> Response:
     "/ordenes/{orden_id}/sistema",
     response_class=Response,
     responses=_ARCHIVOS_SISTEMA,
-    dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER),
+    dependencies=_DESCARGAR_SISTEMA,
 )
 async def descargar_sistema(solicitud: Request, orden_id: UUID, formato: formato_sistema.FormatoArchivo = "csv") -> Response:
     """La orden en formato para tu sistema: una fila por línea, con las columnas que configuró el Administrador."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         orden = await formato_sistema.filas_de_orden(sesion, orden_id)
         configuracion = await formato_sistema.leer_formato(sesion)
-        await _auditar_descarga(solicitud, sesion, orden_id, formato, orden.filas)
-    contenido = formato_sistema.archivo(orden.filas, formato, configuracion)
+        contenido = formato_sistema.archivo(orden.filas, formato, configuracion)
+        await _auditar_descarga(solicitud, sesion, orden_id, formato, orden.filas, configuracion)
     return _archivo_privado(contenido, formato, f"oc_{orden.numero}_para_tu_sistema")
 
 

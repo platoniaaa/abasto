@@ -114,7 +114,8 @@ async def test_oc_para_tu_sistema_solo_de_su_empresa_y_sucursales(entorno_c6: En
     primera = filas[0]
     assert (primera.proveedor_rut, primera.codigo_proveedor, primera.avisos) == ("76123451-K", "FD-9", ())
     assert filas[1].avisos == (formato_sistema.AVISO_SIN_CODIGO_PROVEEDOR,)
-    assert formato_sistema.AVISO_FORMULA in filas[1].avisos_de_planilla()
+    assert formato_sistema.AVISO_FORMULA in filas[1].avisos_de_planilla(apostrofo=True)
+    assert formato_sistema.AVISO_FORMULA not in filas[1].avisos_de_planilla(apostrofo=False)
     assert (primera.cantidad, primera.precio_unitario_neto, primera.total_neto) == (Decimal(3), Decimal(1000), Decimal(3000))
     assert primera.fecha_oc == HOY
 

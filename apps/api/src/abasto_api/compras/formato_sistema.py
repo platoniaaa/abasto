@@ -7,12 +7,14 @@ cargar las órdenes aprobadas en el sistema de compras o contabilidad de la empr
   configuración: claves fijas, fechas ISO y números como texto con punto.
 - Los códigos son los del cliente (los de sus planillas). Si falta un dato (RUT del proveedor, código del producto en el
   proveedor), la fila sale igual con un aviso: nunca se pierde una línea en silencio. Montos y cantidades salen tal cual de la OC.
-- Los textos pasan por `seguridad_celdas.texto_seguro` en el CSV y el Excel.
+- La columna Aviso siempre va (se puede renombrar y mover, no quitar): así el CSV nunca sale con datos faltantes sin decirlo.
+- Contra fórmulas: en el CSV, un texto que empieza con `= + - @` lleva un apóstrofo delante (con aviso) y toda celda con
+  `; , TAB CR LF` va entre comillas; en el Excel la celda se marca como texto y el valor no cambia. Los caracteres de control
+  que rompen un Excel se quitan, con aviso.
 
 El motor no participa (no se recalcula nada) y la IA tampoco.
 """
 
-import csv
 import io
 import json
 from collections.abc import Sequence
@@ -35,7 +37,12 @@ from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.revision_fila import ModeloEditable
-from abasto_api.seguridad_celdas import parece_formula, texto_seguro
+from abasto_api.seguridad_celdas import (
+    empieza_como_formula,
+    sin_caracteres_de_control,
+    texto_seguro_al_inicio,
+    tiene_caracteres_de_control,
+)
 
 # ----------------------------------------------------------------------------------------------------------------- configuración
 
@@ -59,18 +66,20 @@ ClaveColumna = Literal[
     "aviso",
 ]
 CLAVES: Final[tuple[str, ...]] = get_args(ClaveColumna)
-OBLIGATORIAS: Final = ("numero_oc", "producto_codigo", "cantidad")
+OBLIGATORIAS: Final = ("numero_oc", "producto_codigo", "cantidad", "aviso")
+"""La columna Aviso es obligatoria: es la única forma de que el CSV diga qué le falta a una línea (regla 4 de la decisión)."""
 _NUMERICAS: Final = frozenset({"cantidad", "precio_unitario_neto", "total_neto"})
 _FECHAS: Final = frozenset({"fecha_oc", "fecha_esperada"})
 LARGO_NOMBRE_MAX: Final = 40
 
 TEXTO_CONFLICTO = "Otra persona cambió este formato recién. Revisa y vuelve a guardar."
 TEXTO_COMA_Y_COMA = "Si separas las columnas con coma, los decimales deben ir con punto."
+TEXTO_FALTAN_COLUMNAS = "Faltan columnas: N° OC, Código producto, Cantidad y Aviso siempre van en el archivo."
 
 
 def _sin_saltos(nombre: str) -> str:
-    if any(c in nombre for c in "\r\n\t"):
-        raise ValueError("El nombre de una columna no puede tener saltos de línea.")
+    if any(ord(c) < 32 for c in nombre):
+        raise ValueError("El nombre de una columna no puede tener saltos de línea ni caracteres invisibles.")
     return nombre
 
 
@@ -92,8 +101,8 @@ class FormatoOC(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     plantilla: Literal["chile", "generica"]
-    columnas: Annotated[list[ColumnaFormatoOC], Field(min_length=3, max_length=len(CLAVES))]
-    """Las que salen, en este orden; `numero_oc`, `producto_codigo` y `cantidad` son obligatorias."""
+    columnas: Annotated[list[ColumnaFormatoOC], Field(min_length=len(OBLIGATORIAS), max_length=len(CLAVES))]
+    """Las que salen, en este orden; `numero_oc`, `producto_codigo`, `cantidad` y `aviso` son obligatorias."""
     separador: Literal[";", ","]
     formato_fecha: Literal["dd-mm-aaaa", "aaaa-mm-dd"]
     separador_decimal: Literal[",", "."]
@@ -109,7 +118,16 @@ def problema_del_formato(formato: FormatoOC) -> str | None:
         nombre = next(c.nombre for c in formato.columnas if c.clave == repetidas[0])
         return f"La columna «{nombre}» está repetida: cada columna va una vez."
     if any(c not in claves for c in OBLIGATORIAS):
-        return "Faltan columnas: N° OC, Código producto y Cantidad siempre van en el archivo."
+        return TEXTO_FALTAN_COLUMNAS
+    vistos: set[str] = set()
+    for columna in formato.columnas:
+        nombre = columna.nombre.strip().casefold()
+        if nombre in vistos:
+            return (
+                f"Dos columnas se llaman «{columna.nombre}». Ponle un nombre distinto a cada una para que tu sistema no las "
+                "confunda."
+            )
+        vistos.add(nombre)
     if formato.separador == "," and formato.separador_decimal == ",":
         return TEXTO_COMA_Y_COMA
     return None
@@ -124,7 +142,8 @@ _NOMBRES_CHILE: Final[dict[str, str]] = {
     "proveedor_codigo": "Código proveedor",
     "proveedor_nombre": "Proveedor",
     "producto_codigo": "Código producto",
-    "codigo_proveedor": "Código del proveedor",
+    # El código del producto en el catálogo del proveedor; «Código proveedor» es el código del proveedor mismo.
+    "codigo_proveedor": "Código del producto en el proveedor",
     "descripcion": "Descripción",
     "unidad": "Unidad",
     "cantidad": "Cantidad",
@@ -188,6 +207,11 @@ def _de_la_base(guardado: dict[str, Any] | None) -> FormatoOC:
     """El formato guardado; si es nulo o ya no se puede leer (por ejemplo, tras un cambio de versión), el de Chile."""
     if guardado is None:
         return PLANTILLA_CHILE
+    columnas = guardado.get("columnas")
+    if isinstance(columnas, list) and not any(isinstance(c, dict) and c.get("clave") == "aviso" for c in columnas):
+        # Guardado antes de que la columna Aviso fuera obligatoria: se agrega al final, sin perder el resto del formato.
+        nombre = "aviso" if guardado.get("plantilla") == "generica" else _NOMBRES_CHILE["aviso"]
+        guardado = {**guardado, "columnas": [*columnas, {"clave": "aviso", "nombre": nombre}]}
     try:
         formato = FormatoOC.model_validate(guardado)
     except ValueError:
@@ -258,8 +282,25 @@ TEXTO_SIN_ORDENES_ENCARGADO = " (solo se buscan las de tus sucursales)"
 
 AVISO_SIN_RUT: Final = "Falta el RUT del proveedor"
 AVISO_SIN_CODIGO_PROVEEDOR: Final = "Falta el código del proveedor para este producto"
-AVISO_FORMULA: Final = "El código empieza con un signo y se marcó con apóstrofo para que tu planilla no lo tome como fórmula"
+AVISO_FORMULA: Final = (
+    "Un texto empieza con = + - o @ y se le puso un apóstrofo delante para que tu planilla no lo tome como fórmula"
+)
+AVISO_CONTROL: Final = "Se quitaron caracteres invisibles que tu planilla no acepta"
 _SEPARADOR_AVISOS: Final = " · "
+_PRIORIDAD: Final[dict[str, int]] = {AVISO_FORMULA: 0, AVISO_CONTROL: 1, AVISO_SIN_RUT: 2, AVISO_SIN_CODIGO_PROVEEDOR: 3}
+"""Primero lo que cambió un texto del archivo, después los datos que faltan (el código del proveedor es opcional)."""
+_TEXTOS: Final = (
+    "sucursal_codigo",
+    "sucursal_nombre",
+    "proveedor_rut",
+    "proveedor_codigo",
+    "proveedor_nombre",
+    "producto_codigo",
+    "codigo_proveedor",
+    "descripcion",
+    "unidad",
+    "observacion",
+)
 
 
 @dataclass(frozen=True)
@@ -285,12 +326,16 @@ class FilaSistema:
     avisos: tuple[str, ...] = field(default=())
     """Los datos que faltan (la fila sale igual)."""
 
-    def avisos_de_planilla(self) -> tuple[str, ...]:
-        """Los avisos del CSV y el Excel: los de datos más el del apóstrofo si algún código parece fórmula."""
-        codigos = (self.producto_codigo, self.codigo_proveedor or "", self.proveedor_codigo)
-        if any(parece_formula(c) for c in codigos):
-            return (*self.avisos, AVISO_FORMULA)
-        return self.avisos
+    def avisos_de_planilla(self, *, apostrofo: bool, claves: Sequence[str] = CLAVES) -> tuple[str, ...]:
+        """Los avisos del CSV (`apostrofo=True`) o el Excel, mirando solo los textos de las columnas que salen (`claves`):
+        primero lo que cambió en el archivo (apóstrofo, caracteres invisibles) y después los datos que faltan."""
+        textos = [t for t in (getattr(self, c) for c in _TEXTOS if c in claves) if t]
+        cambios: list[str] = []
+        if apostrofo and any(empieza_como_formula(sin_caracteres_de_control(t)) for t in textos):
+            cambios.append(AVISO_FORMULA)
+        if any(tiene_caracteres_de_control(t) for t in textos):
+            cambios.append(AVISO_CONTROL)
+        return (*cambios, *self.avisos)
 
 
 def avisos_de_datos(rut: str | None, codigo_proveedor: str | None) -> tuple[str, ...]:
@@ -379,9 +424,13 @@ def rango_santiago(desde: date, hasta: date) -> tuple[datetime, datetime]:
 
 def validar_rango(desde: date, hasta: date) -> None:
     if desde > hasta:
-        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="La fecha de inicio debe ser anterior a la de término.")
+        raise ErrorAbasto(
+            CodigoError.VALIDACION,
+            mensaje="La fecha de inicio debe ser anterior a la de término.",
+            detalle={"motivo": "rango_invertido"},
+        )
     if (hasta - desde).days + 1 > TOPE_DIAS:
-        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="El rango máximo es de 3 meses.")
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="El rango máximo es de 3 meses.", detalle={"motivo": "rango_largo"})
 
 
 async def filas_de_lote(
@@ -417,7 +466,7 @@ async def filas_de_lote(
     consulta = _LINEAS_SISTEMA + "".join(f" AND {f}" for f in filtros) + _ORDEN + " LIMIT :tope"
     filas = [_fila(x) for x in await sesion.execute(text(consulta), parametros)]
     if len(filas) > TOPE_LINEAS:
-        raise ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_DEMASIADAS)
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_DEMASIADAS, detalle={"motivo": "demasiadas"})
     return filas
 
 
@@ -425,8 +474,12 @@ def cuantas_ordenes(filas: Sequence[FilaSistema]) -> int:
     return len({f.numero_oc for f in filas})
 
 
-def cuantas_con_aviso(filas: Sequence[FilaSistema]) -> int:
-    return sum(1 for f in filas if f.avisos_de_planilla())
+def cuantas_con_aviso(filas: Sequence[FilaSistema], formato_archivo: str, formato: FormatoOC) -> int:
+    """Las líneas que salen con aviso en ese archivo (el JSON no cambia textos: solo cuentan los datos que faltan)."""
+    if formato_archivo == "json":
+        return sum(1 for f in filas if f.avisos)
+    claves = [c.clave for c in formato.columnas]
+    return sum(1 for f in filas if f.avisos_de_planilla(apostrofo=formato_archivo == "csv", claves=claves))
 
 
 # ------------------------------------------------------------------------------------------------------------------- escritores
@@ -444,22 +497,38 @@ def _fecha(valor: date | None, formato: str) -> str:
     return valor.strftime("%d-%m-%Y" if formato == "dd-mm-aaaa" else "%Y-%m-%d")
 
 
-def _valor(fila: FilaSistema, clave: str) -> Any:
+def _texto(valor: Any) -> str:
+    return "" if valor is None else sin_caracteres_de_control(str(valor))
+
+
+def _valor(fila: FilaSistema, clave: str, avisos: tuple[str, ...]) -> Any:
     if clave == "aviso":
-        return _SEPARADOR_AVISOS.join(fila.avisos_de_planilla())
+        return _SEPARADOR_AVISOS.join(avisos)
     return getattr(fila, clave)
+
+
+_A_COMILLAS: Final = frozenset(';,"\t\r\n')
+
+
+def _celda_csv(texto: str) -> str:
+    """Entre comillas toda celda con `; , " TAB CR LF` (con cualquiera de los dos separadores), para que ninguna planilla la
+    parta y un signo a mitad del texto no quede al comienzo de otra celda."""
+    if any(c in _A_COMILLAS for c in texto):
+        return '"' + texto.replace('"', '""') + '"'
+    return texto
 
 
 def a_csv(filas: Sequence[FilaSistema], formato: FormatoOC) -> bytes:
     """CSV con BOM UTF-8 y CRLF, con el separador, las fechas y los decimales de la empresa; textos a prueba de fórmulas."""
-    salida = io.StringIO()
-    escritor = csv.writer(salida, delimiter=formato.separador, quotechar='"', quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
+    claves = [c.clave for c in formato.columnas]
+    renglones: list[str] = []
     if formato.encabezado:
-        escritor.writerow([texto_seguro(c.nombre) for c in formato.columnas])
+        renglones.append(formato.separador.join(_celda_csv(texto_seguro_al_inicio(c.nombre)) for c in formato.columnas))
     for fila in filas:
+        avisos = fila.avisos_de_planilla(apostrofo=True, claves=claves)
         celdas: list[str] = []
         for columna in formato.columnas:
-            valor = _valor(fila, columna.clave)
+            valor = _valor(fila, columna.clave, avisos)
             if columna.clave in _NUMERICAS:
                 celdas.append(_numero(valor, formato.separador_decimal))
             elif columna.clave in _FECHAS:
@@ -467,19 +536,28 @@ def a_csv(filas: Sequence[FilaSistema], formato: FormatoOC) -> bytes:
             elif columna.clave == "numero_oc":
                 celdas.append(str(valor))
             else:
-                celdas.append(texto_seguro("" if valor is None else str(valor)))
-        escritor.writerow(celdas)
-    return ("﻿" + salida.getvalue()).encode("utf-8")
+                celdas.append(_celda_csv(texto_seguro_al_inicio(_texto(valor))))
+        renglones.append(formato.separador.join(celdas))
+    return ("﻿" + "".join(r + "\r\n" for r in renglones)).encode("utf-8")
 
 
 _FORMATO_FECHA_EXCEL: Final = {"dd-mm-aaaa": "DD-MM-YYYY", "aaaa-mm-dd": "YYYY-MM-DD"}
 
 
+def _texto_excel(hoja: Any, fila: int, columna: int, valor: Any) -> Any:
+    """Una celda de texto: marcada como texto, así la planilla no la lee como fórmula y el valor sale tal cual."""
+    celda = hoja.cell(row=fila, column=columna, value=_texto(valor))
+    celda.data_type = "s"
+    return celda
+
+
 def a_xlsx(filas: Sequence[FilaSistema], formato: FormatoOC) -> bytes:
-    """Hoja «Órdenes» con las columnas de la empresa (números como número, fechas como fecha, códigos como texto) y hoja «Avisos».
+    """Hoja «Órdenes» con las columnas de la empresa (números como número, fechas como fecha, códigos como texto) y hoja «Avisos»
+    con un resumen por tipo de aviso y, debajo, el detalle (primero lo que cambió en el archivo, después los datos que faltan).
 
     Las cantidades y montos van como `Decimal`: openpyxl escribe su texto sin pasar por `float`, así que no pierden precisión.
     """
+    claves = [c.clave for c in formato.columnas]
     libro = Workbook()
     hoja = libro.active
     assert hoja is not None
@@ -488,15 +566,17 @@ def a_xlsx(filas: Sequence[FilaSistema], formato: FormatoOC) -> bytes:
     fila_excel = 1
     if formato.encabezado:
         for posicion, columna in enumerate(formato.columnas, start=1):
-            celda = hoja.cell(row=1, column=posicion, value=texto_seguro(columna.nombre))
+            celda = _texto_excel(hoja, 1, posicion, columna.nombre)
             celda.font = negrita
-            celda.data_type = "s"
             hoja.column_dimensions[celda.column_letter].width = max(12, min(40, len(columna.nombre) + 4))
         fila_excel = 2
     formato_fecha = _FORMATO_FECHA_EXCEL[formato.formato_fecha]
+    detalle: list[tuple[int, int, str, str]] = []
     for fila in filas:
+        avisos = fila.avisos_de_planilla(apostrofo=False, claves=claves)
+        detalle.extend((_PRIORIDAD.get(a, 9), fila.numero_oc, fila.producto_codigo, a) for a in avisos)
         for posicion, columna in enumerate(formato.columnas, start=1):
-            valor = _valor(fila, columna.clave)
+            valor = _valor(fila, columna.clave, avisos)
             if columna.clave in _NUMERICAS or columna.clave == "numero_oc":
                 hoja.cell(row=fila_excel, column=posicion, value=valor)
             elif columna.clave in _FECHAS:
@@ -504,23 +584,32 @@ def a_xlsx(filas: Sequence[FilaSistema], formato: FormatoOC) -> bytes:
                 if valor is not None:
                     celda.number_format = formato_fecha
             else:
-                celda = hoja.cell(row=fila_excel, column=posicion, value=texto_seguro("" if valor is None else str(valor)))
-                celda.data_type = "s"
+                _texto_excel(hoja, fila_excel, posicion, valor)
         fila_excel += 1
-    avisos = libro.create_sheet("Avisos")
-    con_aviso = [f for f in filas if f.avisos_de_planilla()]
-    if con_aviso:
-        avisos.append(["N° OC", "Código producto", "Aviso"])
-        for celda in avisos[1]:
-            celda.font = negrita
-        for fila in con_aviso:
-            for aviso in fila.avisos_de_planilla():
-                avisos.append([fila.numero_oc, texto_seguro(fila.producto_codigo), aviso])
-                avisos.cell(row=avisos.max_row, column=2).data_type = "s"
-        avisos.column_dimensions["B"].width = 22
-        avisos.column_dimensions["C"].width = 90
+    hoja_avisos = libro.create_sheet("Avisos")
+    if detalle:
+        detalle.sort(key=lambda d: d[:3])
+        conteo: dict[str, int] = {}
+        for _, _, _, aviso in detalle:
+            conteo[aviso] = conteo.get(aviso, 0) + 1
+        hoja_avisos.append(["Resumen"])
+        hoja_avisos.append(["Aviso", "Líneas"])
+        for aviso, lineas in sorted(conteo.items(), key=lambda par: _PRIORIDAD.get(par[0], 9)):
+            hoja_avisos.append([aviso, lineas])
+        hoja_avisos.append([])
+        hoja_avisos.append(["N° OC", "Código producto", "Aviso"])
+        for numero_fila in (1, 2, hoja_avisos.max_row):
+            for celda in hoja_avisos[numero_fila]:
+                celda.font = negrita
+        for _, numero, codigo, aviso in detalle:
+            hoja_avisos.append([numero])
+            _texto_excel(hoja_avisos, hoja_avisos.max_row, 2, codigo)
+            _texto_excel(hoja_avisos, hoja_avisos.max_row, 3, aviso)
+        hoja_avisos.column_dimensions["A"].width = 50
+        hoja_avisos.column_dimensions["B"].width = 22
+        hoja_avisos.column_dimensions["C"].width = 90
     else:
-        avisos.append(["Todas las líneas salieron completas."])
+        hoja_avisos.append(["Todas las líneas salieron completas."])
     salida = io.BytesIO()
     libro.save(salida)
     return salida.getvalue()
