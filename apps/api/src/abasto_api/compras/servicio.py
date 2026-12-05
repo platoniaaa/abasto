@@ -339,7 +339,41 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
                 "codigos_proveedor": [f.get("codigo_proveedor") for f in con_proveedor],
             },
         )
+    await _codigos_sin_proveedor(sesion, lectura, ids, filas)
     return len(filas)
+
+
+async def _codigos_sin_proveedor(
+    sesion: AsyncSession, lectura: Lectura, ids: dict[str, Any], filas: list[dict[str, Any]]
+) -> None:
+    """Una fila con «Código en el proveedor» y sin Proveedor completa el código del proveedor principal que el producto ya tiene.
+
+    Si el producto no tiene proveedor, el código no tiene dónde guardarse: se avisa en vez de descartarlo en silencio."""
+    solo_codigo = [f for f in filas if f.get("proveedor") is None and f.get("codigo_proveedor") is not None]
+    if not solo_codigo:
+        return
+    guardados = await sesion.execute(
+        text(
+            """
+            UPDATE abasto.producto_proveedor pp SET codigo_proveedor = t.codigo
+              FROM unnest(CAST(:productos AS uuid[]), CAST(:codigos AS text[])) AS t(producto_id, codigo)
+             WHERE pp.producto_id = t.producto_id AND pp.es_principal AND pp.eliminado_en IS NULL
+            RETURNING pp.producto_id
+            """
+        ),
+        {
+            "productos": [ids[_codigo(f["codigo_producto"])] for f in solo_codigo],
+            "codigos": [f["codigo_proveedor"] for f in solo_codigo],
+        },
+    )
+    puestos = {fila.producto_id for fila in guardados}
+    perdidos = [f["codigo_producto"] for f in solo_codigo if ids[_codigo(f["codigo_producto"])] not in puestos]
+    if perdidos:
+        muestra = ", ".join(str(c) for c in perdidos[:5]) + ("…" if len(perdidos) > 5 else "")
+        lectura.avisos.append(
+            f"{len(perdidos)} {'producto trae' if len(perdidos) == 1 else 'productos traen'} «Código en el proveedor» pero no "
+            f"tienen proveedor (y la fila no trae Proveedor), así que ese código no se guardó: {muestra}."
+        )
 
 
 _MARCAS: tuple[str, ...] = ("unidad", "critico", "estado", "vida_util", "fraccionable")

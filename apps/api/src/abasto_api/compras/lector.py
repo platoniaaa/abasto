@@ -39,15 +39,18 @@ from openpyxl.utils.exceptions import InvalidFileException
 from abasto_api.compras import xls
 from abasto_api.compras.planillas import (
     CAMPOS,
+    CANTIDAD_MAXIMA,
     Campo,
     ErrorFila,
     Lectura,
     TipoPlanilla,
     ValorInvalido,
     alias_ajustados,
+    aviso_de_ruts_ignorados,
     campos_faltantes,
     completar_rut,
     normalizar,
+    rut_es_opcional_en_la_columna,
 )
 
 FILAS_DE_BUSQUEDA: Final = 40
@@ -73,7 +76,7 @@ MAX_COLUMNAS_HOJA: Final = 256
 MAX_ERRORES_ANALISIS: Final = 100
 _DECIMALES_DE_CANTIDAD: Final = Decimal("0.0001")
 """Los 4 decimales que guarda la base (`abasto.cantidad`)."""
-_CANTIDAD_MAXIMA: Final = Decimal("9999999999.9999")
+_CANTIDAD_MAXIMA: Final = CANTIDAD_MAXIMA
 """Lo mayor que cabe en `abasto.cantidad`, `numeric(14,4)`."""
 EXTENSIONES: Final = (".xlsx", ".xlsm", ".xls", ".csv", ".txt")
 _PALABRAS_TOTAL: Final = ("total", "subtotal", "totales", "totalgeneral", "sumatotal", "granto")
@@ -295,10 +298,21 @@ def _abrir_csv(contenido: bytes, nombre: str) -> tuple[list[Hoja], str, str]:
         raise ArchivoInvalido(
             "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no parece un CSV de texto. Guárdalo como CSV o como Excel."
         )
-    delimitador = _delimitador(texto)
-    filas = [
-        tuple(c if c.strip() != "" else None for c in fila) for fila in csv.reader(io.StringIO(texto), delimiter=delimitador)
-    ]
+    filas: list[tuple[str | None, ...]] = []
+    lector = None
+    try:
+        delimitador = _delimitador(texto)
+        lector = csv.reader(io.StringIO(texto), delimiter=delimitador)
+        for fila in lector:
+            filas.append(tuple(c if c.strip() != "" else None for c in fila))
+    except csv.Error:
+        # Una comilla sin cerrar vuelve el resto del archivo una sola celda gigante: se dice dónde empieza el problema.
+        linea = 1 if lector is None else lector.line_num
+        raise ArchivoInvalido(
+            "TIPO_ARCHIVO_NO_PERMITIDO",
+            f'No pudimos leer el CSV cerca de la línea {linea}: hay una comilla (") sin cerrar o una celda demasiado larga. '
+            "Revisa esa línea o guarda el archivo como Excel.",
+        ) from None
     return [Hoja(nombre.rsplit(".", 1)[0] or "CSV", filas)], codificacion, delimitador
 
 
@@ -586,12 +600,17 @@ def _es_total(fila: tuple[Any, ...], posicion_codigo: int | None) -> bool:
     return False
 
 
+_LECTORES_NUMERICOS: Final = frozenset(
+    ("_no_negativo", "_positivo", "_dias", "_monto", "_cantidad_no_negativa", "_cantidad_positiva")
+)
+
+
 def _contar_formato(campo: Campo, valor: Any, limpieza: Limpieza) -> None:
     nombre = campo.leer.__name__
     if isinstance(valor, str):
         if valor != valor.strip():
             limpieza.espacios_recortados += 1
-        if "numero" in nombre or nombre in ("_no_negativo", "_positivo", "_dias"):
+        if "numero" in nombre or nombre in _LECTORES_NUMERICOS:
             if re.search(r"[.,$]", valor):
                 limpieza.numeros_con_formato += 1
         elif nombre == "leer_fecha":
@@ -698,6 +717,8 @@ def leer_filas(
     codigo_pos = next((p for p, c in asignadas.items() if c.nombre in ("codigo_producto", "codigo")), None)
     encabezado_codigo = next((c.encabezado for c in columnas if c.campo == "codigo"), None)
     hay_columna_rut = any(c.nombre == "rut" for c in asignadas.values())
+    encabezados = {c.posicion: c.encabezado for c in columnas}
+    ruts_ignorados: list[int] = []
     limpieza.fila_encabezado = indice_encabezado + 1
     limpieza.filas_antes_del_encabezado = indice_encabezado
     for numero, fila in enumerate(filas[indice_encabezado + 1 :], start=indice_encabezado + 2):
@@ -732,6 +753,10 @@ def leer_filas(
             try:
                 limpia[campo.nombre] = _en_rango(campo, campo.leer(valor), minima)
             except ValorInvalido as error:
+                if campo.nombre == "rut" and rut_es_opcional_en_la_columna(encabezados.get(posicion)):
+                    ruts_ignorados.append(numero)  # un RUT opcional mal escrito no bloquea la planilla
+                    limpia[campo.nombre] = None
+                    continue
                 errores.append(ErrorFila(numero, campo.encabezado, f"{campo.encabezado}: {error}."))
         if falta_cantidad:
             limpieza.filas_sin_cantidad += 1
@@ -752,6 +777,8 @@ def leer_filas(
         completar_rut(tipo, encabezado_codigo, hay_columna_rut, limpia)
         lectura.errores.extend(errores)
         lectura.filas.append((numero, limpia))
+    if ruts_ignorados:
+        lectura.avisos.append(aviso_de_ruts_ignorados(ruts_ignorados))
     if tipo == "ventas" and "periodo" in {c.nombre for c in asignadas.values()}:
         _repartir_meses(lectura, limpieza, hoy or date.today())
     if not lectura.filas and not lectura.errores:

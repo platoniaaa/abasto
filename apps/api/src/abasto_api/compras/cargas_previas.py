@@ -421,7 +421,11 @@ async def _codigos_existentes(sesion: AsyncSession, tipo: str) -> list[str]:
 
 
 def _opciones(cuerpo: dict[str, Any]) -> dict[str, Any]:
-    elegido = {int(k): (v or None) for k, v in (cuerpo.get("mapeo") or {}).items()}
+    elegido: dict[int, str | None] = {}
+    for clave, campo in (cuerpo.get("mapeo") or {}).items():
+        if not str(clave).isascii() or not str(clave).isdigit():  # la posición de la columna: 0, 1, 2…
+            raise ErrorAbasto(CodigoError.VALIDACION, mensaje="El mapeo de columnas no es válido: recarga el archivo.")
+        elegido[int(clave)] = campo or None
     fusiones = [lector.Fusion(tuple(f["variantes"]), f["destino"]) for f in cuerpo.get("fusiones") or []]
     return {
         "hoja": cuerpo.get("hoja"),
@@ -440,6 +444,11 @@ def _validar_opciones(tipo: TipoPlanilla, opciones: dict[str, Any]) -> None:
     repetidos = [c for c in validos if list(opciones["elegido"].values()).count(c) > 1]
     if repetidos:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje=f"Elegiste {repetidos[0]} para dos columnas; deja solo una.")
+
+
+def validar_mapeo(tipo: TipoPlanilla, cuerpo: dict[str, Any]) -> None:
+    """El mapeo que manda el cliente, antes de pasar la carga a analizar o confirmar (también si el paso va en segundo plano)."""
+    _validar_opciones(tipo, _opciones(cuerpo))
 
 
 async def _probar_guardado(
@@ -506,6 +515,7 @@ async def _analizar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dict
     previa = await _previa(sesion, carga_id, bloquear=True)
     tipo: TipoPlanilla = previa.tipo
     opciones = _opciones(cuerpo)
+    _validar_opciones(tipo, opciones)
     contenido = await _contenido(sesion, previa)
     try:
         analisis = await _ejecutar(
@@ -554,6 +564,7 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
     previa = await _previa(sesion, carga_id, bloquear=True)
     tipo: TipoPlanilla = previa.tipo
     opciones = _opciones(cuerpo)
+    _validar_opciones(tipo, opciones)
     contenido = await _contenido(sesion, previa)
     try:
         analisis = await _ejecutar(
