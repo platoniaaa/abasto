@@ -1494,6 +1494,21 @@ La bitácora visible de cada sincronización, prueba o envío del receptor.
 | `producto_id` | `uuid` | no | FK `producto`. Trigger: igual al de la línea |
 | `cantidad` | `cantidad` | no | CHECK > 0 |
 
+**`orden_compra_pregunta_recepcion`** · [T] [AE] · RLS: E, Sp, S (decisión del fundador del 05-12-2026, 04 RF-COM-035)
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `orden_compra_id` | `uuid` | no | FK `orden_compra`, ON DELETE CASCADE. Único `(empresa_id, orden_compra_id)`: una fila por OC |
+| `sucursal_id` | `uuid` | no | FK `sucursal`. Copia del destino de la OC (para la RLS por sucursal) |
+| `primera_pregunta_dia` | `date` | sí | Primer día hábil con aviso sin respuesta; nulo al responder o al registrar una recepción. Una serie que empezó antes de la fecha esperada vigente no cuenta |
+| `ultimo_aviso_dia` | `date` | sí | Día del último aviso: uno por OC y día |
+| `avisos_enviados` | `smallint` | no | Defecto 0, CHECK ≥ 0. Vuelve a 0 al responder o al registrar una recepción |
+| `preguntar_desde` | `date` | sí | Fecha nueva de «No ha llegado» o el día hábil siguiente a una respuesta o recepción. Solo corre la pregunta hacia adelante: si la fecha esperada (RF-COM-020) es posterior, manda esa |
+| `fecha_nueva` | `date` | sí | La fecha que dio la persona con «No ha llegado»; nula con otra respuesta. Pasa a ser la fecha esperada (y del atraso) mientras el proveedor no confirme otra después de `respondida_en` |
+| `ultima_respuesta` | `text` | sí | CHECK: `completo`, `parcial`, `no_llego` (no es una máquina de estados) |
+| `respondida_por` | `uuid` | sí | FK `usuario` |
+| `respondida_en` | `timestamptz` | sí | |
+
 **`traslado`** · [T] [AE] · RLS: E, Sp, S (origen o destino)
 
 | Columna | Tipo | Nulo | Regla |

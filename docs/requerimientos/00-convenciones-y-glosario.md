@@ -457,6 +457,7 @@ Las definiciones precisas (fórmulas) son de 03. Aquí va el significado común 
 | Relleno del monto mínimo | Completar el mínimo adelantando productos A/B regulares que igual se iban a pedir, solo si cuesta menos que el flete evitado |
 | Recepción | Llegada de mercadería contra una OC, total o parcial. Marcada por el usuario, cargada, o inferida del salto de stock y confirmada |
 | OC atrasada | OC con al menos una línea con saldo cuya fecha esperada más la gracia ya pasó (RF-COM-020) |
+| Pregunta de recepción | Pregunta diaria "¿Llegó el pedido…?" que Abasto hace por una OC en camino cuya fecha esperada ya llegó, hasta que alguien responda (04 RF-COM-035) |
 | Traslado | Documento que mueve stock entre sucursales: borrador, enviado, recibido |
 | Reparto | Asignación del stock de la bodega central entre sucursales, igualando días de cobertura |
 | Orden de cobertura de la necesidad (neteo) | Orden en que se cubre una necesidad: stock propio → tránsito → bodega central → exceso real de otra sucursal → compra |
@@ -575,6 +576,7 @@ La evaluación de Abastin antes de publicar (`evaluacion_abastin`) también es d
 | `orden_compra_linea` | Línea de OC | `orden_compra_id`, `producto_id`, `cantidad_unidades_compra`, `factor`, `cantidad`, `costo_unitario_clp`, `cantidad_recibida`, `cantidad_cancelada`, `fecha_esperada`, `es_atrasada`, `cantidad_sugerida`, `resultado_motor_id`, `motivo_cambio`. Nuevos: `motivo_cambio_texto`, `es_relleno`, `es_referencial`, `referencial_confirmada_por`, `tiene_excepcion_proveedor`, `excepcion_texto`, `banderas` (04 §5.6) | Sí | 04 |
 | `recepcion` | Llegada de mercadería | `orden_compra_id`, `sucursal_id`, `fecha_recepcion`, `origen` (`marcada`, `inferida_confirmada`, `carga`), `registrada_por`. Nuevos: `es_fecha_de_carga` (la fecha no es real y no sirve para medir el plazo), `propuesta_id` (recepción inferida que la originó) | Sí | 04 (inferencia: 03) |
 | `recepcion_linea` | Cantidad recibida por línea | `recepcion_id`, `orden_compra_linea_id`, `producto_id`, `cantidad` | Sí | 04 |
+| `orden_compra_pregunta_recepcion` (nueva) | Estado de la pregunta diaria "¿Llegó el pedido?" de una OC (04 RF-COM-035) | `orden_compra_id` (una fila por OC), `sucursal_id`, `primera_pregunta_dia`, `ultimo_aviso_dia`, `avisos_enviados`, `preguntar_desde`, `ultima_respuesta` (`completo`, `parcial`, `no_llego`), `respondida_por`, `respondida_en` | Sí | 04 |
 | `traslado` | Documento de traslado (plan Pago) | `numero`, `sucursal_origen_id`, `sucursal_destino_id`, `estado`, `tipo` (`reparto_central`, `entre_sucursales`), `corrida_id`, `fecha_envio`, `fecha_recepcion`, `tiene_diferencia`, `es_atrasado`. Nuevo: `motivo_anulacion` | Sí | 04 |
 | `traslado_linea` | Línea de traslado | `traslado_id`, `producto_id`, `cantidad_enviada`, `cantidad_recibida`. Nuevos: `cantidad_sugerida` (lo que sugirió 03; 07 deja de usar `cantidad_propuesta`), `motivo_cambio`, `motivo_cambio_texto` | Sí | 04 |
 
@@ -963,6 +965,8 @@ Cada umbral tiene un solo valor, igual en todos los módulos. Los capítulos los
 | `correo_oc_antiguedad_min_dias_corridos`, `tasa_correos_oc_nueva_por_dia` | Límite adicional de correos de OC al día para una empresa con menos de esta antigüedad o sin cargas de ventas aceptadas; se suma a `tasa_correos_oc_por_dia` | 14; 10 [PROPUESTA] | días corridos; correos al día | P | 04 RF-COM-024; 06 RF-SEG-017 |
 | `correo_oc_quejas_max_fraccion`, `correo_oc_quejas_ventana_dias_corridos` | Pausa del correo de OC de una empresa si sus rebotes y quejas superan esta fracción de sus envíos en la ventana | 0,05; 7 [PROPUESTA] | fracción; días corridos | P | 04 RF-COM-024.CA4; 06 RF-ARQ-010 |
 
+Valores fijos de la pregunta de recepción (04 RF-COM-035), en el código y no configurables en esta versión: se avisa también a Compradores y Administradores desde el 3.er día hábil sin respuesta; se avisa como máximo 5 días hábiles; los avisos salen desde las 9:00 de Santiago.
+
 ### 8.5 Indicadores
 
 | Clave | Qué controla | Valor por defecto | Unidad | Dónde | Fuente |
@@ -1226,6 +1230,7 @@ Todo evento debe traer en su contenido el identificador del proceso que lo origi
 | `oc.envio_fallido` | 04 | El correo de una OC falló o rebotó (04 RF-COM-011) | Quien la envió |
 | `oc.correo_pausado` | 04 | Se pausa el envío de OC por correo de la empresa por rebotes o quejas (04 RF-COM-024.CA4) | Administradores; super-admin (alerta `correo_oc_pausado`) |
 | `oc.recepcion_registrada` | 04 | Se registra una recepción de la OC (04 RF-COM-014) | Quien creó la OC |
+| `oc.recepcion_por_confirmar` | 04 | Una OC en camino llegó a su fecha esperada y nadie ha confirmado si llegó: un aviso por OC y día hábil, hasta 5 (04 RF-COM-035). Solo en la bandeja, sin correo | Encargados del destino; desde el 3.er día hábil, también Compradores y Administradores |
 | `traslado.enviado`, `traslado.con_diferencia` | 04 | Traslado enviado; recibido con diferencia | Encargados del destino; Comprador que lo creó y Administradores |
 | `traslado.atrasado` | 04 | Traslado pasa a atrasado (§6.2; 04 RF-TRA-006) | Compradores, Administradores, Encargados del origen y del destino |
 | `linea_base.lista_para_congelar` | 04 | El modo sombra cumple las condiciones para congelar (04 RF-IND-011) | Administradores |

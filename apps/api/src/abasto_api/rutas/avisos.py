@@ -15,7 +15,7 @@ from pydantic import Field
 from sqlalchemy import Table, func, select, text, update
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_usuario
-from abasto_api.avisos.catalogo import CATALOGO, Destino
+from abasto_api.avisos.catalogo import CATALOGO, SOLO_BANDEJA, Destino
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.cuentas.sesion import leer_empresas
 from abasto_api.errores import CampoInvalido, CodigoCampo, CodigoError, ErrorAbasto
@@ -179,7 +179,11 @@ async def _eventos_de(solicitud: Request, identidad: ContextoSolicitud) -> list[
     destinos: set[Destino] = {Destino.SUPER_ADMIN} if identidad.es_super_admin else set()
     for empresa in await leer_empresas(solicitud.app.state.motores.api, identidad):
         destinos |= _DESTINOS_DE_CUALQUIERA | _DESTINOS_POR_ROL.get(empresa.rol, frozenset())
-    return [evento for evento, definicion in CATALOGO.items() if destinos.intersection(definicion.destinos)]
+    return [
+        evento
+        for evento, definicion in CATALOGO.items()
+        if evento not in SOLO_BANDEJA and destinos.intersection(definicion.destinos)
+    ]
 
 
 async def _leer_preferencias(sesion: Any, eventos: list[str]) -> list[PreferenciaAviso]:

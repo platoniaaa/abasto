@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AvisoInvitacion } from "../../../componentes/acceso/AvisoInvitacion";
 import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
+import { ENLACE_SEGUIMIENTO, RUTA_SEGUIMIENTO } from "../../../lib/recepcion";
 import { puedo } from "../../../lib/rol";
 import { type Ahorro, SeccionAhorro } from "../abastin/Ahorro";
 import { MensajeMatutino } from "../abastin/Matutino";
@@ -13,6 +14,7 @@ import { IconoSemaforo } from "../IconoSemaforo";
 import { hora24 } from "../../../lib/formato";
 import { type Tablero, TEXTO_SALUD, fecha, motivoSalud } from "../tablero";
 
+import { PreguntasRecepcion } from "./PreguntasRecepcion";
 import { PrimerosPasos } from "./PrimerosPasos";
 import { CompraSemana, SemaforoStock, TusDatos } from "./Resumen";
 
@@ -39,7 +41,7 @@ function Insignia({ tablero }: { tablero: Tablero }) {
   );
 }
 
-function Avisos({ error, ok, aviso }: { error?: string; ok?: string; aviso?: string }) {
+function Avisos({ error, ok, aviso, seguimiento }: { error?: string; ok?: string; aviso?: string; seguimiento?: boolean }) {
   return (
     <>
       <AvisoInvitacion aviso={aviso} />
@@ -50,15 +52,24 @@ function Avisos({ error, ok, aviso }: { error?: string; ok?: string; aviso?: str
       )}
       {ok && (
         <div className="aviso exito" role="status">
-          <p>{ok}</p>
+          <p>
+            {ok}
+            {seguimiento && (
+              <>
+                {" "}
+                <Link href={RUTA_SEGUIMIENTO}>{ENLACE_SEGUIMIENTO}</Link>
+              </>
+            )}
+          </p>
         </div>
       )}
     </>
   );
 }
 
-export default async function Inicio({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string; aviso?: string; ahorro?: string }> }) {
-  const { error, ok, aviso, ahorro } = await searchParams;
+export default async function Inicio({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string; aviso?: string; ahorro?: string; seguimiento?: string }> }) {
+  const { error, ok, aviso, ahorro, seguimiento } = await searchParams;
+  const conSeguimiento = seguimiento === "1";
   const calcularAhorro = ahorro === "calcular";
   const [r, sesion, rAhorro, puedeCalcular, puedeEjemplo] = await Promise.all([
     llamarApi<Tablero>("/api/v1/indicadores/tablero"),
@@ -77,7 +88,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
     return (
       <>
         <h1 className="oculto-visual">Inicio</h1>
-        <Avisos error={error} ok={ok} aviso={aviso} />
+        <Avisos error={error} ok={ok} aviso={aviso} seguimiento={conSeguimiento} />
+        <PreguntasRecepcion />
         <PrimerosPasos t={t} nombre={nombre} puedeCalcular={puedeCalcular} puedeEjemplo={puedeEjemplo} />
       </>
     );
@@ -98,9 +110,10 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
           <Insignia tablero={t} />
         </div>
       </div>
-      <Avisos error={error} ok={ok} aviso={aviso} />
+      <Avisos error={error} ok={ok} aviso={aviso} seguimiento={conSeguimiento} />
       <div className="inicio">
         <CompraSemana s={s} borradores={t.borradores} />
+        <PreguntasRecepcion />
         <SemaforoStock s={s} />
         <SeccionAhorro r={rAhorro} calcular={calcularAhorro} />
         <PasoWhatsapp variante="recordatorio" />

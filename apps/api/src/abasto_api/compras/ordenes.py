@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Any, Final
+from typing import Any, Final, Literal
 from uuid import UUID
 
 from sqlalchemy import text
@@ -327,8 +327,12 @@ async def registrar_recepcion(
     numero_documento: str | None,
     lineas: Sequence[LineaRecibida],
     usuario_id: UUID,
+    origen: Literal["marcada", "inferida_confirmada"] = "marcada",
 ) -> str:
-    """RF-COM-014 y RF-COM-015: guarda la recepción, cierra por tolerancia y deja la OC parcial o cerrada. Devuelve el estado."""
+    """RF-COM-014 y RF-COM-015: guarda la recepción, cierra por tolerancia y deja la OC parcial o cerrada. Devuelve el estado.
+
+    `origen` es `marcada` cuando la persona anota lo que llegó (también al responder la pregunta de recepción, RF-COM-035) e
+    `inferida_confirmada` cuando confirma una recepción inferida (RF-COM-017; TODO(RF-COM-017): todavía no hay inferidas)."""
     orden = await _bloquear(sesion, orden_id)
     comprobar_revision(orden.revision, revision)  # 07: Rev de la OC
     if orden.estado not in ESTADOS_ABIERTOS_A_RECEPCION:
@@ -350,10 +354,11 @@ async def registrar_recepcion(
     recepcion_id = (
         await sesion.execute(
             text(
-                "INSERT INTO abasto.recepcion (orden_compra_id, sucursal_id, fecha_recepcion, registrada_por, numero_documento) "
-                "SELECT id, sucursal_destino_id, :f, :u, :doc FROM abasto.orden_compra WHERE id = :o RETURNING id"
+                "INSERT INTO abasto.recepcion "
+                "(orden_compra_id, sucursal_id, fecha_recepcion, registrada_por, numero_documento, origen) "
+                "SELECT id, sucursal_destino_id, :f, :u, :doc, :origen FROM abasto.orden_compra WHERE id = :o RETURNING id"
             ),
-            {"o": orden_id, "f": fecha, "u": usuario_id, "doc": numero_documento},
+            {"o": orden_id, "f": fecha, "u": usuario_id, "doc": numero_documento, "origen": origen},
         )
     ).scalar_one()
     await sesion.execute(
@@ -396,6 +401,10 @@ async def registrar_recepcion(
         },
         detalle={"estado_orden": estado},
     )
+    # RF-COM-035: registrar lo que llegó es responder «¿Llegó el pedido?», venga de la pregunta o del formulario de siempre.
+    from abasto_api.compras.recepcion_insistente import reiniciar_tras_recepcion  # noqa: PLC0415 -- evita el ciclo
+
+    await reiniciar_tras_recepcion(sesion, orden_id, estado)
     return estado
 
 

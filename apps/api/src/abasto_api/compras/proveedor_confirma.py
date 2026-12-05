@@ -315,6 +315,10 @@ async def confirmar(sesion: AsyncSession, enlace: Enlace, fecha: date, hoy: date
         text("UPDATE abasto.orden_compra SET proveedor_confirmada_en = now(), proveedor_fecha_entrega = :f WHERE id = :id"),
         {"id": fila.id, "f": fecha},
     )
+    # RF-COM-035: la fecha confirmada manda sobre la pregunta «¿Llegó el pedido?» (preguntar_desde viejo y serie de avisos).
+    from abasto_api.compras.recepcion_insistente import reiniciar_tras_confirmacion_proveedor  # noqa: PLC0415 -- evita el ciclo
+
+    await reiniciar_tras_confirmacion_proveedor(sesion, fila.id)
     otra = fila.fecha_esperada is not None and fecha != fila.fecha_esperada
     await registrar_auditoria(
         sesion,

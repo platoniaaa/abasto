@@ -5,7 +5,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 const llamarApi = vi.fn();
 vi.mock("../../../../lib/api", () => ({ llamarApi: (...a: unknown[]) => llamarApi(...a) }));
 const planIncluye = vi.fn(async () => true);
-vi.mock("../../../../lib/rol", () => ({ puedo: async () => true, planIncluye: () => planIncluye(), rolActual: async () => "administrador" }));
+const puedo = vi.fn<(accion: string) => Promise<boolean>>(async () => true);
+vi.mock("../../../../lib/rol", () => ({ puedo: (accion: string) => puedo(accion), planIncluye: () => planIncluye(), rolActual: async () => "administrador" }));
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -28,7 +29,10 @@ async function dibujar(lineas: (typeof LINEA)[] = [LINEA]) {
   return new DOMParser().parseFromString(html, "text/html");
 }
 
-beforeEach(() => llamarApi.mockReset());
+beforeEach(() => {
+  llamarApi.mockReset();
+  puedo.mockImplementation(async () => true);
+});
 
 it("en borrador, «Anular esta OC» va cerrado y el botón rojo queda adentro", async () => {
   const doc = await dibujar();
@@ -68,4 +72,46 @@ it("una OC aprobada se envía con el botón solo si el plan lo incluye; en Grati
   const premium = await dibujarAprobada();
   expect(premium).toContain("Enviar al proveedor por correo");
   expect(premium).not.toContain("Con Premium, Abasto envía");
+});
+
+// ------------------------------------------------------------------ «¿Llegó el pedido?» (04 RF-COM-035)
+
+const PREGUNTA = {
+  orden_id: "o1", numero: 12, revision: 5, proveedor: "Proveedor Uno", sucursal_id: "s1", sucursal: "Casa matriz", tipo: "pregunta",
+  texto: "¿Llegó el pedido N.º 12 de Proveedor Uno a Casa matriz?", fecha_esperada: "2026-12-04", dias_sin_confirmar: 0, alerta_fija: false,
+  lineas: [{ linea_id: "l1", codigo: "AR-1", descripcion: "Producto Uno", unidad: "unidad", saldo: 48 }],
+};
+
+async function dibujarEnviada(pregunta: Record<string, unknown> | null) {
+  llamarApi.mockImplementation(async (ruta: string) =>
+    ruta.startsWith("/api/v1/recepciones/preguntas")
+      ? { ok: true, estado: 200, datos: { preguntas: pregunta ? [pregunta] : [] } }
+      : { ok: true, estado: 200, datos: { orden: { ...ORDEN, estado: "enviada", estado_texto: "Enviada", fecha_envio: "2026-11-27" }, detalle: [LINEA], recepciones: [] } },
+  );
+  const html = renderToStaticMarkup(await Orden({ params: Promise.resolve({ id: "o1" }), searchParams: Promise.resolve({}) }));
+  return new DOMParser().parseFromString(html, "text/html");
+}
+
+it("en una OC en camino aparece la pregunta con sus tres respuestas y cuánto faltaba de cada línea", async () => {
+  const doc = await dibujarEnviada({ ...PREGUNTA, alerta_fija: true, dias_sin_confirmar: 8 });
+  expect(llamarApi).toHaveBeenCalledWith("/api/v1/recepciones/preguntas?orden_id=o1");
+  const seccion = doc.querySelector("section#pregunta-recepcion");
+  expect(seccion?.querySelector("h2")?.textContent).toBe("¿Llegó el pedido N.º 12 de Proveedor Uno a Casa matriz?");
+  expect(seccion?.querySelector(".aviso.alerta")?.textContent).toBe("Pedido sin confirmar hace 8 días");
+  expect([...(seccion?.querySelectorAll("summary") ?? [])].map((s) => s.textContent)).toEqual(["Llegó parcial", "No ha llegado"]);
+  expect(seccion?.querySelector("button")?.textContent).toBe("Llegó completo");
+  expect(seccion?.querySelector('label[for="parcial_l1"]')?.textContent).toBe("AR-1 Producto Uno: llegaron");
+  expect(seccion?.querySelector<HTMLInputElement>("#parcial_l1")?.value).toBe("");
+  expect(seccion?.querySelector("#faltaban_l1")?.textContent).toBe("Faltaban 48 unidad");
+  expect(seccion?.querySelector('label[for="fecha_nueva"]')?.textContent).toBe("¿Cuándo crees que llega? (opcional)");
+  expect(doc.body.textContent).toContain("Registrar recepción");
+});
+
+it("sin pregunta o sin permiso para registrar recepciones, no aparece la sección", async () => {
+  expect((await dibujarEnviada(null)).querySelector("#pregunta-recepcion")).toBeNull();
+  llamarApi.mockClear();
+  puedo.mockImplementation(async (accion: string) => accion !== "recepciones.registrar");
+  const doc = await dibujarEnviada(PREGUNTA);
+  expect(doc.querySelector("#pregunta-recepcion")).toBeNull();
+  expect(llamarApi).not.toHaveBeenCalledWith("/api/v1/recepciones/preguntas?orden_id=o1");
 });

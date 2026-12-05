@@ -492,6 +492,40 @@ class Recepcion(BloqueEmpresa, BloqueAutoriaEditable, Base):
     numero_documento: Mapped[str | None] = mapped_column(Text)
 
 
+class OrdenCompraPreguntaRecepcion(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """La pregunta diaria «¿Llegó el pedido?» de una OC en camino (04 RF-COM-035): la serie de avisos y la última respuesta."""
+
+    __tablename__ = "orden_compra_pregunta_recepcion"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        UniqueConstraint("empresa_id", "orden_compra_id"),
+        ForeignKeyConstraint(
+            ["empresa_id", "orden_compra_id"],
+            ["abasto.orden_compra.empresa_id", "abasto.orden_compra.id"],
+            ondelete="CASCADE",
+        ),
+        _fk("sucursal_id", "sucursal"),
+        CheckConstraint("avisos_enviados >= 0", name="avisos_enviados_no_negativo"),
+        CheckConstraint(
+            "ultima_respuesta IS NULL OR ultima_respuesta IN ('completo', 'parcial', 'no_llego')", name="ultima_respuesta_valida"
+        ),
+        Index("ix_orden_compra_pregunta_recepcion_empresa_id_sucursal_id", "empresa_id", "sucursal_id"),
+        _INFO,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    orden_compra_id: Mapped[UUID]
+    sucursal_id: Mapped[UUID]
+    primera_pregunta_dia: Mapped[date | None]
+    ultimo_aviso_dia: Mapped[date | None]
+    avisos_enviados: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    preguntar_desde: Mapped[date | None]
+    fecha_nueva: Mapped[date | None]
+    ultima_respuesta: Mapped[str | None] = mapped_column(Text)
+    respondida_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    respondida_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+
+
 class RecepcionLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
     """Cuánto llegó de una línea de la OC; el disparador suma estas cantidades en `orden_compra_linea.cantidad_recibida`."""
 

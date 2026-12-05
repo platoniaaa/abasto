@@ -676,6 +676,8 @@ El pie es fijo y nadie lo edita. `correo_contacto_plataforma` es la dirección d
 - **Fuentes:** [ESP Recorrido 6] ("recepción total o parcial que alimenta los plazos"); [ESP Motor] ("recepciones marcadas o inferidas"); 00 §6.1 y §9 (el Encargado registra recepciones de sus sucursales, 00 §11 punto 8); [EXP §7.1] (preguntar si el resto queda pendiente o se cierra); [EXP §9.9] (recepciones el mismo día de la OC dejan plazos en 0).
 - **Relacionados:** `recepcion`, `recepcion_linea`; evento nuevo `oc.recepcion_registrada`; RF-COM-023.
 
+> **Nota del 05-12-2026.** TODO: el prototipo aún no emite `oc.recepcion_registrada` (CA3); la recepción solo se audita. Queda pendiente para otro bloque.
+
 #### RF-COM-015 · Cierre automático por recepción completa o dentro de la tolerancia
 
 - **Etapa:** 1 · **Plan:** Ambos
@@ -714,6 +716,25 @@ El pie es fijo y nadie lo edita. `correo_contacto_plataforma` es la dirección d
   8. **CA8 (por estado).** Mientras la propuesta siga `pendiente` al cumplir `propuesta_vigencia_dias_corridos` (7) días corridos, Abasto debe pasarla a `vencida`.
 - **Fuentes:** [ESP Motor] ("recepciones marcadas o inferidas"); [EXP §7.3 punto 2] (R̂(d) = máx(0, S_cierre(d) − S_cierre(d−1) + V(d)), cruzado con las OC abiertas); [EXP §9.3 punto 4] ("¿llegó la OC N°…?"); 00 §1.2 (recepción inferida: detección en 03, confirmación y efecto en la OC en 04); 00 §6.8 (`propuesta`).
 - **Relacionados:** `propuesta` (tipo `recepcion.confirmar_inferida`, §6.2) y su aplicación o edición en formulario (05 RF-ABA-051, RF-ABA-052.CA2); campo `recepcion.propuesta_id` (00 §5.3).
+
+#### RF-COM-035 · Pregunta diaria de recepción («recepción insistente»)
+
+- **Etapa:** 1 · **Plan:** Todos (Gratis para siempre, Premium y Corporativo)
+- **Descripción:** muchas pymes no registran cuándo llega la mercadería, y sin eso lo "en camino" queda inflado y el plazo del proveedor no se mide. Por eso Abasto pregunta, por cada OC en camino cuya fecha esperada ya llegó, "¿Llegó el pedido?", y sigue preguntando cada día hábil hasta que alguien responda. La respuesta usa el registro de recepciones de siempre (RF-COM-014); la IA solo muestra la pregunta.
+- **Criterios de aceptación:**
+  1. **CA1 (por estado).** Mientras una OC esté `enviada` o `recepcion_parcial`, tenga alguna línea con saldo > 0 y su fecha esperada efectiva sea hoy o anterior, Abasto debe mostrar una sola pregunta por OC: "¿Llegó el pedido N.º {numero} de {proveedor} a {sucursal}?". La fecha esperada es la de RF-COM-020: la fecha confirmada por el proveedor o, si no hay, la fecha esperada más próxima de sus líneas con saldo (RF-COM-020.CA1, días hábiles de la sucursal de destino); si ninguna existe, se calcula con la fecha de envío y el plazo vigente. La fecha guardada por una respuesta o una recepción anterior (`preguntar_desde`, CA2) solo la corre hacia adelante: se pregunta desde la mayor de las dos. Cuando el proveedor confirma una fecha por su enlace después de esa respuesta o recepción, manda la del proveedor aunque sea anterior: la fecha guardada se borra y la serie de avisos (CA6) parte de cero.
+  2. **CA2 (por evento).** Cuando la persona responde, Abasto debe: con "Llegó completo", registrar la recepción del saldo de todas las líneas, leído en el servidor, con `origen` = `marcada` (RF-COM-014.CA3 y RF-COM-015); con "Llegó parcial", pedir la cantidad que llegó por línea y registrar esa recepción; si queda saldo, la OC sigue en tránsito y la pregunta vuelve el día hábil siguiente; con "Llegó completo" y "Llegó parcial", la recepción queda con la fecha en que llegó, que la persona indica (por defecto hoy), para no inflar el plazo medido del proveedor; con "No ha llegado", aceptar una fecha nueva opcional posterior a hoy: con fecha, no preguntar de nuevo hasta esa fecha, y la fecha esperada pasa a esa (las líneas con saldo quedan con esa fecha esperada y la OC deja de figurar atrasada hasta que esa fecha más la gracia pase; si después el proveedor confirma otra fecha, manda la del proveedor); sin fecha, preguntar el día hábil siguiente. Registrar una recepción con el formulario de siempre (RF-COM-014) también cuenta como respuesta: la serie de avisos parte de nuevo y, si queda saldo, se pregunta el día hábil siguiente. Una cantidad en una línea que ya no tiene saldo se rechaza con "Uno de los productos ya llegó completo o no es de este pedido. Revisa las cantidades." "Llegó parcial" sin ninguna cantidad se rechaza con "Indica al menos una cantidad recibida o elige "No ha llegado"."; una cantidad mayor que el saldo, con "En {código} llegaron más unidades de las que faltaban ({saldo}). Revisa la cantidad."; una fecha nueva que no es posterior a hoy, con "La fecha nueva debe ser posterior a hoy."
+  3. **CA3 (por estado).** Mientras haya una recepción inferida pendiente para la OC (RF-COM-017), la pregunta debe ser "¿Confirmas que llegó el pedido N.º {numero} de {proveedor} a {sucursal}?" con el botón "Sí, llegó", y la respuesta debe confirmar la inferida con el flujo de RF-COM-017.CA3. TODO(RF-COM-017): la recepción inferida no está construida; el tipo `confirmar_inferida` queda listo y hoy nunca se activa.
+  4. **CA4 (ubicuo).** Abasto debe mostrar la pregunta en el panel (tarjeta "¿Llegaron tus pedidos?" en Inicio y sección en el detalle de la OC) y en el chat del asistente Abasto, que la consulta con la herramienta `ver_preguntas_recepcion` (todas o la de una OC por su número) y deja la tarjeta, donde la persona responde sin salir del chat: "Llegó completo" con su fecha, "Llegó parcial" escribiendo cuánto llegó de cada producto y "No ha llegado" con fecha nueva opcional. El asistente no registra recepciones ni decide cantidades. En Órdenes, las OC con la pregunta de hoy van en el grupo "Confirma si llegaron". En esta versión no se pregunta por correo ni por WhatsApp: el aviso `oc.recepcion_por_confirmar` es solo de la bandeja.
+  5. **CA5 (por evento).** Cuando la pregunta de una OC queda sin respuesta, Abasto debe avisar con `oc.recepcion_por_confirmar` a los Encargados de la sucursal de destino y, desde el 3.er día hábil sin respuesta, también a los Compradores y Administradores. Si la sucursal no tiene un Encargado activo, avisa desde el primer día a los Compradores y Administradores.
+  6. **CA6 (por estado).** Mientras la pregunta siga sin respuesta, Abasto debe avisar una sola vez por OC y día hábil (desde las 9:00 de Santiago), durante 5 días hábiles desde la primera pregunta. Después deja de avisar y queda en el panel la alerta fija "Pedido sin confirmar hace {N} días" (N en días corridos desde la primera pregunta) hasta que alguien responda. Si la fecha esperada se corre a una posterior al inicio de la serie (por ejemplo, el proveedor confirma otra fecha), esa serie no cuenta: al llegar la fecha nueva la pregunta parte como el día 1. Un aviso nunca sale por una OC que alguien respondió o recibió después de que el trabajo la leyó.
+  7. **CA7 (por estado).** Mientras el usuario sea Comprador, Administrador o Encargado de la sucursal de destino, Abasto debe permitirle responder; la API debe respetar la empresa y las sucursales (RLS) y rechazar la OC de otra sucursal como no encontrada, con `If-Match` e idempotencia.
+  8. **CA8 (por evento).** Cuando alguien responde, Abasto debe auditar `orden_compra.recepcion_respondida` con quién, cuándo, la respuesta, la fecha nueva, el canal (`panel` o `chat`) y el día de insistencia; la recepción además audita su registro.
+  9. **CA9 (no deseado).** Si la OC es de origen `externa`, está `cerrada`, `cerrada_con_faltante` o `anulada`, o ya no tiene saldo, entonces Abasto no debe preguntar ni avisar, y la alerta desaparece sola.
+- **Fuentes:** decisión del fundador del 05-12-2026 (bloque 3, "recepción insistente"); [ESP Recorrido 6] ("recepción total o parcial que alimenta los plazos"); [EXP §9.3 punto 4] ("¿llegó la OC N°…?").
+- **Relacionados:** RF-COM-014, RF-COM-015, RF-COM-017, RF-COM-020; tabla `orden_compra_pregunta_recepcion` (07); evento `oc.recepcion_por_confirmar` (00 §10.3); acción `orden_compra.recepcion_respondida`; trabajo `compras.recepcion_insistente` (cada 30 minutos); seguimiento al proveedor de 05 RF-ABA-143 (borrador, nunca se envía solo).
+
+> **Decisión del fundador del 05-12-2026 ("recepción insistente").** Funciona en todos los planes porque no envía nada fuera de Abasto. Con "No ha llegado", si la OC ya está atrasada y la persona puede enviar OC, Abasto ofrece el correo de seguimiento al proveedor que ya existe (05 RF-ABA-143), como borrador que la persona revisa y envía; al Encargado le sugiere avisar al Comprador o al Administrador. La tarjeta reemplaza en Inicio el aviso "Hoy debería llegar…".
 
 #### RF-COM-018 · Cerrar una OC con faltante
 
@@ -756,6 +777,8 @@ El pie es fijo y nadie lo edita. `correo_contacto_plataforma` es la dirección d
   7. **CA7 (opcional).** Donde la empresa tenga Abastin permanente (plan Pago), Abastin debe crear para el Comprador una propuesta pendiente de confirmación (registrar la fecha confirmada o cerrar el saldo), y no debe cambiar la OC sin esa confirmación.
 - **Fuentes:** [ESP Motor] ("órdenes atrasadas avisan"); [EXP Convenciones] (umbral "OC atrasada"); [EXP §7.1]; [EXP §7.2]; [EXP §13.2 punto 12]; [PMC §4] (`transito_nacional_dias` y `transito_importado_dias`: ventanas fijas del prototipo).
 - **Relacionados:** máquina de estados de la OC (§6.1); claves `oc_gracia_min_dias_habiles` y `oc_gracia_fraccion_plazo` (§8.1); entidades `orden_compra_linea` y `propuesta` (§5); evento `oc.atrasada` (§10.3). El uso de una línea atrasada como observación censurada al medir el plazo lo define 03.
+
+> **Aclaración del 05-12-2026 (RF-COM-035, decisión del fundador punto 2c).** La fecha nueva que la persona da al responder "No ha llegado" (`orden_compra_pregunta_recepcion.fecha_nueva`) pasa a ser la fecha esperada: las líneas con saldo quedan con esa fecha y el atraso se mide desde ella (con la misma gracia de CA2), aunque el proveedor hubiera confirmado antes otra fecha. No es una fecha confirmada por el proveedor: si el proveedor confirma una fecha después de la respuesta, manda la del proveedor.
 
 #### RF-COM-021 · Lista y detalle de las órdenes de compra
 
@@ -1371,6 +1394,7 @@ Además de toda transición de estado hecha por una persona (00 §6), quedan en 
 | `regla_recurrente` | Crear, editar, pausar, reactivar, eliminar |
 | `orden_compra` y `orden_compra_linea` | Crear, agregar o quitar línea (con motivo), cambiar cantidad (con motivo), confirmar línea referencial, marcar excepción del proveedor, cambiar proveedor, destino o `notas`, pedir aprobación, retirar, aprobar, rechazar (con motivo), descargar PDF o Excel para el proveedor, enviar por correo (destinatario y copias), reenviar, envío rechazado por el límite de una empresa nueva (RF-COM-024.CA3), marcar enviada (medio y fecha), corregir fecha de envío, registrar fecha confirmada, cancelar saldo, cerrar con faltante, anular |
 | `recepcion` | Registrar, corregir (con motivo), confirmar o rechazar una recepción inferida |
+| `orden_compra` (pregunta de recepción) | Responder "¿Llegó el pedido?" (`orden_compra.recepcion_respondida`: respuesta, fecha nueva, canal y día de insistencia; RF-COM-035.CA8) |
 | `traslado` y `traslado_linea` | Crear, cambiar cantidad (con motivo), enviar, recibir, anular |
 | `linea_base` | Iniciar modo sombra, congelar (con las definiciones confirmadas), descartar, crear desde historia |
 | `proveedor` | Guardar el correo de pedidos desde el envío (RF-COM-011.CA4); cambiar el canal de pedido (`proveedor.canal_cambiado`, sin guardar el número ni la dirección; RF-COM-025) |
@@ -1389,6 +1413,7 @@ Las acciones del super-admin con acceso de soporte quedan con su `acceso_soporte
 | `oc.envio_fallido` (nuevo) | El correo de una OC rebotó | Quien la envió | RF-COM-011 |
 | `oc.correo_pausado` (nuevo) | Se pausó el envío de OC por correo de la empresa por rebotes o quejas | Administradores; super-admin (alerta de plataforma) | RF-COM-024 |
 | `oc.recepcion_registrada` (nuevo) | Se registra una recepción | Quien creó la OC | RF-COM-014 |
+| `oc.recepcion_por_confirmar` (nuevo) | Una OC en camino llegó a su fecha esperada y nadie confirmó si llegó: uno por OC y día hábil, hasta 5; solo en la bandeja | Encargados del destino; desde el 3.er día hábil, también Compradores y Administradores | RF-COM-035 |
 | `traslado.enviado` | Traslado pasa a `enviado` | Encargados del destino | RF-TRA-003 |
 | `traslado.con_diferencia` | Traslado recibido con diferencias | Comprador que lo creó, Administradores | RF-TRA-004 |
 | `traslado.atrasado` (nuevo) | Traslado pasa a atrasado | Compradores, Administradores, Encargados del origen y del destino | RF-TRA-006 |
@@ -1436,7 +1461,8 @@ Los puntos 1 a 6 quedaron cerrados por el editor jefe el 01-11-2026 en 00 versi�
 | OC por proveedor con mínimos y múltiplos [ESP Recorrido 6] | RF-COM-001 a RF-COM-004 |
 | Aprobación del Administrador [ESP Recorrido 6] | RF-COM-006 a RF-COM-008 |
 | PDF, Excel o correo [ESP Recorrido 6] | RF-COM-009 a RF-COM-012, RF-COM-024, RNF-COM-001 |
-| Recepción total o parcial que alimenta los plazos [ESP Recorrido 6] | RF-COM-014 a RF-COM-017, RF-COM-023 |
+| Recepción total o parcial que alimenta los plazos [ESP Recorrido 6] | RF-COM-014 a RF-COM-017, RF-COM-023, RF-COM-035 |
+| Recepción insistente: preguntar cada día hábil si llegó el pedido (decisión del fundador del 05-12-2026) | RF-COM-035 |
 | Traslados con documento propio [ESP Recorrido 7] | RF-TRA-002 a RF-TRA-007 |
 | Tránsito por saldo, atrasadas avisan, recepciones marcadas o inferidas [ESP Motor] | RF-COM-017, RF-COM-020, RF-COM-023, RF-TRA-006 |
 | Política explícita y su porqué [ESP Motor] | RF-SUG-005 |

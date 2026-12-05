@@ -11,6 +11,19 @@ import { MOTIVOS_ANULACION, cuerpoAnulacion, opcionesDeAnulacion } from "../../.
 import { llamarApi } from "../../../../lib/api";
 import { avisoCorreoOc } from "../../../../lib/correo_oc";
 import { clp, num } from "../../../../lib/flujo";
+import {
+  BOTON_NO_LLEGO,
+  BOTON_PARCIAL,
+  ENLACE_SEGUIMIENTO,
+  ETIQUETA_LLEGO_EL,
+  RUTA_SEGUIMIENTO,
+  type PreguntaRecepcion,
+  type RespuestaRecepcion,
+  botonConfirmar,
+  hoySantiago,
+  mananaSantiago,
+  textoAlertaFija,
+} from "../../../../lib/recepcion";
 import { planIncluye, puedo } from "../../../../lib/rol";
 import { ChipEstado } from "../estado";
 
@@ -60,7 +73,6 @@ const MEDIOS: Record<string, string> = { pdf: "PDF", excel: "Excel", correo: "co
 const EDITABLES = new Set(["borrador", "aprobada"]);
 const ABIERTAS = new Set(["enviada", "recepcion_parcial"]);
 
-const hoySantiago = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Santiago" });
 const fechaCl = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "—");
 
 export const metadata: Metadata = { title: "Orden de compra" };
@@ -154,6 +166,26 @@ async function recibir(id: string, revision: number, lineas: string[], datos: Fo
   volver(id, r, r.ok ? `Recepción registrada. La OC queda: ${r.datos.estado_texto}.` : undefined);
 }
 
+/** La respuesta a «¿Llegó el pedido?» (04 RF-COM-035). Con «Llegó parcial» van solo las líneas con cantidad escrita; con «No ha
+ * llegado», la fecha nueva si la persona la puso. La API registra la recepción con su servicio de siempre. */
+async function responderPregunta(id: string, revision: number, respuesta: "completo" | "parcial" | "no_llego", lineas: string[], datos: FormData) {
+  "use server";
+  const cuerpo: Record<string, unknown> = { respuesta, canal: "panel" };
+  if (respuesta === "completo") cuerpo.fecha_recepcion = String(datos.get("fecha_completo") || hoySantiago());
+  if (respuesta === "parcial") {
+    cuerpo.fecha_recepcion = String(datos.get("fecha_parcial") || hoySantiago());
+    cuerpo.lineas = lineas.flatMap((linea) => {
+      const cantidad = String(datos.get(`parcial_${linea}`) ?? "").trim();
+      return cantidad ? [{ linea_id: linea, cantidad }] : [];
+    });
+  }
+  const fechaNueva = respuesta === "no_llego" ? String(datos.get("fecha_nueva") ?? "").trim() : "";
+  if (fechaNueva) cuerpo.fecha_nueva = fechaNueva;
+  const r = await llamarApi<RespuestaRecepcion>(`/api/v1/ordenes/${id}/pregunta-recepcion`, { metodo: "POST", cuerpo, revision, idempotencia: randomUUID() });
+  if (!r.ok) volver(id, r);
+  redirect(`/ordenes/${id}?ok=${encodeURIComponent(r.datos.mensaje)}${r.datos.seguimiento_disponible ? "&seguimiento=1" : ""}`);
+}
+
 async function anular(id: string, revision: number, datos: FormData) {
   "use server";
   const cuerpo = cuerpoAnulacion(datos);
@@ -164,9 +196,9 @@ async function anular(id: string, revision: number, datos: FormData) {
   volver(id, r, ok);
 }
 
-export default async function Orden({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }) {
+export default async function Orden({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string; seguimiento?: string }> }) {
   const { id } = await params;
-  const { error, ok } = await searchParams;
+  const { error, ok, seguimiento } = await searchParams;
   const [r, puedeEditar, puedeAprobar, puedeEnviar, puedeRecibir, enviaPorTi] = await Promise.all([
     llamarApi<Detalle>(`/api/v1/ordenes/${id}`),
     puedo("ordenes_compra.editar"),
@@ -185,6 +217,9 @@ export default async function Orden({ params, searchParams }: { params: Promise<
   const enviada = !["borrador", "por_aprobar", "aprobada"].includes(estado);
   const abierta = ABIERTAS.has(estado);
   const conSaldo = detalle.filter((l) => l.saldo > 0);
+  // «¿Llegó el pedido?»: solo en una OC en camino, para quien puede registrar recepciones (04 RF-COM-035).
+  const rPregunta = abierta && puedeRecibir ? await llamarApi<{ preguntas: PreguntaRecepcion[] }>(`/api/v1/recepciones/preguntas?orden_id=${id}`) : null;
+  const pregunta = rPregunta?.ok ? rPregunta.datos.preguntas[0] : undefined;
   // La columna «Cambio» solo cuando alguna línea se apartó de lo sugerido: vacía no dice nada.
   const hayCambios = detalle.some((l) => l.motivo_cambio);
   const rebote = avisoCorreoOc(estado, orden.correo_estado);
@@ -247,7 +282,19 @@ export default async function Orden({ params, searchParams }: { params: Promise<
         </div>
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
-      {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      {ok && (
+        <div className="aviso exito" role="status">
+          <p>
+            {ok}
+            {seguimiento === "1" && (
+              <>
+                {" "}
+                <Link href={RUTA_SEGUIMIENTO}>{ENLACE_SEGUIMIENTO}</Link>
+              </>
+            )}
+          </p>
+        </div>
+      )}
       {rebote && (
         <div className="aviso alerta" role="status">
           <p>
@@ -328,6 +375,52 @@ export default async function Orden({ params, searchParams }: { params: Promise<
           </div>
           <button className="btn" type="submit">Marcar como enviada</button>
         </form>
+      )}
+      {pregunta && (
+        <section className="tarjeta destacada mb" id="pregunta-recepcion" aria-labelledby="t-pregunta">
+          <h2 id="t-pregunta">{pregunta.texto}</h2>
+          {pregunta.alerta_fija && (
+            <div className="aviso alerta" role="status">
+              <p>{textoAlertaFija(pregunta.dias_sin_confirmar)}</p>
+            </div>
+          )}
+          <form action={responderPregunta.bind(null, id, pregunta.revision, "completo", [])}>
+            <div className="campo">
+              <label htmlFor="fecha_completo">{ETIQUETA_LLEGO_EL}</label>
+              <input id="fecha_completo" name="fecha_completo" type="date" required defaultValue={hoySantiago()} max={hoySantiago()} min={orden.fecha_envio ?? undefined} />
+            </div>
+            <button className="btn mt" type="submit">{botonConfirmar(pregunta.tipo)}</button>
+          </form>
+          <details className="mt">
+            <summary>{BOTON_PARCIAL}</summary>
+            <form action={responderPregunta.bind(null, id, pregunta.revision, "parcial", pregunta.lineas.map((l) => l.linea_id))}>
+              <div className="form-grid">
+                <div className="campo">
+                  <label htmlFor="fecha_parcial">Fecha de recepción</label>
+                  <input id="fecha_parcial" name="fecha_parcial" type="date" required defaultValue={hoySantiago()} max={hoySantiago()} min={orden.fecha_envio ?? undefined} />
+                </div>
+                {pregunta.lineas.map((l) => (
+                  <div className="campo" key={l.linea_id}>
+                    <label htmlFor={`parcial_${l.linea_id}`}>{l.codigo} {l.descripcion}: llegaron</label>
+                    <input id={`parcial_${l.linea_id}`} name={`parcial_${l.linea_id}`} type="number" min={0} step="any" aria-describedby={`faltaban_${l.linea_id}`} />
+                    <p className="sec sin-margen" id={`faltaban_${l.linea_id}`}>Faltaban {num(l.saldo)} {l.unidad}</p>
+                  </div>
+                ))}
+              </div>
+              <button className="btn sec2 mt" type="submit">Guardar lo que llegó</button>
+            </form>
+          </details>
+          <details className="mt">
+            <summary>{BOTON_NO_LLEGO}</summary>
+            <form action={responderPregunta.bind(null, id, pregunta.revision, "no_llego", [])}>
+              <div className="campo">
+                <label htmlFor="fecha_nueva">¿Cuándo crees que llega? (opcional)</label>
+                <input id="fecha_nueva" name="fecha_nueva" type="date" min={mananaSantiago()} />
+              </div>
+              <button className="btn sec2 mt" type="submit">Guardar</button>
+            </form>
+          </details>
+        </section>
       )}
       {editable ? (
         <div className="tabla-cont tabla-apilable" role="region" aria-label="Líneas de la orden" tabIndex={0}>

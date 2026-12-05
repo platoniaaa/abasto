@@ -10,7 +10,7 @@ from typing import Any, Final, Literal
 
 from procrastinate.periodic import PeriodicTask
 
-from abasto_api.trabajos import abastin, agenda, borrado_empresa, conectores, correos_ciclo, respaldo
+from abasto_api.trabajos import abastin, agenda, borrado_empresa, conectores, correos_ciclo, recepcion, respaldo
 
 Motivo = Literal["interrumpida", "colgada", "en_cola", "sin_correr", "fallando", "no_registrada"]
 
@@ -58,6 +58,7 @@ CATALOGO: Final[tuple[TareaVigilada, ...]] = (
     TareaVigilada(agenda.NOMBRE_TRABAJO, "Recordatorios de la reunión de puesta en marcha", agenda.MINUTOS_ENTRE_PASADAS),
     TareaVigilada(conectores.NOMBRE_TRABAJO, "Sincronización de los conectores", conectores.MINUTOS_ENTRE_PASADAS),
     TareaVigilada(correos_ciclo.NOMBRE_DIARIO, "Correos programados del ciclo de la cuenta", correos_ciclo.MINUTOS_ENTRE_PASADAS),
+    TareaVigilada(recepcion.NOMBRE_TRABAJO, "Pregunta diaria de recepción de pedidos", recepcion.MINUTOS_ENTRE_PASADAS),
     TareaVigilada(borrado_empresa.NOMBRE_TRABAJO, "Borrado de empresas", 60),
     TareaVigilada(borrado_empresa.NOMBRE_ATRASADOS, "Aviso de borrados atrasados", 60),
     TareaVigilada(respaldo.NOMBRE_TRABAJO, "Revisión del respaldo", 60, respaldo.AMBIENTES_CON_RESPALDO),

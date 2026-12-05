@@ -9,16 +9,26 @@ empresa sale siempre de la sesión. TODO(definitiva): las rutas de 07 son `/orde
 from dataclasses import asdict
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from abasto_api import planes
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.bd.adaptador import RolContexto
-from abasto_api.compras import ahorro, ahorro_medido, hilos, indicadores, lector, ordenes, servicio, simulacion
+from abasto_api.compras import (
+    ahorro,
+    ahorro_medido,
+    hilos,
+    indicadores,
+    lector,
+    ordenes,
+    recepcion_insistente,
+    servicio,
+    simulacion,
+)
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
@@ -26,7 +36,7 @@ from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
-from abasto_api.permisos import Accion
+from abasto_api.permisos import Accion, actor_de, permitido
 from abasto_api.revision_fila import exigir_if_match
 from abasto_api.rutas.comprador import encolar_correo_oc
 from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
@@ -323,6 +333,79 @@ class RecepcionEntrada(ModeloEntrada):
 class RecepcionRegistrada(BaseModel):
     estado: str
     estado_texto: str
+
+
+class LineaPorLlegar(BaseModel):
+    linea_id: UUID
+    codigo: str
+    descripcion: str
+    unidad: str
+    saldo: float
+
+
+class PreguntaRecepcionSalida(BaseModel):
+    """«¿Llegó el pedido?» de una OC en camino cuya fecha esperada ya llegó (04 RF-COM-035)."""
+
+    orden_id: UUID
+    numero: int
+    revision: int
+    proveedor: str
+    sucursal_id: UUID
+    sucursal: str
+    tipo: Literal["pregunta", "confirmar_inferida"]
+    texto: str
+    fecha_esperada: date
+    dias_sin_confirmar: int
+    """Días corridos desde la primera pregunta sin respuesta (0 si todavía no se avisó)."""
+    alerta_fija: bool
+    """Ya se avisó los 5 días hábiles: queda la alerta «Pedido sin confirmar hace N días» hasta que alguien responda."""
+    lineas: list[LineaPorLlegar]
+
+
+class PreguntasRecepcion(BaseModel):
+    preguntas: list[PreguntaRecepcionSalida]
+
+
+class RespuestaRecepcionEntrada(ModeloEntrada):
+    """La respuesta de la persona: `lineas` solo con «Llegó parcial» y `fecha_nueva` solo con «No ha llegado».
+
+    «Llegó parcial» sin cantidades no se rechaza aquí: lo rechaza el servicio con su texto para la persona (el de Pydantic se
+    cambia por uno genérico)."""
+
+    respuesta: Literal["completo", "parcial", "no_llego"]
+    fecha_recepcion: date | None = None
+    """Por defecto, hoy."""
+    numero_documento: Annotated[str | None, Field(max_length=60)] = None
+    lineas: Annotated[list[LineaRecibidaEntrada] | None, Field(max_length=2000)] = None
+    fecha_nueva: date | None = None
+    """«No ha llegado»: desde cuándo volver a preguntar. Sin ella, se pregunta el próximo día hábil."""
+    canal: Literal["panel", "chat"] = "panel"
+
+    @model_validator(mode="after")
+    def _coherente(self) -> Self:
+        if self.respuesta != "parcial" and self.lineas is not None:
+            raise ValueError("Las cantidades solo van con «Llegó parcial».")
+        if self.respuesta != "no_llego" and self.fecha_nueva is not None:
+            raise ValueError("La fecha nueva solo va con «No ha llegado».")
+        return self
+
+    def a_respuesta(self, dia: date) -> recepcion_insistente.Respuesta:
+        documento = (self.numero_documento or "").strip() or None
+        fecha = self.fecha_recepcion or dia
+        if self.respuesta == "completo":
+            return recepcion_insistente.Completo(fecha, documento)
+        if self.respuesta == "parcial":
+            lineas = tuple(ordenes.LineaRecibida(x.linea_id, x.cantidad) for x in self.lineas or ())
+            return recepcion_insistente.Parcial(fecha, lineas, documento)
+        return recepcion_insistente.NoLlego(self.fecha_nueva)
+
+
+class RespuestaRecepcionSalida(BaseModel):
+    estado_texto: str
+    mensaje: str
+    seguimiento_disponible: bool
+    """Con «No ha llegado» en una OC atrasada y si la persona puede enviar: el borrador de seguimiento al proveedor está listo
+    en la bandeja de Abasto. Nunca se envía solo."""
 
 
 def _identidad(solicitud: Request) -> ContextoSolicitud:
@@ -631,6 +714,77 @@ async def registrar_recepcion(
             sesion, cuerpo.orden_compra_id, revision, cuerpo.fecha_recepcion, documento or None, lineas, identidad.usuario_id
         )
     return RecepcionRegistrada(estado=estado, estado_texto=servicio.TEXTO_ESTADO_ORDEN[estado])
+
+
+@enrutador.get(
+    "/recepciones/preguntas",
+    response_model=PreguntasRecepcion,
+    dependencies=dependencias_de_empresa(Accion.RECEPCIONES_REGISTRAR),
+)
+async def ver_preguntas_recepcion(solicitud: Request, orden_id: UUID | None = None) -> PreguntasRecepcion:
+    """Las preguntas «¿Llegó el pedido?» de hoy (04 RF-COM-035), en todos los planes. El Encargado ve las de sus sucursales."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        lista = await recepcion_insistente.pendientes(sesion, orden_id=orden_id)
+    return PreguntasRecepcion(
+        preguntas=[
+            PreguntaRecepcionSalida(
+                orden_id=p.orden_id,
+                numero=p.numero,
+                revision=p.revision,
+                proveedor=p.proveedor,
+                sucursal_id=p.sucursal_id,
+                sucursal=p.sucursal,
+                tipo=p.tipo,
+                texto=p.texto,
+                fecha_esperada=p.fecha_esperada,
+                dias_sin_confirmar=p.dias_sin_confirmar,
+                alerta_fija=p.alerta_fija,
+                lineas=[
+                    LineaPorLlegar(
+                        linea_id=x.linea_id, codigo=x.codigo, descripcion=x.descripcion, unidad=x.unidad, saldo=float(x.saldo)
+                    )
+                    for x in p.lineas
+                ],
+            )
+            for p in lista
+        ]
+    )
+
+
+_control_pregunta = con_idempotencia(contexto_de_empresa)
+
+
+@enrutador.post(
+    "/ordenes/{orden_id}/pregunta-recepcion",
+    response_model=RespuestaRecepcionSalida,
+    dependencies=dependencias_de_empresa(Accion.RECEPCIONES_REGISTRAR),
+)
+async def responder_pregunta_recepcion(
+    solicitud: Request,
+    orden_id: UUID,
+    cuerpo: RespuestaRecepcionEntrada,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_control_pregunta)],
+) -> RespuestaRecepcionSalida:
+    """Responde «¿Llegó el pedido?» (04 RF-COM-035): llegó completo o parcial (registra la recepción) o no ha llegado (con
+    fecha nueva opcional). Queda auditado quién respondió, cuándo y qué."""
+    identidad = _identidad(solicitud)
+    puede_enviar = permitido(Accion.ORDENES_COMPRA_ENVIAR, actor_de(identidad.contexto))
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        resultado = await recepcion_insistente.responder(
+            sesion,
+            orden_id,
+            revision,
+            cuerpo.a_respuesta(servicio.hoy()),
+            identidad.usuario_id,
+            cuerpo.canal,
+            puede_enviar=puede_enviar,
+        )
+    return RespuestaRecepcionSalida(
+        estado_texto=resultado.estado_texto,
+        mensaje=resultado.mensaje,
+        seguimiento_disponible=resultado.seguimiento_disponible,
+    )
 
 
 @enrutador.get("/ordenes/{orden_id}/excel", dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))

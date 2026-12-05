@@ -143,6 +143,7 @@ def test_modelos_declaran_su_modulo() -> None:
         "venta": {"modulo": "cargas"},
         "orden_compra": {"modulo": "compras"},
         "orden_compra_linea": {"modulo": "compras"},
+        "orden_compra_pregunta_recepcion": {"modulo": "compras"},
         "recepcion": {"modulo": "compras"},
         "recepcion_linea": {"modulo": "compras"},
         "producto": {"modulo": "maestros"},
