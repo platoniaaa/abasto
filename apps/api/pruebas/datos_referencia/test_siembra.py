@@ -58,13 +58,15 @@ def test_planes_sembrados(conexion_migrada) -> None:
         pago.ia_tope_mensual_usd,
         pago.precio_mensual_clp,
     ) == (16, 30, 50000, Decimal("30.00"), None)
-    # Premium del 18-11-2026: aprobaciones por WhatsApp o Teams (canales); el portal B2B es solo de Corporativo.
+    # Premium del 18-11-2026: aprobaciones por WhatsApp o Teams (canales). Desde el 02-12-2026 deja el archivo listo para el
+    # portal B2B del proveedor (`portal_b2b`); Corporativo además lo carga en el portal.
     assert (
         pago.red_multisucursal
         and pago.abastin_permanente
         and pago.canales_mensajeria
         and pago.conectores  # 20-11-2026: Premium integra el sistema de ventas del cliente (conectores)
-        and not any((pago.onboarding_conversacional, pago.cobro_en_linea, pago.portal_b2b))
+        and pago.portal_b2b
+        and not any((pago.onboarding_conversacional, pago.cobro_en_linea))
     )
     assert pago.envio_pedidos_proveedor and pago.avisos_externos and pago.limite_cargas_mes is None
     corporativo = plan_vigente(conexion_migrada, "corporativo")

@@ -44,7 +44,8 @@ TEXTO_PORTAL = (
     "Aprobaste la OC N° {numero}. Carga este pedido en el portal de {proveedor}: te dejé el Excel y el CSV en la orden."
 )
 TEXTO_PORTAL_NO_DISPONIBLE = (
-    "La OC N° {numero} quedó aprobada, pero el pedido por portal es del plan Corporativo. Cambia el canal del proveedor."
+    "La OC N° {numero} quedó aprobada, pero el pedido por portal es de los planes Premium y Corporativo. "
+    "Cambia el canal del proveedor."
 )
 TEXTO_SIN_ENVIO_EN_PLAN = "Quedó aprobada. Envíala tú desde Órdenes; con Premium Abasto la envía por ti."
 """Gratis para siempre (25-11-2026): en Gratis Abasto no envía ni carga el pedido; la persona lo envía desde la orden."""
@@ -167,7 +168,7 @@ class ProveedorSalida(BaseModel):
     whatsapp_pedidos: str | None
     portal_url: str | None
     portal_disponible: bool = False
-    """El canal portal B2B es del plan Corporativo: en los demás se muestra como no disponible."""
+    """El canal portal B2B es de Premium y Corporativo: en los demás se muestra como no disponible."""
     completo_pct: int | None = None
     """Qué tan completa está la ficha (confianza T3): necesarios × 2 + útiles, de 0 a 100."""
     n_faltantes: int | None = None

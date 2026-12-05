@@ -142,7 +142,7 @@ export default async function FichaProveedor({
               <option value="correo">Correo</option>
               <option value="whatsapp">WhatsApp</option>
               <option value="portal" disabled={!f.portal_disponible && f.canal_pedido !== "portal"}>
-                {f.portal_disponible ? "Portal B2B" : "Portal B2B (no disponible: plan Corporativo)"}
+                {f.portal_disponible ? "Portal B2B" : "Portal B2B (disponible con Premium y Corporativo)"}
               </option>
             </select>
           </Campo>

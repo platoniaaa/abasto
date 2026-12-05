@@ -55,11 +55,13 @@ test("sin degradados, vidrio esmerilado ni brillos", () => {
   expect(CSS).not.toMatch(/gradient\(|backdrop-filter|text-shadow|filter\s*:/);
 });
 
-test("el movimiento es uno solo, el del héroe, y se apaga con movimiento reducido", () => {
+test("el movimiento es el del héroe y el trazo del diente de sierra, y se apaga con movimiento reducido", () => {
   const animadas = [...CSS.matchAll(/([^{}]+)\{[^{}]*animation:\s*pt-[^{}]*\}/g)].map((m) => (m[1] ?? "").trim());
-  expect(animadas).toEqual([".pt-sem__barra", ".pt-pedir__fila", ".pt-heroe__voz"]);
+  expect(animadas).toEqual([".pt-sem__barra", ".pt-pedir__fila", ".pt-heroe__voz", ".pt-sierra__stock"]);
   const reducido = CSS.slice(CSS.indexOf("@media (prefers-reduced-motion: reduce)"));
-  expect(reducido).toMatch(/\.pt-sem__barra,\s*\.pt-pedir__fila,\s*\.pt-heroe__voz\s*\{\s*animation:\s*none;/);
+  expect(reducido).toMatch(/\.pt-sem__barra,\s*\.pt-pedir__fila,\s*\.pt-heroe__voz,\s*\.pt-sierra__stock\s*\{\s*animation:\s*none;/);
+  // El trazo solo se anima atado al desplazamiento y sin pedido de movimiento reducido; si no, queda dibujado.
+  expect(CSS).toMatch(/@supports \(animation-timeline: view\(\)\) \{\s*@media \(prefers-reduced-motion: no-preference\) \{\s*\.pt-sierra__stock \{/);
   // Los cuadros solo definen el punto de partida: sin animación, todo queda en su estado final y visible.
   for (const cuadros of CSS.matchAll(/@keyframes [a-z-]+\s*\{([\s\S]*?\})\s*\}/g)) expect(cuadros[1]).not.toMatch(/\bto\b|100%/);
 });

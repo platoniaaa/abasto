@@ -11,7 +11,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/inicio",
     name: "Abasto",
     short_name: "Abasto",
-    description: "Abasto, tu comprador digital: qué comprar, cuánto y cuándo.",
+    description: "Abasto, tu comprador digital: calcula tus compras y arma las órdenes para tu «dale».",
     lang: "es-CL",
     dir: "ltr",
     start_url: "/inicio?origen=app",

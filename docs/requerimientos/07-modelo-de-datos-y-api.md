@@ -752,7 +752,7 @@ La tabla `better_auth.invitation` no se usa en la etapa 1 (RF-BD-026.CA5).
 | `ia_tope_mensual_usd` | `numeric(10,2)` | no | CHECK ≥ 0 |
 | `red_multisucursal`, `abastin_permanente`, `conectores`, `canales_mensajeria`, `cobro_en_linea` | `boolean` | no | Funciones de 00 §7.1 |
 | `onboarding_conversacional` | `boolean` | no | Función de 05 RF-ABA-003: `prueba` `true`, `una_sucursal` y `pago` (Multisucursal) `false` (00 §7.1: en los planes de pago el alta es la llamada; 01 RF-PLAT-060.CA1 y CA3); `gratis`, solo para las empresas anteriores al 17-11-2026, `true` |
-| `portal_b2b` | `boolean` | no | Defecto `false`. Carga de pedidos en portales B2B de proveedores (canal `portal` de 04 RF-COM-011): solo `corporativo` `true` (decisión del fundador, 18-11-2026) |
+| `portal_b2b` | `boolean` | no | Defecto `false`. Pedido por portal B2B de proveedores (canal `portal` de 04 RF-COM-011: Abasto deja el archivo listo para cargar): `pago` y `corporativo` `true` (decisiones del fundador del 18-11-2026 y del 02-12-2026; Premium desde la revisión `c1e3a5b7d9f2`) |
 | `precio_mensual_clp` | `monto_clp` | sí | `prueba` y `gratis` (histórico) 0; `una_sucursal` y `pago` nulo (precio a conversar, se acuerda por empresa) |
 | `vigente_desde` | `timestamptz` | no | La versión vigente de un `codigo` es la de mayor `vigente_desde` ≤ ahora, leída solo con `app.plan_vigente(codigo)` (RF-BD-020.CA3) |
 | `motivo` | `text` | sí | |

@@ -206,6 +206,31 @@ body > footer :focus-visible {
   outline-color: var(--crema);
 }
 
+/* Pantalla de carga al abrir la app (componentes/app/CargaInicial): azul Abasto a pantalla completa y el logo al centro. El
+   azul sale de inmediato; el logo entra con un fundido corto, que «reducir movimiento» apaga como todo lo demás. */
+.carga-inicial {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--petroleo);
+}
+
+.carga-inicial img {
+  width: min(64vw, 320px);
+  height: auto;
+  animation: carga-inicial-logo 420ms ease-out both;
+}
+
+@keyframes carga-inicial-logo {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
 .saltar {
   position: absolute;
   left: 8px;
