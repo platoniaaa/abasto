@@ -2,7 +2,7 @@
 """flexibilidad de compras: «No reponer», motivo opcional, líneas calzadas y pedidos de sucursal
 
 Revision ID: a7c9e1f3b5d8
-Revises: c1e3a5b7d9f2
+Revises: d3f5a7c9e1b4
 Create Date: 2026-12-05 10:00:00
 
 Decisión del fundador del bloque 4 («flexibilidad»):
@@ -28,7 +28,7 @@ from alembic import op
 from migraciones.utiles import ROL_DUENO
 
 revision: str = "a7c9e1f3b5d8"
-down_revision: str | Sequence[str] | None = "c1e3a5b7d9f2"
+down_revision: str | Sequence[str] | None = "d3f5a7c9e1b4"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

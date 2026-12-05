@@ -2,7 +2,7 @@
 """OC en formato para tu sistema: formato de la empresa, RUT del proveedor y código del producto en el proveedor
 
 Revision ID: d5f7a9c1e3b6
-Revises: c1e3a5b7d9f2
+Revises: a7c9e1f3b5d8
 Create Date: 2026-12-05 12:00:00
 
 Decisión del fundador (bloque 5, «órdenes de compra integrables con el sistema del cliente»):
@@ -23,7 +23,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "d5f7a9c1e3b6"
-down_revision: str | Sequence[str] | None = "c1e3a5b7d9f2"
+down_revision: str | Sequence[str] | None = "a7c9e1f3b5d8"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

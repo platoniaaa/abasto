@@ -8,7 +8,7 @@ import pytest
 from infra.local.bd_local import aplicar_migraciones, bajar_migraciones
 
 REVISION = "d5f7a9c1e3b6"
-ANTERIOR = "c1e3a5b7d9f2"
+ANTERIOR = "a7c9e1f3b5d8"
 _COLUMNAS = (
     "SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'abasto' "
     "AND column_name IN ('formato_oc_sistema', 'formato_oc_sistema_revision', 'codigo_proveedor') "
