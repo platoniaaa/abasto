@@ -6521,6 +6521,40 @@
         "title": "LineaPedido",
         "type": "object"
       },
+      "LineaPorLlegar": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "descripcion": {
+            "title": "Descripcion",
+            "type": "string"
+          },
+          "linea_id": {
+            "format": "uuid",
+            "title": "Linea Id",
+            "type": "string"
+          },
+          "saldo": {
+            "title": "Saldo",
+            "type": "number"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          }
+        },
+        "required": [
+          "linea_id",
+          "codigo",
+          "descripcion",
+          "unidad",
+          "saldo"
+        ],
+        "title": "LineaPorLlegar",
+        "type": "object"
+      },
       "LineaPropuestaSalida": {
         "properties": {
           "cantidad": {
@@ -9648,6 +9682,101 @@
         "title": "PreguntaAbastin",
         "type": "object"
       },
+      "PreguntaRecepcionSalida": {
+        "description": "«¿Llegó el pedido?» de una OC en camino cuya fecha esperada ya llegó (04 RF-COM-035).",
+        "properties": {
+          "alerta_fija": {
+            "title": "Alerta Fija",
+            "type": "boolean"
+          },
+          "dias_sin_confirmar": {
+            "title": "Dias Sin Confirmar",
+            "type": "integer"
+          },
+          "fecha_esperada": {
+            "format": "date",
+            "title": "Fecha Esperada",
+            "type": "string"
+          },
+          "lineas": {
+            "items": {
+              "$ref": "#/components/schemas/LineaPorLlegar"
+            },
+            "title": "Lineas",
+            "type": "array"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "orden_id": {
+            "format": "uuid",
+            "title": "Orden Id",
+            "type": "string"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          },
+          "sucursal_id": {
+            "format": "uuid",
+            "title": "Sucursal Id",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          },
+          "tipo": {
+            "enum": [
+              "pregunta",
+              "confirmar_inferida"
+            ],
+            "title": "Tipo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "orden_id",
+          "numero",
+          "revision",
+          "proveedor",
+          "sucursal_id",
+          "sucursal",
+          "tipo",
+          "texto",
+          "fecha_esperada",
+          "dias_sin_confirmar",
+          "alerta_fija",
+          "lineas"
+        ],
+        "title": "PreguntaRecepcionSalida",
+        "type": "object"
+      },
+      "PreguntasRecepcion": {
+        "properties": {
+          "preguntas": {
+            "items": {
+              "$ref": "#/components/schemas/PreguntaRecepcionSalida"
+            },
+            "title": "Preguntas",
+            "type": "array"
+          }
+        },
+        "required": [
+          "preguntas"
+        ],
+        "title": "PreguntasRecepcion",
+        "type": "object"
+      },
       "ProductoDeProveedor": {
         "properties": {
           "codigo": {
@@ -10922,6 +11051,109 @@
           "valor"
         ],
         "title": "RespuestaOnboarding",
+        "type": "object"
+      },
+      "RespuestaRecepcionEntrada": {
+        "additionalProperties": false,
+        "description": "La respuesta de la persona: `lineas` solo con «Llegó parcial» y `fecha_nueva` solo con «No ha llegado».",
+        "properties": {
+          "canal": {
+            "default": "panel",
+            "enum": [
+              "panel",
+              "chat"
+            ],
+            "title": "Canal",
+            "type": "string"
+          },
+          "fecha_nueva": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Nueva"
+          },
+          "fecha_recepcion": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Recepcion"
+          },
+          "lineas": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineaRecibidaEntrada"
+                },
+                "maxItems": 2000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lineas"
+          },
+          "numero_documento": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Documento"
+          },
+          "respuesta": {
+            "enum": [
+              "completo",
+              "parcial",
+              "no_llego"
+            ],
+            "title": "Respuesta",
+            "type": "string"
+          }
+        },
+        "required": [
+          "respuesta"
+        ],
+        "title": "RespuestaRecepcionEntrada",
+        "type": "object"
+      },
+      "RespuestaRecepcionSalida": {
+        "properties": {
+          "estado_texto": {
+            "title": "Estado Texto",
+            "type": "string"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "seguimiento_disponible": {
+            "title": "Seguimiento Disponible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "estado_texto",
+          "mensaje",
+          "seguimiento_disponible"
+        ],
+        "title": "RespuestaRecepcionSalida",
         "type": "object"
       },
       "RespuestaSalida": {
@@ -19511,6 +19743,92 @@
         ]
       }
     },
+    "/api/v1/ordenes/{orden_id}/pregunta-recepcion": {
+      "post": {
+        "description": "Responde «¿Llegó el pedido?» (04 RF-COM-035): llegó completo o parcial (registra la recepción) o no ha llegado (con\nfecha nueva opcional). Queda auditado quién respondió, cuándo y qué.",
+        "operationId": "responder_pregunta_recepcion_api_v1_ordenes__orden_id__pregunta_recepcion_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespuestaRecepcionEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaRecepcionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Responder Pregunta Recepcion",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
     "/api/v1/ordenes/{orden_id}/rechazar": {
       "post": {
         "description": "`por_aprobar` → `borrador` con el motivo (04 RF-COM-007.CA4).",
@@ -22703,7 +23021,7 @@
                 "items": {
                   "$ref": "#/components/schemas/CambiarPreferenciaAviso"
                 },
-                "maxItems": 42,
+                "maxItems": 43,
                 "title": "Datos",
                 "type": "array"
               }
@@ -23723,6 +24041,57 @@
           }
         },
         "summary": "Registrar Recepcion",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/recepciones/preguntas": {
+      "get": {
+        "description": "Las preguntas «¿Llegó el pedido?» de hoy (04 RF-COM-035), en todos los planes. El Encargado ve las de sus sucursales.",
+        "operationId": "ver_preguntas_recepcion_api_v1_recepciones_preguntas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "orden_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Orden Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreguntasRecepcion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Preguntas Recepcion",
         "tags": [
           "compras"
         ]

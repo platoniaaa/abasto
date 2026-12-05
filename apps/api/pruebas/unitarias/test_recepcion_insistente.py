@@ -2,7 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -115,3 +115,22 @@ def test_no_ha_llegado_ofrece_el_seguimiento_solo_atrasada_y_a_quien_puede_envia
 
 async def test_hoy_no_hay_recepciones_inferidas_que_confirmar() -> None:
     assert await ri.inferidas_pendientes(None, [uuid4()]) == {}  # type: ignore[arg-type]
+
+
+def test_la_entrada_de_la_ruta_exige_cantidades_solo_con_parcial_y_fecha_nueva_solo_con_no_llego() -> None:
+    from pydantic import ValidationError  # noqa: PLC0415
+
+    from abasto_api.rutas.compras import RespuestaRecepcionEntrada  # noqa: PLC0415
+
+    linea = {"linea_id": str(uuid4()), "cantidad": "2"}
+    with pytest.raises(ValidationError):
+        RespuestaRecepcionEntrada.model_validate({"respuesta": "parcial"})
+    with pytest.raises(ValidationError):
+        RespuestaRecepcionEntrada.model_validate({"respuesta": "completo", "lineas": [linea]})
+    with pytest.raises(ValidationError):
+        RespuestaRecepcionEntrada.model_validate({"respuesta": "parcial", "lineas": [linea], "fecha_nueva": "2026-12-09"})
+    assert RespuestaRecepcionEntrada.model_validate({"respuesta": "completo"}).a_respuesta(LUNES) == ri.Completo(LUNES, None)
+    no_llego = RespuestaRecepcionEntrada.model_validate({"respuesta": "no_llego", "fecha_nueva": "2026-12-09"})
+    assert no_llego.a_respuesta(LUNES) == ri.NoLlego(MIERCOLES)
+    parcial = RespuestaRecepcionEntrada.model_validate({"respuesta": "parcial", "lineas": [linea], "numero_documento": " 77 "})
+    assert parcial.a_respuesta(LUNES) == ri.Parcial(LUNES, (LineaRecibida(UUID(linea["linea_id"]), Decimal(2)),), "77")

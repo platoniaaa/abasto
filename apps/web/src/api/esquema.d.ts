@@ -2118,6 +2118,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ordenes/{orden_id}/pregunta-recepcion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Responder Pregunta Recepcion
+         * @description Responde «¿Llegó el pedido?» (04 RF-COM-035): llegó completo o parcial (registra la recepción) o no ha llegado (con
+         *     fecha nueva opcional). Queda auditado quién respondió, cuándo y qué.
+         */
+        post: operations["responder_pregunta_recepcion_api_v1_ordenes__orden_id__pregunta_recepcion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ordenes/{orden_id}/rechazar": {
         parameters: {
             query?: never;
@@ -3390,6 +3411,26 @@ export interface paths {
          * @description Registra una recepción total o parcial (04 RF-COM-014); la OC queda en `recepcion_parcial` o `cerrada`.
          */
         post: operations["registrar_recepcion_api_v1_recepciones_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recepciones/preguntas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Preguntas Recepcion
+         * @description Las preguntas «¿Llegó el pedido?» de hoy (04 RF-COM-035), en todos los planes. El Encargado ve las de sus sucursales.
+         */
+        get: operations["ver_preguntas_recepcion_api_v1_recepciones_preguntas_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6445,6 +6486,22 @@ export interface components {
             /** Unidad */
             unidad: string;
         };
+        /** LineaPorLlegar */
+        LineaPorLlegar: {
+            /** Codigo */
+            codigo: string;
+            /** Descripcion */
+            descripcion: string;
+            /**
+             * Linea Id
+             * Format: uuid
+             */
+            linea_id: string;
+            /** Saldo */
+            saldo: number;
+            /** Unidad */
+            unidad: string;
+        };
         /** LineaPropuestaSalida */
         LineaPropuestaSalida: {
             /** Cantidad */
@@ -7355,6 +7412,53 @@ export interface components {
             /** Texto */
             texto: string;
         };
+        /**
+         * PreguntaRecepcionSalida
+         * @description «¿Llegó el pedido?» de una OC en camino cuya fecha esperada ya llegó (04 RF-COM-035).
+         */
+        PreguntaRecepcionSalida: {
+            /** Alerta Fija */
+            alerta_fija: boolean;
+            /** Dias Sin Confirmar */
+            dias_sin_confirmar: number;
+            /**
+             * Fecha Esperada
+             * Format: date
+             */
+            fecha_esperada: string;
+            /** Lineas */
+            lineas: components["schemas"]["LineaPorLlegar"][];
+            /** Numero */
+            numero: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /** Proveedor */
+            proveedor: string;
+            /** Revision */
+            revision: number;
+            /** Sucursal */
+            sucursal: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
+            /** Texto */
+            texto: string;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "pregunta" | "confirmar_inferida";
+        };
+        /** PreguntasRecepcion */
+        PreguntasRecepcion: {
+            /** Preguntas */
+            preguntas: components["schemas"]["PreguntaRecepcionSalida"][];
+        };
         /** ProductoDeProveedor */
         ProductoDeProveedor: {
             /** Codigo */
@@ -7785,6 +7889,40 @@ export interface components {
             valor: {
                 [key: string]: string | number | boolean | string[] | null;
             };
+        };
+        /**
+         * RespuestaRecepcionEntrada
+         * @description La respuesta de la persona: `lineas` solo con «Llegó parcial» y `fecha_nueva` solo con «No ha llegado».
+         */
+        RespuestaRecepcionEntrada: {
+            /**
+             * Canal
+             * @default panel
+             * @enum {string}
+             */
+            canal: "panel" | "chat";
+            /** Fecha Nueva */
+            fecha_nueva?: string | null;
+            /** Fecha Recepcion */
+            fecha_recepcion?: string | null;
+            /** Lineas */
+            lineas?: components["schemas"]["LineaRecibidaEntrada"][] | null;
+            /** Numero Documento */
+            numero_documento?: string | null;
+            /**
+             * Respuesta
+             * @enum {string}
+             */
+            respuesta: "completo" | "parcial" | "no_llego";
+        };
+        /** RespuestaRecepcionSalida */
+        RespuestaRecepcionSalida: {
+            /** Estado Texto */
+            estado_texto: string;
+            /** Mensaje */
+            mensaje: string;
+            /** Seguimiento Disponible */
+            seguimiento_disponible: boolean;
         };
         /** RespuestaSalida */
         RespuestaSalida: {
@@ -12225,6 +12363,44 @@ export interface operations {
             };
         };
     };
+    responder_pregunta_recepcion_api_v1_ordenes__orden_id__pregunta_recepcion_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RespuestaRecepcionEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaRecepcionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     rechazar_api_v1_ordenes__orden_id__rechazar_post: {
         parameters: {
             query?: never;
@@ -14685,6 +14861,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecepcionRegistrada"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_preguntas_recepcion_api_v1_recepciones_preguntas_get: {
+        parameters: {
+            query?: {
+                orden_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreguntasRecepcion"];
                 };
             };
             /** @description Validation Error */
