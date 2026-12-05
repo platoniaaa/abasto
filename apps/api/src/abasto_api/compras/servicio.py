@@ -1140,7 +1140,8 @@ _SUGERENCIAS = text(
            CASE WHEN r.motivo IN ('COBERTURA_SOBRE_TOPE', 'TOPE_BAJO_MINIMO_PROVEEDOR') AND r.multiplo > 0
                 THEN ceil(r.moq / r.multiplo) * r.multiplo END AS cantidad_minima_posible,
            r.producto_id, coalesce(pol.origen = 'usuario', false) AS modelo_elegido_por_ti,
-           pol.motivo AS motivo_politica, pol.actualizado_en AS politica_actualizada_en
+           pol.motivo AS motivo_politica, pol.actualizado_en AS politica_actualizada_en,
+           nr.motivo AS no_reponer_motivo, nr.vigente_desde AS no_reponer_desde, nr.sucursal_id AS no_reponer_sucursal_id
       FROM abasto.resultado_motor r
       JOIN abasto.producto p ON p.id = r.producto_id
       JOIN abasto.sucursal s ON s.id = r.sucursal_id
@@ -1161,6 +1162,14 @@ _SUGERENCIAS = text(
                      ELSE true END
            LIMIT 1
       ) pol ON r.origen_politica IS NOT NULL AND r.origen_politica <> 'arbol'
+      -- La marca «No reponer» que rige en la sucursal (bloque 4): la de la sucursal gana a la de toda la empresa.
+      LEFT JOIN LATERAL (
+          SELECT nrp.motivo, nrp.vigente_desde, nrp.sucursal_id FROM abasto.politica_asignada nrp
+           WHERE nrp.eliminado_en IS NULL AND nrp.alcance = 'producto' AND nrp.modo = 'no_comprar'
+             AND nrp.motivo_codigo IS NOT NULL AND nrp.producto_id = r.producto_id
+             AND (nrp.sucursal_id IS NULL OR nrp.sucursal_id = r.sucursal_id)
+           ORDER BY nrp.sucursal_id NULLS LAST LIMIT 1
+      ) nr ON true
      WHERE r.corrida_id = :corrida
      ORDER BY r.es_riesgo_quiebre DESC, coalesce(a.cantidad, r.sugerido) * coalesce(r.costo_unitario_clp, 0) DESC,
               p.codigo, s.nombre
@@ -1200,10 +1209,23 @@ async def pasos_de_explicacion(sesion: AsyncSession, resultado_id: UUID) -> list
     return list(pasos or [])
 
 
-async def ajustar(sesion: AsyncSession, resultado_id: UUID, cantidad: Decimal, motivo: str) -> None:
-    existe = (await sesion.execute(text("SELECT 1 FROM abasto.resultado_motor WHERE id = :id"), {"id": resultado_id})).first()
+async def ajustar(sesion: AsyncSession, resultado_id: UUID, cantidad: Decimal, motivo: str | None = None) -> bool:
+    """Guarda la cantidad que la persona decide comprar (04 RF-SUG-010). El motivo es opcional y el cambio se audita.
+
+    Devuelve si la cantidad pasa del doble de lo sugerido: la pantalla lo avisa, sin trabar la compra.
+    """
+    existe = (
+        await sesion.execute(
+            text(
+                "SELECT r.sugerido, a.cantidad AS antes, a.motivo AS motivo_antes FROM abasto.resultado_motor r "
+                "LEFT JOIN abasto.ajuste_manual a ON a.resultado_motor_id = r.id WHERE r.id = :id"
+            ),
+            {"id": resultado_id},
+        )
+    ).first()
     if existe is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    motivo = (motivo or "").strip() or None
     await sesion.execute(
         text(
             """
@@ -1213,6 +1235,22 @@ async def ajustar(sesion: AsyncSession, resultado_id: UUID, cantidad: Decimal, m
         ),
         {"id": resultado_id, "cantidad": cantidad, "motivo": motivo},
     )
+    sugerido = Decimal(existe.sugerido or 0)
+    await registrar_auditoria(
+        sesion,
+        AccionAuditada.SUGERENCIA_AJUSTADA,
+        "resultado_motor",
+        resultado_id,
+        {"cantidad": str(existe.antes if existe.antes is not None else sugerido), "motivo": existe.motivo_antes},
+        {"cantidad": str(cantidad), "motivo": motivo},
+        {"cantidad_sugerida": str(sugerido)},
+    )
+    return sobre_el_doble(cantidad, sugerido)
+
+
+def sobre_el_doble(cantidad: Decimal | float, sugerido: Decimal | float | None) -> bool:
+    """Más del doble de lo sugerido: un aviso suave, nunca un bloqueo (decisión del fundador, bloque 4)."""
+    return sugerido is not None and sugerido > 0 and cantidad > 2 * sugerido
 
 
 _LINEAS_A_ORDENAR = text(
@@ -1312,15 +1350,19 @@ async def armar_ordenes(
             ).scalar_one()
             await registrar_auditoria(sesion, AccionAuditada.ORDEN_COMPRA_CREADA, "orden_compra", orden_id)
         elif seleccion is None:
-            await sesion.execute(text("DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = :o"), {"o": orden_id})
+            # Las líneas calzadas y los pedidos de sucursal no salen del motor: rehacer el borrador no los toca.
+            await sesion.execute(
+                text("DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = :o AND tipo_linea = 'reposicion'"),
+                {"o": orden_id},
+            )
         await sesion.execute(
             text(
                 """
                 INSERT INTO abasto.orden_compra_linea
                     (orden_compra_id, producto_id, cantidad, costo_unitario_clp, cantidad_sugerida, resultado_motor_id,
-                     motivo_cambio, provisional_entendida)
-                VALUES (:orden, :producto, :cantidad, :costo, :sugerido, :resultado, :motivo, :provisional)
-                ON CONFLICT (orden_compra_id, producto_id) DO UPDATE SET
+                     motivo_cambio, provisional_entendida, tipo_linea)
+                VALUES (:orden, :producto, :cantidad, :costo, :sugerido, :resultado, :motivo, :provisional, 'reposicion')
+                ON CONFLICT (orden_compra_id, producto_id, tipo_linea) DO UPDATE SET
                     cantidad = EXCLUDED.cantidad, costo_unitario_clp = EXCLUDED.costo_unitario_clp,
                     cantidad_sugerida = EXCLUDED.cantidad_sugerida, resultado_motor_id = EXCLUDED.resultado_motor_id,
                     motivo_cambio = EXCLUDED.motivo_cambio, provisional_entendida = EXCLUDED.provisional_entendida
@@ -1400,9 +1442,18 @@ async def ver_orden(sesion: AsyncSession, orden_id: UUID) -> tuple[Any, Sequence
                 """
                 SELECT l.id, l.revision, p.codigo, coalesce(p.descripcion, '') AS descripcion, l.cantidad, l.costo_unitario_clp,
                        l.monto_linea_clp, l.cantidad_sugerida, l.motivo_cambio, l.cantidad_recibida, l.cantidad_cancelada,
-                       l.saldo, l.fecha_esperada, l.es_atrasada
+                       l.saldo, l.fecha_esperada, l.es_atrasada, l.tipo_linea,
+                       (SELECT coalesce(json_agg(json_build_object(
+                                   'id', cc.id, 'referencia_cliente', cc.referencia_cliente,
+                                   'necesita_para', cc.necesita_para, 'cantidad', cc.cantidad, 'estado', cc.estado)
+                                   ORDER BY cc.necesita_para), '[]'::json)
+                          FROM abasto.compra_calzada cc WHERE cc.orden_compra_linea_id = l.id) AS calzadas,
+                       (SELECT coalesce(json_agg(json_build_object(
+                                   'id', ss.id, 'revision', ss.revision, 'motivo', ss.motivo, 'cantidad', ss.cantidad,
+                                   'estado', ss.estado) ORDER BY ss.creado_en), '[]'::json)
+                          FROM abasto.solicitud_sucursal ss WHERE ss.orden_compra_linea_id = l.id) AS pedidos
                   FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id
-                 WHERE l.orden_compra_id = :id ORDER BY p.codigo
+                 WHERE l.orden_compra_id = :id ORDER BY l.tipo_linea <> 'reposicion', p.codigo, l.tipo_linea
                 """
             ),
             {"id": orden_id},
@@ -1424,10 +1475,22 @@ async def orden_para_documento(sesion: AsyncSession, orden_id: UUID) -> OrdenDoc
         estado=TEXTO_ESTADO_ORDEN[orden.estado],
         fecha=orden.fecha_envio or orden.creado_en.astimezone(ZONA_SANTIAGO).date(),
         total_clp=orden.monto_total_clp,
-        lineas=tuple(
-            LineaDocumento(x.codigo, x.descripcion, x.cantidad, x.costo_unitario_clp, x.monto_linea_clp) for x in lineas
-        ),
+        lineas=agrupar_por_producto(lineas),
     )
+
+
+def agrupar_por_producto(lineas: Sequence[Any]) -> tuple[LineaDocumento, ...]:
+    """Lo que recibe el proveedor (PDF, Excel y correo): una línea por producto, sumando reposición, calzadas y pedidos de
+    sucursal. Nunca lleva la referencia del cliente ni los motivos internos."""
+    suma: dict[str, list[Any]] = {}
+    for x in lineas:
+        if x.codigo in suma:
+            fila = suma[x.codigo]
+            fila[2] += x.cantidad
+            fila[4] += x.monto_linea_clp
+        else:
+            suma[x.codigo] = [x.codigo, x.descripcion, x.cantidad, x.costo_unitario_clp, x.monto_linea_clp]
+    return tuple(LineaDocumento(*fila) for fila in sorted(suma.values(), key=lambda f: f[0]))
 
 
 async def filas_de_prueba(sesion: AsyncSession, parametros_propuestos: dict[str, Any] | None) -> list[dict[str, Any]]:

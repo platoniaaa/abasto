@@ -86,7 +86,7 @@ _RESERVADOS = text(
      WHERE r.corrida_id = :corrida AND r.proveedor_id IS NOT NULL AND r.sugerido > 0
        AND NOT EXISTS (
            SELECT 1 FROM abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
-            WHERE l.producto_id = r.producto_id AND o.sucursal_destino_id = r.sucursal_id
+            WHERE l.producto_id = r.producto_id AND o.sucursal_destino_id = r.sucursal_id AND l.tipo_linea = 'reposicion'
               AND o.estado = ANY(CAST(:reservan AS text[])) AND NOT (o.origen = 'abastin' AND o.estado = 'borrador'))
     """
 )
@@ -123,7 +123,10 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
     ]
     if propias:
         await sesion.execute(
-            text("DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = ANY(CAST(:ids AS uuid[]))"),
+            text(
+                "DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = ANY(CAST(:ids AS uuid[])) "
+                "AND tipo_linea = 'reposicion'"
+            ),
             {"ids": [str(x) for x in propias]},
         )
     seleccion = [f.id for f in await sesion.execute(_RESERVADOS, {"corrida": corrida_id, "reservan": list(ESTADOS_RESERVAN)})]
