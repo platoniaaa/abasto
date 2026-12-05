@@ -1,14 +1,20 @@
 """La pregunta diaria de recepción, «recepción insistente» (04 RF-COM-035, decisión del fundador del 05-12-2026).
 
 Cada OC en camino (`enviada` o `recepcion_parcial`, con saldo y que no viene del sistema del cliente) cuya fecha esperada ya llegó
-genera una pregunta: «¿Llegó el pedido N.º X de <proveedor> a <sucursal>?». La fecha esperada efectiva es, en este orden:
+genera una pregunta: «¿Llegó el pedido N.º X de <proveedor> a <sucursal>?». La fecha esperada es la de RF-COM-020:
 
-    preguntar_desde (lo que dijo la persona o el día hábil siguiente) → fecha confirmada por el proveedor
-    → la menor fecha esperada de las líneas con saldo (RF-COM-020.CA1) → envío + plazo vigente, calculado al vuelo
+    fecha confirmada por el proveedor → la menor fecha esperada de las líneas con saldo (RF-COM-020.CA1)
+    → envío + plazo vigente, calculado al vuelo
+
+y `preguntar_desde` (la fecha nueva que dio la persona, o el día hábil siguiente a una respuesta o a una recepción) solo la puede
+correr hacia adelante: se pregunta desde la mayor de las dos. Así, una fecha que el proveedor confirma después de la respuesta y
+que es posterior manda.
 
 La persona responde «Llegó completo» (se recibe el saldo de cada línea, leído aquí y no de la tarjeta), «Llegó parcial» (las
 cantidades que anota) o «No ha llegado» (con fecha nueva opcional). Las recepciones van por `ordenes.registrar_recepcion`, que
-cierra la OC con sus reglas. `preguntar_desde` solo corre la pregunta: no mueve el atraso de la OC (`es_atrasada`).
+cierra la OC con sus reglas y reinicia la serie de la pregunta (también si la recepción se anotó con el formulario de siempre).
+Con fecha nueva, «la fecha esperada pasa a esa»: las líneas con saldo quedan con esa fecha esperada, la OC deja de figurar
+atrasada y `seguimiento` mide el atraso desde ella mientras el proveedor no confirme otra después (`fecha_nueva`).
 
 El aviso (`avisar`) sale una vez por OC y día hábil de la sucursal de destino, solo a la bandeja (nunca correo, push ni WhatsApp),
 al Encargado de esa sucursal; desde el día hábil `ESCALAR_DESDE_DIA_HABIL` de la serie sin respuesta, también a Compradores y
@@ -18,7 +24,7 @@ alerta fija «Pedido sin confirmar hace N días» hasta que alguien responda. La
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final, Literal
 from uuid import UUID
@@ -45,6 +51,7 @@ Canal = Literal["panel", "chat"]
 
 TEXTO_PARCIAL_VACIO: Final = 'Indica al menos una cantidad recibida o elige "No ha llegado".'
 TEXTO_FECHA_NUEVA: Final = "La fecha nueva debe ser posterior a hoy."
+TEXTO_LINEA_SIN_SALDO: Final = "Uno de los productos ya llegó completo o no es de este pedido. Revisa las cantidades."
 TEXTO_YA_NO_EN_CAMINO: Final = "Este pedido ya no está en camino: no hay nada que confirmar."
 TEXTO_OFERTA_SEGUIMIENTO: Final = (
     "Este pedido ya está atrasado. Te dejamos listo un correo de seguimiento para el proveedor: revísalo y envíalo tú."
@@ -59,11 +66,22 @@ TEXTO_ENCARGADO: Final = "Si necesitas reclamar al proveedor, avísale al Compra
 def fecha_efectiva(
     preguntar_desde: date | None, proveedor_fecha_entrega: date | None, min_fecha_lineas: date | None, respaldo: date | None
 ) -> date | None:
-    """La fecha desde la que se pregunta: lo que dijo la persona, lo que confirmó el proveedor, la de las líneas o el respaldo."""
-    for candidata in (preguntar_desde, proveedor_fecha_entrega, min_fecha_lineas, respaldo):
-        if candidata is not None:
-            return candidata
-    return None
+    """La fecha desde la que se pregunta: la esperada (la que confirmó el proveedor, la de las líneas o el respaldo), corrida
+    hacia adelante por `preguntar_desde` si es posterior. Un `preguntar_desde` viejo nunca tapa una fecha confirmada después."""
+    esperada = next((x for x in (proveedor_fecha_entrega, min_fecha_lineas, respaldo) if x is not None), None)
+    if preguntar_desde is None or (esperada is not None and esperada > preguntar_desde):
+        return esperada
+    return preguntar_desde
+
+
+def serie_vigente(primera: date | None, avisos_enviados: int, fecha: date) -> tuple[date | None, int, bool]:
+    """La serie de avisos sin respuesta que vale para la fecha esperada de hoy: `(primera, avisos, reiniciar)`.
+
+    Una serie que empezó antes de la fecha esperada vigente es de una fecha anterior (el proveedor confirmó otra, o cambió el
+    plazo): no cuenta, y la pregunta parte como el día 1, sin escalar ni alerta fija."""
+    if primera is not None and fecha > primera:
+        return None, 0, True
+    return primera, avisos_enviados, False
 
 
 def toca_preguntar(fecha: date | None, dia: date) -> bool:
@@ -142,7 +160,9 @@ def validar_parcial(lineas: Sequence[LineaSaldo], recibidas: Sequence[ordenes.Li
     por_id = {x.linea_id: x for x in lineas}
     for x in con_cantidad:
         linea = por_id.get(x.linea_id)
-        if linea is not None and x.cantidad > linea.saldo:
+        if linea is None:  # ya llegó entera (sin saldo) o no es de esta OC: no se puede recibir más
+            raise ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_LINEA_SIN_SALDO)
+        if x.cantidad > linea.saldo:
             raise ErrorAbasto(
                 CodigoError.VALIDACION,
                 mensaje=(
@@ -173,6 +193,10 @@ class Pregunta:
     primera_pregunta_dia: date | None = None
     ultimo_aviso_dia: date | None = None
     avisos_enviados: int = 0
+    reiniciar_serie: bool = False
+    """La serie guardada es de una fecha esperada anterior: el próximo aviso parte una serie nueva (`serie_vigente`)."""
+    leida_en: datetime | None = None
+    """`actualizado_en` de la fila de la pregunta al leerla (None si no había): el aviso no pisa una respuesta posterior."""
 
 
 @dataclass(frozen=True)
@@ -228,6 +252,7 @@ _CANDIDATAS = text(
     SELECT o.id, o.numero, o.revision, o.proveedor_id, o.sucursal_destino_id, o.fecha_envio, o.proveedor_fecha_entrega,
            o.es_atrasada, pv.nombre AS proveedor, s.nombre AS sucursal,
            p.preguntar_desde, p.primera_pregunta_dia, p.ultimo_aviso_dia, coalesce(p.avisos_enviados, 0) AS avisos_enviados,
+           p.actualizado_en AS pregunta_actualizada_en,
            (SELECT min(l.fecha_esperada) FROM abasto.orden_compra_linea l WHERE l.orden_compra_id = o.id AND l.saldo > 0)
                AS fecha_lineas
       FROM abasto.orden_compra o
@@ -264,7 +289,7 @@ async def pendientes(sesion: AsyncSession, *, dia: date | None = None, orden_id:
     hoy_ = dia or hoy()
     filas = (await sesion.execute(_CANDIDATAS, {"abiertas": list(ordenes.ESTADOS_ABIERTOS_A_RECEPCION), "id": orden_id})).all()
     plazos = None
-    if any(f.preguntar_desde is None and f.proveedor_fecha_entrega is None and f.fecha_lineas is None for f in filas):
+    if any(f.proveedor_fecha_entrega is None and f.fecha_lineas is None for f in filas):
         from abasto_api.compras.plazo_oc import leer_plazos  # noqa: PLC0415 -- lee el motor solo si hay OC sin fecha guardada
 
         plazos = await leer_plazos(sesion, hoy_)
@@ -284,7 +309,7 @@ async def pendientes(sesion: AsyncSession, *, dia: date | None = None, orden_id:
     preguntas = []
     for f, fecha in vigentes:
         tipo: Tipo = "confirmar_inferida" if f.id in inferidas else "pregunta"
-        avisos = int(f.avisos_enviados)
+        primera, avisos, reiniciar = serie_vigente(f.primera_pregunta_dia, int(f.avisos_enviados), fecha)
         preguntas.append(
             Pregunta(
                 orden_id=f.id,
@@ -296,13 +321,15 @@ async def pendientes(sesion: AsyncSession, *, dia: date | None = None, orden_id:
                 tipo=tipo,
                 texto=texto_pregunta(int(f.numero), str(f.proveedor), str(f.sucursal), tipo),
                 fecha_esperada=fecha,
-                dias_sin_confirmar=dias_sin_confirmar(f.primera_pregunta_dia, hoy_),
+                dias_sin_confirmar=dias_sin_confirmar(primera, hoy_),
                 alerta_fija=alerta_fija(avisos),
                 atrasada=bool(f.es_atrasada),
                 lineas=lineas.get(f.id, ()),
-                primera_pregunta_dia=f.primera_pregunta_dia,
+                primera_pregunta_dia=primera,
                 ultimo_aviso_dia=f.ultimo_aviso_dia,
                 avisos_enviados=avisos,
+                reiniciar_serie=reiniciar,
+                leida_en=f.pregunta_actualizada_en,
             )
         )
     preguntas.sort(key=lambda p: (-p.dias_sin_confirmar, p.numero))
@@ -314,16 +341,37 @@ async def pendientes(sesion: AsyncSession, *, dia: date | None = None, orden_id:
 _GUARDAR_RESPUESTA = text(
     """
     INSERT INTO abasto.orden_compra_pregunta_recepcion
-        (orden_compra_id, sucursal_id, preguntar_desde, ultima_respuesta, respondida_por, respondida_en, primera_pregunta_dia,
-         avisos_enviados)
-    VALUES (:o, :s, :desde, :respuesta, :u, now(), NULL, 0)
+        (orden_compra_id, sucursal_id, preguntar_desde, fecha_nueva, ultima_respuesta, respondida_por, respondida_en,
+         primera_pregunta_dia, avisos_enviados)
+    VALUES (:o, :s, :desde, :fecha_nueva, :respuesta, :u, now(), NULL, 0)
     ON CONFLICT (empresa_id, orden_compra_id) DO UPDATE SET
         preguntar_desde = EXCLUDED.preguntar_desde,
+        fecha_nueva = EXCLUDED.fecha_nueva,
         ultima_respuesta = EXCLUDED.ultima_respuesta,
         respondida_por = EXCLUDED.respondida_por,
         respondida_en = EXCLUDED.respondida_en,
         primera_pregunta_dia = NULL,
         avisos_enviados = 0
+    """
+)
+_REINICIAR_SERIE = text(
+    """
+    INSERT INTO abasto.orden_compra_pregunta_recepcion (orden_compra_id, sucursal_id, preguntar_desde, avisos_enviados)
+    SELECT id, sucursal_destino_id, CAST(:desde AS date), 0 FROM abasto.orden_compra WHERE id = :o
+    ON CONFLICT (empresa_id, orden_compra_id) DO UPDATE SET
+        preguntar_desde = EXCLUDED.preguntar_desde,
+        primera_pregunta_dia = NULL,
+        avisos_enviados = 0
+    """
+)
+_FECHA_NUEVA_EN_LINEAS = text(
+    "UPDATE abasto.orden_compra_linea SET fecha_esperada = :f, es_atrasada = false WHERE orden_compra_id = :o AND saldo > 0"
+)
+_ATRASO_DE_LA_ORDEN = text(
+    """
+    UPDATE abasto.orden_compra o SET es_atrasada = false
+     WHERE o.id = :o AND o.es_atrasada
+       AND NOT EXISTS (SELECT 1 FROM abasto.orden_compra_linea l WHERE l.orden_compra_id = o.id AND l.es_atrasada)
     """
 )
 _ORDEN = text(
@@ -336,6 +384,19 @@ async def _calendario(sesion: AsyncSession, sucursal_id: UUID) -> Calendario:
     from abasto_api.compras.motor_entrada import calendarios  # noqa: PLC0415 -- carga los feriados solo al usarlos
 
     return (await calendarios(sesion)).get(str(sucursal_id), Calendario())
+
+
+async def reiniciar_tras_recepcion(sesion: AsyncSession, orden_id: UUID, estado: str, dia: date | None = None) -> None:
+    """Una recepción registrada (por la pregunta o por el formulario de siempre) es una respuesta: la serie de avisos parte de
+    nuevo y, si queda saldo, se vuelve a preguntar el próximo día hábil. La llama `ordenes.registrar_recepcion`."""
+    hoy_ = dia or hoy()
+    desde: date | None = None
+    if estado in ordenes.ESTADOS_ABIERTOS_A_RECEPCION:
+        sucursal = (
+            await sesion.execute(text("SELECT sucursal_destino_id FROM abasto.orden_compra WHERE id = :o"), {"o": orden_id})
+        ).scalar_one()
+        desde = siguiente_dia_habil(await _calendario(sesion, sucursal), hoy_)
+    await sesion.execute(_REINICIAR_SERIE, {"o": orden_id, "desde": desde})
 
 
 def _cola_no_llego(atrasada: bool, puede_enviar: bool) -> tuple[str, bool]:
@@ -405,10 +466,21 @@ async def responder(
             )
             cola, seguimiento_disponible = _cola_no_llego(bool(datos.es_atrasada), puede_enviar)
             mensaje = f"{base} {cola}"
+            if fecha_nueva is not None:
+                # «La fecha esperada pasa a esa» (decisión, punto 2c): las líneas con saldo y el atraso de la OC.
+                await sesion.execute(_FECHA_NUEVA_EN_LINEAS, {"o": orden_id, "f": fecha_nueva})
+                await sesion.execute(_ATRASO_DE_LA_ORDEN, {"o": orden_id})
     desde = fecha_nueva or (siguiente_dia_habil(cal, hoy_) if estado in ordenes.ESTADOS_ABIERTOS_A_RECEPCION else None)
     await sesion.execute(
         _GUARDAR_RESPUESTA,
-        {"o": orden_id, "s": datos.sucursal_destino_id, "desde": desde, "respuesta": clave, "u": usuario_id},
+        {
+            "o": orden_id,
+            "s": datos.sucursal_destino_id,
+            "desde": desde,
+            "fecha_nueva": fecha_nueva,
+            "respuesta": clave,
+            "u": usuario_id,
+        },
     )
     primera = datos.primera_pregunta_dia
     await registrar_auditoria(
@@ -451,10 +523,14 @@ _MARCAR_AVISO = text(
         (orden_compra_id, sucursal_id, primera_pregunta_dia, ultimo_aviso_dia, avisos_enviados)
     VALUES (:o, :s, :hoy, :hoy, 1)
     ON CONFLICT (empresa_id, orden_compra_id) DO UPDATE SET
-        primera_pregunta_dia = coalesce(orden_compra_pregunta_recepcion.primera_pregunta_dia, EXCLUDED.primera_pregunta_dia),
+        primera_pregunta_dia = CASE WHEN CAST(:reiniciar AS boolean) THEN EXCLUDED.primera_pregunta_dia
+            ELSE coalesce(orden_compra_pregunta_recepcion.primera_pregunta_dia, EXCLUDED.primera_pregunta_dia) END,
         ultimo_aviso_dia = EXCLUDED.ultimo_aviso_dia,
-        avisos_enviados = orden_compra_pregunta_recepcion.avisos_enviados + 1
+        avisos_enviados = CASE WHEN CAST(:reiniciar AS boolean) THEN 1
+            ELSE orden_compra_pregunta_recepcion.avisos_enviados + 1 END
     WHERE orden_compra_pregunta_recepcion.ultimo_aviso_dia IS DISTINCT FROM EXCLUDED.ultimo_aviso_dia
+      -- Nadie respondió ni registró una recepción desde que se leyó la pregunta (si no, este aviso ya no corresponde).
+      AND orden_compra_pregunta_recepcion.actualizado_en IS NOT DISTINCT FROM CAST(:leida AS timestamptz)
     RETURNING primera_pregunta_dia
     """
 )
@@ -463,7 +539,9 @@ _MARCAR_AVISO = text(
 async def avisar(sesion: AsyncSession, dia: date, calendarios: Mapping[str, Calendario] | None = None) -> int:
     """Deja en la bandeja el aviso de cada pregunta que toca hoy. Corre en el contexto de sistema de la empresa (el trabajo).
 
-    Devuelve cuántos avisos nuevos dejó. El `ON CONFLICT ... WHERE` protege contra el doble aviso si dos pasadas se cruzan.
+    Devuelve cuántos avisos nuevos dejó. El `ON CONFLICT ... WHERE` protege contra el doble aviso si dos pasadas se cruzan, y
+    contra avisar de una OC que alguien respondió (o recibió) entre la lectura y el aviso: en READ COMMITTED el upsert ve la fila
+    vigente, y si su `actualizado_en` ya no es el que se leyó, no avisa ni toca la serie.
     """
     from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415 -- evita el ciclo avisos ↔ compras
     from abasto_api.compras.seguimiento import NADIE  # noqa: PLC0415
@@ -482,9 +560,14 @@ async def avisar(sesion: AsyncSession, dia: date, calendarios: Mapping[str, Cale
         cal = calendarios.get(str(p.sucursal_id), Calendario())
         if not debe_avisar(cal, dia, p.ultimo_aviso_dia, p.avisos_enviados):
             continue
-        fila = (await sesion.execute(_MARCAR_AVISO, {"o": p.orden_id, "s": p.sucursal_id, "hoy": dia})).first()
+        fila = (
+            await sesion.execute(
+                _MARCAR_AVISO,
+                {"o": p.orden_id, "s": p.sucursal_id, "hoy": dia, "reiniciar": p.reiniciar_serie, "leida": p.leida_en},
+            )
+        ).first()
         if fila is None:
-            continue  # otra pasada ya avisó hoy
+            continue  # otra pasada ya avisó hoy, o alguien respondió recién
         primera = fila.primera_pregunta_dia or dia
         numero_dia = dia_insistencia(cal, primera, dia)
         personas: tuple[UUID, ...] = ()

@@ -8,7 +8,8 @@ Create Date: 2026-12-05 10:00:00
 - `orden_compra_pregunta_recepcion`: una fila por OC que Abasto preguntó alguna vez si llegó. Guarda la serie de avisos sin
   respuesta (`primera_pregunta_dia`, `ultimo_aviso_dia`, `avisos_enviados`), desde cuándo se vuelve a preguntar
   (`preguntar_desde`: la fecha nueva que dio la persona o el día hábil siguiente) y la última respuesta con quién y cuándo.
-  Nada de esto mueve el atraso de la OC (`es_atrasada` sigue midiendo al proveedor).
+  `fecha_nueva` guarda la fecha que dio la persona al responder «No ha llegado»: pasa a ser la fecha esperada de la OC (y su
+  atraso se mide desde ella) mientras el proveedor no confirme otra después (04 RF-COM-020, decisión punto 2c).
 - La columna de la respuesta se llama `ultima_respuesta`, no `estado`: no es una máquina de estados (07 RF-BD-002.CA2).
 - RLS E, Sp y S, como `recepcion`: cada empresa ve solo sus filas y el Encargado solo las de sus sucursales.
 - `abasto_api` y `abasto_worker` leen, insertan y cambian; nadie borra salvo `abasto_puerta` en el borrado de la empresa.
@@ -41,6 +42,7 @@ def upgrade() -> None:
             ultimo_aviso_dia date,
             avisos_enviados smallint NOT NULL DEFAULT 0,
             preguntar_desde date,
+            fecha_nueva date,
             ultima_respuesta text,
             respondida_por uuid,
             respondida_en timestamptz,

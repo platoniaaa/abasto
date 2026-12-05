@@ -6,6 +6,7 @@ sucursales.
 """
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -14,11 +15,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from cuentas.test_ciclo_orden import _empresa, _orden, _post
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import crear_motores, sesion_de_empresa
 from abasto_api.claves import ClavesPlataforma
-from abasto_api.compras import recepcion_insistente
+from abasto_api.compras import recepcion_insistente, seguimiento
 from abasto_api.trabajos.contexto import contexto_de_trabajo
 
 HOY = datetime.now(ZoneInfo("America/Santiago")).date()
@@ -71,20 +73,41 @@ def _pregunta(cuentas: Any, orden_id: str) -> Any:
     )
 
 
-def _avisar(cuentas: Any, empresa: UUID, dia: date) -> int:
-    """Una pasada del trabajo para una empresa, con `abasto_worker` y el contexto de sistema, el día `dia`."""
+def _en_trabajo(cuentas: Any, empresa: UUID, hacer: Callable[[AsyncSession], Awaitable[Any]]) -> Any:
+    """Corre `hacer` como el trabajo: con `abasto_worker` y el contexto de sistema de la empresa, en una transacción."""
 
-    async def correr() -> int:
+    async def correr() -> Any:
         motores = crear_motores(cuentas.config, ClavesPlataforma.por_defecto())
         try:
             async with sesion_de_empresa(motores.trabajador, contexto_de_trabajo(empresa, "prueba", None)) as sesion:
-                return await recepcion_insistente.avisar(sesion, dia)
+                return await hacer(sesion)
         finally:
             await motores.api.dispose()
             await motores.trabajador.dispose()
 
     with asyncio.Runner(loop_factory=adaptador.fabrica_de_bucle) as ejecutor:
         return ejecutor.run(correr())
+
+
+def _avisar(cuentas: Any, empresa: UUID, dia: date) -> int:
+    """Una pasada del trabajo para una empresa, el día `dia`."""
+    avisados: int = _en_trabajo(cuentas, empresa, lambda sesion: recepcion_insistente.avisar(sesion, dia))
+    return avisados
+
+
+def _fechas_lineas(cuentas: Any, orden_id: str) -> set[date]:
+    filas = cuentas.filas(
+        "SELECT fecha_esperada FROM abasto.orden_compra_linea WHERE orden_compra_id = %(o)s AND saldo > 0", o=orden_id
+    )
+    return {f[0] for f in filas}
+
+
+def _confirma_proveedor(cuentas: Any, orden_id: str, fecha: date) -> None:
+    cuentas.ejecutar(
+        "UPDATE abasto.orden_compra SET proveedor_fecha_entrega = %(f)s, proveedor_confirmada_en = now() WHERE id = %(o)s",
+        f=fecha,
+        o=orden_id,
+    )
 
 
 def _avisos(cuentas: Any, orden_id: str) -> Any:
@@ -146,7 +169,7 @@ def test_las_tres_respuestas_usan_el_servicio_de_recepciones(cuentas: Any) -> No
     )
     assert _responder(cuentas, cab, orden_id, {"respuesta": "completo", "fecha_nueva": HOY.isoformat()}).status_code == 422
 
-    # «No ha llegado» con fecha nueva: no se vuelve a preguntar hasta esa fecha; el atraso no se mueve.
+    # «No ha llegado» con fecha nueva: no se vuelve a preguntar hasta esa fecha, que pasa a ser la fecha esperada.
     r = _responder(cuentas, cab, orden_id, {"respuesta": "no_llego", "fecha_nueva": HOY.isoformat()})
     assert r.status_code == 422 and "posterior a hoy" in r.text
     nueva = HOY + timedelta(days=2)
@@ -157,9 +180,11 @@ def test_las_tres_respuestas_usan_el_servicio_de_recepciones(cuentas: Any) -> No
     assert _preguntas(cuentas, cab, orden_id) == []
     preguntar_desde, respuesta, avisos, primera, quien = _pregunta(cuentas, orden_id)
     assert (preguntar_desde, respuesta, avisos, primera) == (nueva, "no_llego", 0, None) and quien is not None
+    assert _fechas_lineas(cuentas, orden_id) == {nueva}
 
     # Llega la fecha: vuelve. «Llegó parcial» registra lo que llegó y la pregunta sigue el próximo día hábil por el saldo.
     cuentas.ejecutar("UPDATE abasto.orden_compra_pregunta_recepcion SET preguntar_desde = %(f)s", f=HOY)
+    _fecha_lineas(cuentas, orden_id, HOY)
     (p,) = _preguntas(cuentas, cab, orden_id)
     linea, saldo = p["lineas"][0]["linea_id"], p["lineas"][0]["saldo"]
     demas = {"respuesta": "parcial", "lineas": [{"linea_id": linea, "cantidad": str(saldo + 1)}]}
@@ -316,3 +341,106 @@ def test_el_chat_muestra_la_tarjeta_y_no_registra_nada(cuentas: Any) -> None:
         cuentas.cliente.app.state.cliente_claude = None
     assert cuentas.valor("SELECT count(*) FROM abasto.recepcion WHERE orden_compra_id = %(o)s", o=orden_id) == 0
     assert len(_preguntas(cuentas, cab, orden_id)) == 1
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-COM-035.CA1")
+def test_una_fecha_que_el_proveedor_confirma_despues_de_la_respuesta_manda(cuentas: Any) -> None:
+    _empresa_id, cab, orden_id = _enviada(cuentas, "Recepción Ocho", "recepcion8@abasto.test")
+    assert _responder(cuentas, cab, orden_id, {"respuesta": "no_llego"}).status_code == 200
+    # El día hábil siguiente ya llegó, pero entre medio el proveedor confirmó la entrega para dentro de una semana.
+    cuentas.ejecutar("UPDATE abasto.orden_compra_pregunta_recepcion SET preguntar_desde = %(f)s", f=HOY)
+    _confirma_proveedor(cuentas, orden_id, HOY + timedelta(days=7))
+    assert _preguntas(cuentas, cab, orden_id) == []
+    # Una fecha confirmada anterior a la que dijo la persona no adelanta la pregunta.
+    cuentas.ejecutar("UPDATE abasto.orden_compra_pregunta_recepcion SET preguntar_desde = %(f)s", f=HOY + timedelta(days=2))
+    _confirma_proveedor(cuentas, orden_id, HOY - timedelta(days=1))
+    assert _preguntas(cuentas, cab, orden_id) == []
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-COM-035.CA2", "RF-COM-035.CA6")
+def test_la_recepcion_del_formulario_de_siempre_tambien_responde_la_pregunta(cuentas: Any) -> None:
+    empresa, cab, orden_id = _enviada(cuentas, "Recepción Nueve", "recepcion9@abasto.test")
+    _fecha_lineas(cuentas, orden_id, SEMANA[0] - timedelta(days=1))
+    for dia in SEMANA[:3]:
+        assert _avisar(cuentas, empresa, dia) == 1
+    (p,) = _preguntas(cuentas, cab, orden_id)
+    linea = p["lineas"][0]["linea_id"]
+    lineas = [{"linea_id": linea, "cantidad": "1"}]
+    recepcion = {"orden_compra_id": orden_id, "fecha_recepcion": HOY.isoformat(), "lineas": lineas}
+    r = _post(cuentas, cab, "recepciones", recepcion)
+    assert r.status_code == 201 and r.json()["estado"] == "recepcion_parcial"
+    # La serie parte de nuevo y la pregunta por el saldo vuelve recién el próximo día hábil.
+    preguntar_desde, _respuesta, avisos, primera, _quien = _pregunta(cuentas, orden_id)
+    assert (avisos, primera) == (0, None) and preguntar_desde > HOY
+    assert _preguntas(cuentas, cab, orden_id) == []
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-COM-035.CA5", "RF-COM-035.CA6")
+def test_la_serie_parte_de_nuevo_si_el_proveedor_corre_la_fecha_esperada(cuentas: Any) -> None:
+    empresa, _cab, orden_id = _enviada(cuentas, "Recepción Diez", "recepcion10@abasto.test")
+    encargado = cuentas.persona("encargado.recepcion10@abasto.test", "Elena Encargada")
+    cuentas.miembro(empresa, encargado, "encargado_sucursal", [cuentas.sucursal_principal(empresa)])
+    _fecha_lineas(cuentas, orden_id, SEMANA[0] - timedelta(days=1))
+    assert _avisar(cuentas, empresa, SEMANA[0]) == 1
+    assert _avisar(cuentas, empresa, SEMANA[1]) == 1
+    # Sin que nadie responda, el proveedor confirma para el jueves: el miércoles no se avisa.
+    _confirma_proveedor(cuentas, orden_id, SEMANA[3])
+    assert _avisar(cuentas, empresa, SEMANA[2]) == 0
+    # El jueves vuelve como el día 1 de una serie nueva: solo al Encargado, sin «Lleva N días».
+    assert _avisar(cuentas, empresa, SEMANA[3]) == 1
+    del_dia = [a for a in _avisos(cuentas, orden_id) if a[4].endswith(SEMANA[3].isoformat())]
+    assert [a[0] for a in del_dia] == [encargado.usuario_id]
+    assert "sin respuesta" not in del_dia[0][1]
+    _desde, _respuesta, enviados, primera, _quien = _pregunta(cuentas, orden_id)
+    assert (enviados, primera) == (1, SEMANA[3])
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-COM-035.CA6")
+def test_el_aviso_no_pisa_una_respuesta_que_llego_despues_de_leer(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    empresa, cab, orden_id = _enviada(cuentas, "Recepción Once", "recepcion11@abasto.test")
+    dia = HOY
+
+    async def leer(sesion: AsyncSession) -> Any:
+        return await recepcion_insistente.pendientes(sesion, dia=dia)
+
+    leidas = _en_trabajo(cuentas, empresa, leer)
+    assert [str(p.orden_id) for p in leidas] == [orden_id]
+    # Entre la lectura del trabajo y su aviso, alguien responde «No ha llegado» con fecha nueva.
+    nueva = HOY + timedelta(days=10)
+    assert _responder(cuentas, cab, orden_id, {"respuesta": "no_llego", "fecha_nueva": nueva.isoformat()}).status_code == 200
+
+    async def lectura_vieja(_sesion: AsyncSession, **_: Any) -> Any:
+        return leidas
+
+    monkeypatch.setattr(recepcion_insistente, "pendientes", lectura_vieja)
+    assert _avisar(cuentas, empresa, dia) == 0
+    assert _avisos(cuentas, orden_id) == []
+    preguntar_desde, _respuesta, avisos, primera, _quien = _pregunta(cuentas, orden_id)
+    assert (preguntar_desde, avisos, primera) == (nueva, 0, None)
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-COM-035.CA2")
+def test_la_fecha_nueva_pasa_a_ser_la_fecha_esperada_y_quita_el_atraso(cuentas: Any) -> None:
+    empresa, cab, orden_id = _enviada(cuentas, "Recepción Doce", "recepcion12@abasto.test")
+    # El proveedor había confirmado hace dos semanas: la OC está atrasada.
+    _confirma_proveedor(cuentas, orden_id, HOY - timedelta(days=14))
+    _en_trabajo(cuentas, empresa, seguimiento.marcar_atrasadas)
+    assert cuentas.valor("SELECT es_atrasada FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) is True
+    nueva = HOY + timedelta(days=5)
+    r = _responder(cuentas, cab, orden_id, {"respuesta": "no_llego", "fecha_nueva": nueva.isoformat()})
+    assert r.status_code == 200, r.text
+    assert r.json()["seguimiento_disponible"] is True  # estaba atrasada: se ofrece el seguimiento que ya existe
+    assert _fechas_lineas(cuentas, orden_id) == {nueva}
+    assert cuentas.valor("SELECT es_atrasada FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) is False
+    # La revisión de atrasos mide desde la fecha nueva y no la vuelve a marcar con la confirmación vieja.
+    _en_trabajo(cuentas, empresa, seguimiento.marcar_atrasadas)
+    assert cuentas.valor("SELECT es_atrasada FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) is False
+    # Si después el proveedor confirma otra fecha, esa manda.
+    _confirma_proveedor(cuentas, orden_id, HOY - timedelta(days=14))
+    _en_trabajo(cuentas, empresa, seguimiento.marcar_atrasadas)
+    assert cuentas.valor("SELECT es_atrasada FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) is True

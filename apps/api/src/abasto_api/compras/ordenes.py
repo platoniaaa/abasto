@@ -401,6 +401,10 @@ async def registrar_recepcion(
         },
         detalle={"estado_orden": estado},
     )
+    # RF-COM-035: registrar lo que llegó es responder «¿Llegó el pedido?», venga de la pregunta o del formulario de siempre.
+    from abasto_api.compras.recepcion_insistente import reiniciar_tras_recepcion  # noqa: PLC0415 -- evita el ciclo
+
+    await reiniciar_tras_recepcion(sesion, orden_id, estado)
     return estado
 
 

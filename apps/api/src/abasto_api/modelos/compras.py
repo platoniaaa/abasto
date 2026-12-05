@@ -520,6 +520,7 @@ class OrdenCompraPreguntaRecepcion(BloqueEmpresa, BloqueAutoriaEditable, Base):
     ultimo_aviso_dia: Mapped[date | None]
     avisos_enviados: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     preguntar_desde: Mapped[date | None]
+    fecha_nueva: Mapped[date | None]
     ultima_respuesta: Mapped[str | None] = mapped_column(Text)
     respondida_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
     respondida_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))

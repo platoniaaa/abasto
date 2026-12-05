@@ -25,13 +25,31 @@ def _linea(codigo: str, saldo: str) -> ri.LineaSaldo:
     return ri.LineaSaldo(uuid4(), codigo, f"Producto {codigo}", "unidad", Decimal(saldo))
 
 
-def test_fecha_efectiva_prioriza_lo_que_dijo_la_persona_luego_el_proveedor_luego_la_linea_y_al_final_el_respaldo() -> None:
-    a, b, c, d = date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3), date(2026, 12, 4)
-    assert ri.fecha_efectiva(a, b, c, d) == a
+def test_fecha_esperada_prioriza_el_proveedor_luego_la_linea_y_al_final_el_respaldo() -> None:
+    b, c, d = date(2026, 12, 2), date(2026, 12, 3), date(2026, 12, 4)
     assert ri.fecha_efectiva(None, b, c, d) == b
     assert ri.fecha_efectiva(None, None, c, d) == c
     assert ri.fecha_efectiva(None, None, None, d) == d
     assert ri.fecha_efectiva(None, None, None, None) is None
+
+
+def test_preguntar_desde_solo_corre_la_fecha_hacia_adelante() -> None:
+    # «No ha llegado» sin fecha el lunes: se pregunta el miércoles (el martes es feriado), aunque la esperada ya pasó.
+    assert ri.fecha_efectiva(MIERCOLES, date(2026, 12, 4), None, None) == MIERCOLES
+    assert ri.fecha_efectiva(MIERCOLES, None, None, None) == MIERCOLES
+    # Después el proveedor confirma para el lunes siguiente: esa fecha manda y no se pregunta antes.
+    assert ri.fecha_efectiva(MIERCOLES, LUNES_SIGUIENTE, None, None) == LUNES_SIGUIENTE
+    assert ri.fecha_efectiva(MIERCOLES, None, LUNES_SIGUIENTE, None) == LUNES_SIGUIENTE
+
+
+def test_la_serie_de_una_fecha_esperada_anterior_no_cuenta() -> None:
+    # Cinco avisos desde el lunes y el proveedor confirma para el lunes siguiente: ese día la serie parte de cero.
+    assert ri.serie_vigente(LUNES, ri.MAX_AVISOS, LUNES_SIGUIENTE) == (None, 0, True)
+    assert ri.serie_vigente(LUNES, 2, MIERCOLES) == (None, 0, True)
+    # La serie de la fecha vigente sigue contando.
+    assert ri.serie_vigente(LUNES, 2, LUNES) == (LUNES, 2, False)
+    assert ri.serie_vigente(MIERCOLES, 2, LUNES) == (MIERCOLES, 2, False)
+    assert ri.serie_vigente(None, 0, LUNES) == (None, 0, False)
 
 
 def test_toca_preguntar_hoy_o_si_ya_paso_y_no_antes() -> None:
@@ -105,6 +123,13 @@ def test_llego_parcial_exige_una_cantidad_y_no_mas_de_lo_que_faltaba() -> None:
     assert demas.value.mensaje == "En B1 llegaron más unidades de las que faltaban (4). Revisa la cantidad."
     ok = ri.validar_parcial([a, b], [LineaRecibida(a.linea_id, Decimal(3)), LineaRecibida(b.linea_id, Decimal(0))])
     assert ok == [LineaRecibida(a.linea_id, Decimal(3))]
+
+
+def test_llego_parcial_rechaza_lineas_que_ya_no_esperan_nada() -> None:
+    a = _linea("A1", "10")  # `lineas` trae solo las con saldo: la que ya llegó entera no está
+    with pytest.raises(ErrorAbasto) as sin_saldo:
+        ri.validar_parcial([a], [LineaRecibida(a.linea_id, Decimal(5)), LineaRecibida(uuid4(), Decimal(50))])
+    assert sin_saldo.value.mensaje == ri.TEXTO_LINEA_SIN_SALDO
 
 
 def test_no_ha_llegado_ofrece_el_seguimiento_solo_atrasada_y_a_quien_puede_enviar() -> None:
