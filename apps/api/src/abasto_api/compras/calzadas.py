@@ -187,7 +187,7 @@ async def _sacar_del_borrador(sesion: AsyncSession, fila: Any, hacia: str, fecha
             await sesion.execute(
                 text(
                     "SELECT o.estado FROM abasto.orden_compra_linea l JOIN abasto.orden_compra o ON o.id = l.orden_compra_id "
-                    "WHERE l.id = :l"
+                    "WHERE l.id = :l FOR UPDATE OF o"  # bloquea la orden: nadie la envía entre decidir y soltar
                 ),
                 {"l": linea},
             )

@@ -1,10 +1,13 @@
 """Flexibilidad de compras (bloque 4) por HTTP: «No reponer», compras calzadas y la ida y vuelta de los pedidos de sucursal
 entre el Encargado y el Comprador. Datos sintéticos: los dos productos de `test_ciclo_orden._empresa`."""
 
+import threading
+import time
 from datetime import timedelta
 from typing import Any
 from uuid import uuid4
 
+import psycopg
 import pytest
 from cuentas.caso_a1 import AYER
 from cuentas.test_ciclo_orden import HOY, _calcular, _empresa, _orden, _patch, _post, _sugerencias
@@ -455,3 +458,99 @@ def test_calzada_por_agregar_entra_sola_al_elegir_proveedor_principal(cuentas: A
     estado = cuentas.valor("SELECT estado FROM abasto.compra_calzada WHERE id = %(c)s", c=calzada_id)
     assert estado == "en_orden"
     assert [float(c) for _, t, c, _s in _borrador_abasto(cuentas, empresa) if t == "calzada"] == [3.0]
+
+
+@pytest.mark.bd
+def test_pedido_aceptado_sin_proveedor_principal_entra_al_elegirlo(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Pedido aceptado sin proveedor", "aceptadosinproveedor@abasto.test")
+    b1 = _sugerencias(cuentas, cab)["B1"]
+    proveedor = cuentas.valor(
+        "SELECT proveedor_id FROM abasto.producto_proveedor WHERE producto_id = %(p)s AND es_principal", p=b1["producto_id"]
+    )
+    cuentas.ejecutar("UPDATE abasto.producto_proveedor SET es_principal = false WHERE producto_id = %(p)s", p=b1["producto_id"])
+    pedido = {
+        "sucursal_id": str(cuentas.sucursal_principal(empresa)),
+        "producto_id": b1["producto_id"],
+        "cantidad": "6",
+        "motivo": "x",
+    }
+    creado = _post(cuentas, cab, "solicitudes-sucursal", pedido).json()
+    r = cuentas.cliente.post(
+        f"/api/v1/solicitudes-sucursal/{creado['id']}/resolver",
+        json={"decision": "aceptar"},
+        headers=_con_revision(cuentas, "solicitud_sucursal", creado["id"], cab),
+    )
+    assert r.status_code == 200 and r.json()["estado"] == "aceptada" and r.json()["orden_compra_id"] is None, r.text
+    revision = cuentas.valor("SELECT revision FROM abasto.producto WHERE id = %(p)s", p=b1["producto_id"])
+    r = cuentas.cliente.patch(
+        f"/api/v1/productos/{b1['producto_id']}",
+        json={"proveedor_id": str(proveedor)},
+        headers={**cab, "If-Match": f'"{revision}"'},
+    )
+    assert r.status_code == 200, r.text
+    visto = _pedido(cuentas, cab, creado["id"])
+    assert visto["estado"] == "aceptada" and visto["orden_compra_id"] is not None
+
+
+@pytest.mark.bd
+def test_aceptar_con_otra_cantidad_no_deja_la_linea_en_cero_si_el_comprador_la_bajo(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Pedido linea baja", "pedidolineabaja@abasto.test")
+    b1 = _sugerencias(cuentas, cab)["B1"]
+    principal = str(cuentas.sucursal_principal(empresa))
+    base = {"sucursal_id": principal, "producto_id": b1["producto_id"], "motivo": "Mesón"}
+    a = _post(cuentas, cab, "solicitudes-sucursal", {**base, "cantidad": "5"}).json()
+    b = _post(cuentas, cab, "solicitudes-sucursal", {**base, "cantidad": "3"}).json()
+    assert a["linea_id"] == b["linea_id"]
+    r = cuentas.cliente.post(
+        f"/api/v1/solicitudes-sucursal/{a['id']}/resolver",
+        json={"decision": "aceptar"},
+        headers=_con_revision(cuentas, "solicitud_sucursal", a["id"], cab),
+    )
+    assert r.status_code == 200, r.text
+    # El Comprador baja la línea (8) a 1 y después acepta el otro pedido con 1: la línea nunca queda en 0 ni negativa.
+    ruta_linea = f"/api/v1/ordenes/{a['orden_compra_id']}/lineas/{a['linea_id']}"
+    assert _patch(cuentas, ruta_linea, json={"cantidad": "1"}, headers=cab).status_code == 204
+    r = cuentas.cliente.post(
+        f"/api/v1/solicitudes-sucursal/{b['id']}/resolver",
+        json={"decision": "aceptar", "cantidad": "1"},
+        headers=_con_revision(cuentas, "solicitud_sucursal", b["id"], cab),
+    )
+    assert r.status_code == 200, r.text
+    assert cuentas.valor("SELECT cantidad FROM abasto.orden_compra_linea WHERE id = %(l)s", l=a["linea_id"]) >= 1
+    assert _pedido(cuentas, cab, b["id"])["estado"] == "aceptada"
+
+
+@pytest.mark.bd
+def test_anular_una_calzada_no_la_suelta_si_la_orden_se_envia_justo_antes(cuentas: Any) -> None:
+    """La orden se bloquea antes de decidir si se suelta la línea (hallazgo 6): una orden que otra persona envía mientras
+    tanto conserva el enlace de la calzada."""
+    empresa, cab = _empresa(cuentas, "Calzada carrera", "calzadacarrera@abasto.test")
+    a1 = _sugerencias(cuentas, cab)["A1"]
+    cuerpo = {
+        "producto_id": a1["producto_id"],
+        "sucursal_id": str(cuentas.sucursal_principal(empresa)),
+        "cantidad": "10",
+        "referencia_cliente": "COT-13",
+        "necesita_para": str(HOY + timedelta(days=5)),
+    }
+    calzada = _post(cuentas, cab, "compras-calzadas", cuerpo).json()
+    orden_id = str(calzada["orden_compra_id"])
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/aprobar").status_code == 204
+    headers = _con_revision(cuentas, "compra_calzada", calzada["id"], cab)
+    respuestas: list[Any] = []
+    with psycopg.connect(cuentas.base.admin) as otra:  # la otra persona: envía la orden y confirma un poco después
+        otra.execute("SELECT 1 FROM abasto.orden_compra WHERE id = %s FOR UPDATE", (orden_id,))
+        otra.execute("UPDATE abasto.orden_compra SET estado = 'enviada', fecha_envio = current_date WHERE id = %s", (orden_id,))
+        hilo = threading.Thread(
+            target=lambda: respuestas.append(
+                cuentas.cliente.post(f"/api/v1/compras-calzadas/{calzada['id']}/anular", headers=headers)
+            )
+        )
+        hilo.start()
+        time.sleep(2)
+        otra.commit()
+        hilo.join(30)
+    assert respuestas and respuestas[0].status_code == 200, respuestas
+    enlace = cuentas.valor("SELECT orden_compra_linea_id FROM abasto.compra_calzada WHERE id = %(c)s", c=calzada["id"])
+    assert enlace is not None  # la línea es historia de una orden ya enviada: la calzada conserva su enlace
+    assert cuentas.valor("SELECT count(*) FROM abasto.orden_compra_linea WHERE id = %(l)s", l=enlace) == 1

@@ -107,12 +107,13 @@ async def enganchar_pendientes(sesion: AsyncSession, producto_id: UUID | None = 
 
     Lo llaman los pasos del Comprador (armar órdenes, elegir el proveedor principal); con `producto_id`, solo los de ese
     producto. Un pedido cuyo producto sigue sin proveedor principal se queda esperando. Devuelve cuántos entraron.
+    También espera sin orden un pedido ya aceptado cuyo producto no tenía proveedor principal al aceptarlo.
     """
     filas = (
         await sesion.execute(
             text(
                 "SELECT id, producto_id, sucursal_id, cantidad, estado FROM abasto.solicitud_sucursal "
-                "WHERE estado = 'pendiente' AND producto_id IS NOT NULL AND orden_compra_linea_id IS NULL "
+                "WHERE estado IN ('pendiente', 'aceptada') AND producto_id IS NOT NULL AND orden_compra_linea_id IS NULL "
                 "AND (CAST(:p AS uuid) IS NULL OR producto_id = :p) ORDER BY creado_en FOR UPDATE"
             ),
             {"p": producto_id},
@@ -294,7 +295,11 @@ async def resolver(
         else:
             nueva_cantidad = cantidad
             if actual is not None:
-                objetivo = cantidad if solo_este else actual.cantidad - fila.cantidad + cantidad
+                # El Comprador pudo bajar la línea antes: lo de los otros pedidos nunca es negativo y la línea queda con al
+                # menos lo que se acepta ahora.
+                objetivo = (
+                    cantidad if solo_este else max(actual.cantidad - min(Decimal(fila.cantidad), actual.cantidad), 0) + cantidad
+                )
                 if objetivo != actual.cantidad:
                     await ordenes.cambiar_linea(sesion, actual.orden_compra_id, linea, int(actual.revision), objetivo, None)
         if linea is None and fila.producto_id is not None:

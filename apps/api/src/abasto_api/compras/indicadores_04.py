@@ -14,6 +14,8 @@ from typing import Any, Final, Literal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from abasto_api.compras.servicio import hoy
+
 COSTO_MANTENER_ANUAL: Final = 0.25
 """`costo_mantener_anual` por defecto (00 §8.2). TODO(definitiva): el valor de la empresa, que todavía no se configura."""
 SENSIBILIDAD_COSTO_MANTENER: Final = (0.15, 0.35)
@@ -286,7 +288,11 @@ async def calcular(sesion: AsyncSession, corrida: Any, en_cero: int) -> list[dic
             )
         )
 
-    lineas = [LineaEnviada(**f._mapping) for f in await sesion.execute(_LINEAS_ENVIADAS, periodo)]
+    # «Este mes» de la adherencia es el mes de hoy en Chile, no el de la última carga: las OC se envían hoy aunque los
+    # datos lleguen con días o semanas de retraso.
+    hoy_ = hoy()
+    mes_de_hoy = {"desde": hoy_.replace(day=1), "hasta": hoy_}
+    lineas = [LineaEnviada(**f._mapping) for f in await sesion.execute(_LINEAS_ENVIADAS, mes_de_hoy)]
     salida.append(adherencia(lineas))
     return [asdict(x) for x in salida]
 
