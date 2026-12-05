@@ -574,6 +574,10 @@ async def cambiar_producto(
         _para_auditoria({c: fila[c] for c in cambios}),
         _para_auditoria(cambios),
     )
+    if cambios.get("es_principal"):
+        from abasto_api.compras import calzadas  # noqa: PLC0415 -- evita el ciclo al importar
+
+        await calzadas.reintentar_pendientes(sesion, producto_id)
 
 
 async def asociar_producto(sesion: AsyncSession, proveedor_id: UUID, nuevo: NuevoProducto) -> None:
@@ -621,6 +625,10 @@ async def asociar_producto(sesion: AsyncSession, proveedor_id: UUID, nuevo: Nuev
         None,
         {"proveedor_id": str(proveedor_id), "producto_id": str(producto_id), "es_principal": principal},
     )
+    if principal:
+        from abasto_api.compras import calzadas  # noqa: PLC0415 -- evita el ciclo al importar
+
+        await calzadas.reintentar_pendientes(sesion, producto_id)
 
 
 async def quitar_producto(sesion: AsyncSession, proveedor_id: UUID, producto_id: UUID) -> str | None:

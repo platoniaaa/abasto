@@ -87,10 +87,11 @@ def test_seleccion_parcial_edicion_aprobacion_y_recepcion(cuentas: Any) -> None:
     assert [x["codigo"] for x in orden["detalle"]] == ["A1"]
     assert _post(cuentas, cab, "ordenes", {"sugerencia_ids": []}).status_code == 422
 
-    # Editar una línea: apartarse de lo sugerido exige motivo.
+    # Editar una línea: el motivo de apartarse de lo sugerido es opcional (bloque 4) y la línea queda sin motivo.
     linea = orden["detalle"][0]["id"]
     ruta_linea = f"/api/v1/ordenes/{orden_id}/lineas/{linea}"
-    assert _patch(cuentas, ruta_linea, json={"cantidad": "50"}, headers=cab).status_code == 422
+    assert _patch(cuentas, ruta_linea, json={"cantidad": "50"}, headers=cab).status_code == 204
+    assert _orden(cuentas, cab, orden_id)["detalle"][0]["motivo_cambio"] is None
     assert _patch(cuentas, ruta_linea, json={"cantidad": "50", "motivo": "Viene oferta"}, headers=cab).status_code == 204
     orden = _orden(cuentas, cab, orden_id)
     assert (orden["detalle"][0]["cantidad"], orden["detalle"][0]["motivo_cambio"], orden["orden"]["monto_total_clp"]) == (

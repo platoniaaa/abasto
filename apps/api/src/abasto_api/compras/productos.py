@@ -19,13 +19,14 @@ from typing import Annotated, Any, Final, Literal
 from uuid import UUID
 
 from pydantic import AfterValidator, BeforeValidator, Field, StringConstraints, field_validator, model_validator
-from sqlalchemy import Boolean, Integer, Numeric, RowMapping, Text, Uuid, cast, column, select, text
+from sqlalchemy import Boolean, Date, Integer, Numeric, RowMapping, Text, Uuid, cast, column, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api import planes
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras import fechas_especiales
+from abasto_api.compras.no_reponer import NoReponerMarca, marca_de
 from abasto_api.compras.planillas import ValorInvalido, leer_numero
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada, ModeloSalida
@@ -136,6 +137,8 @@ class ProductoFila(ModeloSalida):
     es_estacional_declarado: bool
     proveedor_id: UUID | None
     proveedor_nombre: str | None
+    no_reponer: NoReponerMarca | None = None
+    """La marca «No reponer» del producto (la de toda la empresa, o la de una sucursal)."""
 
 
 def _texto_obligatorio(valor: str | None) -> str | None:
@@ -274,10 +277,18 @@ _LISTA: Final = (
     text(
         """
         SELECT p.id, p.revision, p.codigo, p.descripcion, p.unidad_base, p.costo_unitario_clp, p.es_critico,
-               p.estado_ciclo_vida, p.es_estacional_declarado, pp.proveedor_id, pv.nombre AS proveedor_nombre
+               p.estado_ciclo_vida, p.es_estacional_declarado, pp.proveedor_id, pv.nombre AS proveedor_nombre,
+               nr.motivo AS no_reponer_motivo, nr.vigente_desde AS no_reponer_desde, nr.sucursal_id AS no_reponer_sucursal_id
           FROM abasto.producto p
           LEFT JOIN abasto.producto_proveedor pp ON pp.producto_id = p.id AND pp.es_principal AND pp.eliminado_en IS NULL
           LEFT JOIN abasto.proveedor pv ON pv.id = pp.proveedor_id
+          -- «No reponer» (bloque 4): la de toda la empresa primero; si no, la de alguna sucursal.
+          LEFT JOIN LATERAL (
+              SELECT pa.motivo, pa.vigente_desde, pa.sucursal_id FROM abasto.politica_asignada pa
+               WHERE pa.eliminado_en IS NULL AND pa.alcance = 'producto' AND pa.modo = 'no_comprar'
+                 AND pa.motivo_codigo IS NOT NULL AND pa.producto_id = p.id
+               ORDER BY pa.sucursal_id NULLS FIRST LIMIT 1
+          ) nr ON true
          WHERE p.eliminado_en IS NULL
         """
     )
@@ -293,6 +304,9 @@ _LISTA: Final = (
         column("es_estacional_declarado", Boolean),
         column("proveedor_id", Uuid),
         column("proveedor_nombre", Text),
+        column("no_reponer_motivo", Text),
+        column("no_reponer_desde", Date),
+        column("no_reponer_sucursal_id", Uuid),
     )
     .subquery("catalogo")
 )
@@ -317,7 +331,9 @@ async def listar(sesion: AsyncSession, parametros: ParametrosLista, clave_hmac: 
     filas = (await sesion.execute(aplicar(base, parametros, ESPECIFICACION_PRODUCTOS, clave_hmac))).all()
     total = (await sesion.execute(consulta_total(base, parametros, ESPECIFICACION_PRODUCTOS))).scalar_one()
     datos = [
-        ProductoFila.model_validate({**f._mapping, "costo_unitario_clp": _numero(f.costo_unitario_clp)})
+        ProductoFila.model_validate(
+            {**f._mapping, "costo_unitario_clp": _numero(f.costo_unitario_clp), "no_reponer": marca_de(f)}
+        )
         for f in filas_de_la_pagina(filas, parametros)
     ]
     return RespuestaLista[ProductoFila](
@@ -437,12 +453,15 @@ async def _poner_principal(sesion: AsyncSession, producto_id: UUID, proveedor_id
             ),
             {"p": producto_id, "pv": proveedor_id, **{c: datos.get(c) for c in _COLUMNAS_PRINCIPAL}},
         )
-        return
-    asignaciones = "".join(f", {c} = :{c}" for c in datos)
-    await sesion.execute(
-        text(f"UPDATE abasto.producto_proveedor SET es_principal = true{asignaciones} WHERE id = :id"),  # noqa: S608 -- columnas fijas
-        {"id": existente.id, **datos},
-    )
+    else:
+        asignaciones = "".join(f", {c} = :{c}" for c in datos)
+        await sesion.execute(
+            text(f"UPDATE abasto.producto_proveedor SET es_principal = true{asignaciones} WHERE id = :id"),  # noqa: S608 -- columnas fijas
+            {"id": existente.id, **datos},
+        )
+    from abasto_api.compras import calzadas  # noqa: PLC0415 -- calzadas importa servicio; evita el ciclo al importar
+
+    await calzadas.reintentar_pendientes(sesion, producto_id)
 
 
 async def crear(sesion: AsyncSession, nuevo: NuevoProducto) -> ProductoSalida:
