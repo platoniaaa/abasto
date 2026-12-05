@@ -57,7 +57,6 @@ describe("/plan con Gratis para siempre", () => {
     expect(html).toContain("Ya usaste tus 4 cargas de este mes.");
     expect(html).toContain("Lo que agrega Premium");
     expect(html).toContain("Abasto envía tus pedidos al proveedor");
-    expect(html).not.toContain("sus portales"); // el portal B2B es de Corporativo
     expect(html).toContain("Tu plan es <strong>Gratis para siempre</strong>: sin tarjeta y sin fecha de término.");
     expect(html).not.toMatch(/tu prueba/i);
   });
@@ -68,7 +67,7 @@ describe("/plan con Gratis para siempre", () => {
     expect(html).not.toContain("5 de 3");
   });
 
-  it("las viñetas de cada plan son las de la portada: el portal B2B es solo de Corporativo", async () => {
+  it("las viñetas de cada plan son las de la portada: Premium deja el archivo para el portal B2B y Corporativo lo carga", async () => {
     const elegible = (codigo: string, nombre: string) => ({
       codigo,
       nombre,
@@ -83,8 +82,8 @@ describe("/plan con Gratis para siempre", () => {
     const listas = html.split('class="opcion-plan__lista"').slice(1);
     expect(listas).toHaveLength(2);
     expect(listas[0]).toContain("Abasto envía tus pedidos al proveedor");
-    expect(listas[0]).not.toContain("portales B2B");
-    expect(listas[1]).toContain("Pedidos para portales B2B");
+    expect(listas[0]).toContain("archivo listo para cargar"); // Premium entrega el archivo
+    expect(listas[1]).toContain("Carga en portales B2B"); // Corporativo lo carga, con tu revisión final
   });
 
   it("en Premium los límites nuevos dicen «sin límite»", async () => {

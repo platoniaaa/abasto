@@ -83,12 +83,22 @@ def trabajador(cuentas: Any, tmp_path: Path) -> _TrabajadorConEnlace:
 
 @pytest.fixture
 def corporativo(monkeypatch: pytest.MonkeyPatch) -> None:
-    """El portal B2B es del plan Corporativo: estas pruebas lo simulan sin tocar los planes."""
+    """El portal B2B es de Premium y Corporativo: estas pruebas lo simulan sin tocar los planes."""
 
     async def si(_sesion: Any) -> bool:
         return True
 
     monkeypatch.setattr(proveedor_confirma, "portal_disponible", si)
+
+
+@pytest.fixture
+def sin_portal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un plan que envía pedidos pero no trae el portal B2B (Premium lo trae desde c1e3a5b7d9f2): se simula sin tocar planes."""
+
+    async def no(_sesion: Any) -> bool:
+        return False
+
+    monkeypatch.setattr(proveedor_confirma, "portal_disponible", no)
 
 
 def _clave(cuentas: Any) -> bytes:
@@ -358,6 +368,9 @@ def test_rutas_publicas_no_piden_sesion_y_no_aceptan_campos_de_mas(cuentas: Any)
 
 
 @pytest.mark.bd
+# Atada a la cabeza: desde c1e3a5b7d9f2 Premium trae el portal, y la copia de main lo esperaba no disponible en Premium.
+@pytest.mark.cabeza_propia
+@pytest.mark.usefixtures("sin_portal")
 def test_portal_no_disponible_fuera_del_plan_corporativo(cuentas: Any, encolador: EncoladorFalso) -> None:
     empresa, cab, uno = _propuesta_pv1(cuentas, "Portal Sin Plan", "portalsp@abasto.test")
     r = _canal(cuentas, cab, uno["proveedor_id"], canal_pedido="portal", portal_url=PORTAL_PV1)
@@ -375,7 +388,7 @@ def test_portal_no_disponible_fuera_del_plan_corporativo(cuentas: Any, encolador
     )
     r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers=cab)
     assert r.status_code == 200 and r.json()["estado"] == "portal_no_disponible"
-    assert "plan Corporativo" in r.json()["mensaje"] and encolador.llamadas == []
+    assert "planes Premium y Corporativo" in r.json()["mensaje"] and encolador.llamadas == []
     _ = empresa
 
 

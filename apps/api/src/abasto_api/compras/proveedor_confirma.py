@@ -32,11 +32,11 @@ CANALES_PEDIDO: Final = ("correo", "whatsapp", "portal")
 ESTADOS_CON_ENLACE: Final = ("enviada", "recepcion_parcial")
 """El enlace sirve mientras la OC está en camino; cerrada o anulada ya no."""
 PLAZO_MAXIMO_FECHA: Final = timedelta(days=365)
-TEXTO_PORTAL_NO_DISPONIBLE: Final = "El pedido por portal B2B es del plan Corporativo. Tu plan no lo incluye."
+TEXTO_PORTAL_NO_DISPONIBLE: Final = "El pedido por portal B2B es de los planes Premium y Corporativo. Tu plan no lo incluye."
 
 
 async def portal_disponible(sesion: AsyncSession) -> bool:
-    """`True` si el plan efectivo enciende la función `portal_b2b` (hoy solo el Corporativo); en los demás se muestra como no
+    """`True` si el plan efectivo enciende la función `portal_b2b` (Premium y Corporativo); en los demás se muestra como no
     disponible."""
     return await funcion_habilitada(sesion, ClaveFuncion.PORTAL_B2B)
 
