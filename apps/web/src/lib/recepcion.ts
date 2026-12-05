@@ -9,6 +9,9 @@ export type TarjetaRecepcion = components["schemas"]["PreguntaRecepcionTarjeta"]
 export const TITULO_RECEPCION = "¿Llegaron tus pedidos?";
 /** El grupo de Órdenes con las OC que tienen la pregunta de hoy (las que no caben en Inicio se encuentran ahí). */
 export const TITULO_POR_CONFIRMAR = "Confirma si llegaron";
+/** El ancla de ese grupo en Órdenes: «los ves en Órdenes» lleva directo a él. */
+export const ANCLA_POR_CONFIRMAR = "por-confirmar";
+export const RUTA_POR_CONFIRMAR = `/ordenes#${ANCLA_POR_CONFIRMAR}`;
 export const BAJADA_RECEPCION = "Confirma lo que llegó para que tu stock en camino quede al día.";
 export const BOTON_COMPLETO = "Llegó completo";
 export const BOTON_PARCIAL = "Llegó parcial";
@@ -41,6 +44,12 @@ export function botonConfirmar(tipo: PreguntaRecepcion["tipo"]): string {
 }
 
 /** La sección del detalle de la OC donde la persona escribe lo que llegó o la fecha nueva. */
+/** El nombre accesible de un botón que se repite en cada pedido de la tarjeta de Inicio: el texto visible, y después de qué
+ * pedido es (número de OC y proveedor), para que un lector de pantalla no lea cinco «Llegó completo» iguales. */
+export function etiquetaDePedido(accion: string, p: Pick<PreguntaRecepcion, "numero" | "proveedor">): string {
+  return `${accion}: pedido N.º ${p.numero} de ${p.proveedor}`;
+}
+
 export function rutaPregunta(ordenId: string): string {
   return `/ordenes/${ordenId}#pregunta-recepcion`;
 }

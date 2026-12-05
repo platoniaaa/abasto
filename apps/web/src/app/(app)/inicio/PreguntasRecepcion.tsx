@@ -8,9 +8,11 @@ import {
   ETIQUETA_LLEGO_EL,
   MAX_EN_INICIO,
   type PreguntaRecepcion,
+  RUTA_POR_CONFIRMAR,
   TITULO_POR_CONFIRMAR,
   TITULO_RECEPCION,
   botonConfirmar,
+  etiquetaDePedido,
   hoySantiago,
   rutaPregunta,
   textoAlertaFija,
@@ -47,12 +49,26 @@ export async function PreguntasRecepcion() {
             <div className="acciones" role="group" aria-label={`Responder: ${p.texto}`}>
               <form action={responderRecepcion.bind(null, p.orden_id, p.revision, "completo")}>
                 <label className="sec" htmlFor={`llego_${p.orden_id}`}>{ETIQUETA_LLEGO_EL}</label>{" "}
-                <input id={`llego_${p.orden_id}`} name="llego_el" type="date" required defaultValue={hoySantiago()} max={hoySantiago()} />{" "}
-                <button className="btn peq" type="submit">{botonConfirmar(p.tipo)}</button>
+                <input
+                  id={`llego_${p.orden_id}`}
+                  name="llego_el"
+                  type="date"
+                  required
+                  defaultValue={hoySantiago()}
+                  max={hoySantiago()}
+                  aria-label={etiquetaDePedido(ETIQUETA_LLEGO_EL, p)}
+                />{" "}
+                <button className="btn peq" type="submit" aria-label={etiquetaDePedido(botonConfirmar(p.tipo), p)}>
+                  {botonConfirmar(p.tipo)}
+                </button>
               </form>
-              <Link className="btn sec2 peq" href={rutaPregunta(p.orden_id)}>{BOTON_PARCIAL}</Link>
+              <Link className="btn sec2 peq" href={rutaPregunta(p.orden_id)} aria-label={etiquetaDePedido(BOTON_PARCIAL, p)}>
+                {BOTON_PARCIAL}
+              </Link>
               <form action={responderRecepcion.bind(null, p.orden_id, p.revision, "no_llego")}>
-                <button className="btn fantasma peq" type="submit">{BOTON_NO_LLEGO}</button>
+                <button className="btn fantasma peq" type="submit" aria-label={etiquetaDePedido(BOTON_NO_LLEGO, p)}>
+                  {BOTON_NO_LLEGO}
+                </button>
               </form>
             </div>
           </li>
@@ -60,7 +76,7 @@ export async function PreguntasRecepcion() {
       </ul>
       {resto > 0 && (
         <p className="sec sin-margen mt">
-          {resto === 1 ? "Hay 1 pedido más por confirmar" : `Hay ${resto} pedidos más por confirmar`}: los ves en <Link href="/ordenes">Órdenes</Link>, en «{TITULO_POR_CONFIRMAR}».
+          {resto === 1 ? "Hay 1 pedido más por confirmar" : `Hay ${resto} pedidos más por confirmar`}: los ves en <Link href={RUTA_POR_CONFIRMAR}>Órdenes</Link>, en «{TITULO_POR_CONFIRMAR}».
         </p>
       )}
     </section>

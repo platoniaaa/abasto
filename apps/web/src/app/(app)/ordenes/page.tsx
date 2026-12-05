@@ -7,7 +7,7 @@ import { type ColumnaTabla, Tabla } from "../../../componentes/Tabla";
 import { PieHistorial } from "../../../componentes/app/PieHistorial";
 import { llamarApi } from "../../../lib/api";
 import { clp } from "../../../lib/flujo";
-import { type PreguntaRecepcion, TITULO_POR_CONFIRMAR } from "../../../lib/recepcion";
+import { ANCLA_POR_CONFIRMAR, type PreguntaRecepcion, TITULO_POR_CONFIRMAR } from "../../../lib/recepcion";
 import { puedo } from "../../../lib/rol";
 import { ChipEstado } from "./estado";
 
@@ -88,7 +88,11 @@ export default async function Ordenes() {
         />
       )}
       {porAprobar.length > 0 && <Lista ordenes={porAprobar} titulo="Esperan tu aprobación" />}
-      {porConfirmar.length > 0 && <Lista ordenes={porConfirmar} titulo={TITULO_POR_CONFIRMAR} />}
+      {porConfirmar.length > 0 && (
+        <div id={ANCLA_POR_CONFIRMAR}>
+          <Lista ordenes={porConfirmar} titulo={TITULO_POR_CONFIRMAR} />
+        </div>
+      )}
       {porRecibir.length > 0 && <Lista ordenes={porRecibir} titulo="Por recibir" />}
       {resto.length > 0 && <Lista ordenes={resto} titulo={destacadas.size > 0 ? "Todas las demás" : "Tus órdenes"} />}
       <PieHistorial />
