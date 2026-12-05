@@ -53,8 +53,8 @@ def test_stock_antes_que_los_productos_da_el_orden_y_los_problemas_agrupados(cue
     _, analisis = _previa(cuentas, cab, "stock", _xlsx(filas))
     assert not analisis["lista_para_confirmar"]
     aviso = analisis["aviso_orden"]
-    assert aviso["titulo"] == "Primero sube tus productos"
-    assert aviso["pasos"][1:] == ["Proveedores.", "Productos.", "Ventas.", "Stock."]
+    assert aviso["titulo"] == "Primero sube tus productos y crea tus sucursales"
+    assert [p.split(":")[0] for p in aviso["pasos"]] == ["Sucursales", "Productos"]  # ni Proveedores ni Stock
     grupos = {g["tipo"]: g for g in analisis["grupos_errores"]}
     assert (grupos["producto"]["cantidad"], grupos["producto"]["distintos"]) == (500, 40)
     assert (grupos["sucursal"]["cantidad"], grupos["sucursal"]["distintos"]) == (500, 1)
@@ -99,3 +99,52 @@ def test_ventas_sin_cantidad_segun_lo_que_elige_la_persona(cuentas: Any, eleccio
         "SELECT resultado -> 'opciones' ->> 'sin_cantidad' FROM abasto.carga_previa WHERE empresa_id = %(e)s", e=empresa
     )
     assert [f[0] for f in guardado] == [eleccion or "omitir"]
+
+
+@pytest.mark.bd
+def test_solo_sucursales_desconocidas_el_aviso_solo_habla_de_sucursales(cuentas: Any) -> None:
+    cab, _ = _empresa(cuentas, "solo-suc@abasto.test", "Solo sucursales", con_productos=True)
+    filas: list[list[Any]] = [["Código producto", "Sucursal", "Stock"], *[[c, "AUTOPARK", 1] for c in ("A", "B", "C")]]
+    _, analisis = _previa(cuentas, cab, "stock", _xlsx(filas))
+    aviso = analisis["aviso_orden"]
+    assert aviso["titulo"] == "Casi todas las filas son de sucursales que Abasto no conoce"
+    assert [p.split(":")[0] for p in aviso["pasos"]] == ["Sucursales"]
+
+
+@pytest.mark.bd
+def test_sucursal_mal_guardada_se_reconoce_por_la_que_ya_existe_y_se_dice(cuentas: Any) -> None:
+    cab, empresa = _empresa(cuentas, "mojibake-suc@abasto.test", "Mojibake", con_productos=True)
+    cuentas.sucursal(empresa, "dan", "BODEGA DAÑADOS")
+    filas: list[list[Any]] = [["Código producto", "Sucursal", "Stock"], ["A", "bodega DAÃ‘ADOS", 3]]
+    ruta, analisis = _previa(cuentas, cab, "stock", _xlsx(filas))
+    assert analisis["lista_para_confirmar"], analisis["errores"]
+    aviso = (
+        "La sucursal «bodega DAÃ‘ADOS» del archivo parece tener letras mal guardadas: la reconocimos como «bodega DAÑADOS», "
+        "que ya tienes."
+    )
+    assert aviso in analisis["resumen"]
+    r = _ok(cuentas.cliente.post(f"{ruta}/confirmar", json={}, headers=cab))
+    assert r["confirmada"] and aviso in r["resultado"]["resumen"], r
+
+
+@pytest.mark.bd
+def test_sucursal_mal_guardada_sin_par_muestra_las_dos_formas(cuentas: Any) -> None:
+    cab, _ = _empresa(cuentas, "mojibake-sin@abasto.test", "Mojibake sin par", con_productos=True)
+    filas: list[list[Any]] = [["Código producto", "Sucursal", "Stock"], ["A", "BODEGA DAÃ‘ADOS", 3]]
+    _, analisis = _previa(cuentas, cab, "stock", _xlsx(filas))
+    (grupo,) = [g for g in analisis["grupos_errores"] if g["tipo"] == "sucursal"]
+    assert "«BODEGA DAÃ‘ADOS (¿será BODEGA DAÑADOS?)»" in grupo["texto"]
+
+
+@pytest.mark.bd
+def test_un_codigo_guardado_mal_no_se_junta_con_el_arreglado(cuentas: Any) -> None:
+    """La empresa ya guardó «CAÃ‘O-1»: el archivo con el mismo código mal escrito lo actualiza y no crea otro producto."""
+    cab, empresa = _empresa(cuentas, "mojibake-cod@abasto.test", "Mojibake códigos", con_productos=False)
+    primera = _xlsx([["SKU", "Glosa", "Costo"], ["CAÃ‘O-1", "Caño", 100]])
+    assert _ok(cuentas.cliente.post("/api/v1/cargas/productos", content=primera, headers=cab))["aceptada"]
+    ruta, analisis = _previa(cuentas, cab, "productos", _xlsx([["SKU", "Glosa", "Costo"], ["CAÃ‘O-1", "CAÃ‘O GRANDE", 120]]))
+    frase = "Estos códigos parecen tener letras mal guardadas: «CAÃ‘O-1». No los cambié"
+    assert any(frase in f for f in analisis["resumen"]), analisis["resumen"]
+    assert _ok(cuentas.cliente.post(f"{ruta}/confirmar", json={}, headers=cab))["confirmada"]
+    filas = cuentas.filas("SELECT codigo, descripcion FROM abasto.producto WHERE empresa_id = %(e)s", e=empresa)
+    assert [tuple(f) for f in filas] == [("CAÃ‘O-1", "CAÑO GRANDE")]

@@ -213,6 +213,7 @@ async def _revision(sesion: AsyncSession, analisis: lector.Analisis, cuerpo: dic
     (`reemplazo`, nulo si nada) y los meses según cada forma de reemplazar."""
     datos = analisis.a_json()
     tipo, lectura = analisis.tipo, analisis.lectura
+    datos["resumen"] = [*datos["resumen"], *lectura.avisos]
     datos["opciones"] = {**cuerpo}
     datos["lista_para_confirmar"] = not analisis.faltantes and not lectura.errores and bool(lectura.filas)
     datos["aviso_orden"] = await _aviso_de_orden(sesion, analisis) if lectura.errores else None
@@ -590,6 +591,7 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
         # Lo que eligió la persona queda guardado con la carga (quién y cuándo están en la fila de `carga_previa`).
         "opciones": {"sin_cantidad": opciones["sin_cantidad"]} if tipo == "ventas" else {},
     }
+    resultado["resumen"] = [*resultado["resumen"], *lectura.avisos]
     if frase_fecha is not None:
         resultado["resumen"] = [*resultado["resumen"], frase_fecha]
     if modo == "pares" and cuerpo.get("reemplazar") is None:  # lo que se decidió sin la persona se dice en el resultado

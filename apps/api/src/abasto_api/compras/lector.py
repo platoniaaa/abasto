@@ -132,6 +132,10 @@ class Limpieza:
     textos_reparados: int = 0
     """Celdas con letras mal guardadas («DAÃ‘ADOS») que se corrigieron (`reparar_texto`)."""
     ejemplos_reparados: list[str] = field(default_factory=list)
+    claves_mal_guardadas: int = 0
+    """Celdas de códigos (producto, proveedor) que parecen tener letras mal guardadas y que NO se tocaron: una empresa que ya
+    guardó «CAÃ‘O-1» dejaría de reconocerlo si el archivo de hoy trajera «CAÑO-1»."""
+    ejemplos_claves: list[str] = field(default_factory=list)
     filas_sin_cantidad: int = 0
     """Ventas: filas sin Cantidad que se omitieron o se dejaron en cero, según `sin_cantidad`."""
     ejemplos_sin_cantidad: list[int] = field(default_factory=list)
@@ -232,6 +236,11 @@ _MARCAS_MAL_GUARDADO: Final = ("Ã", "Â", "â€")
 """Lo que deja un texto UTF-8 leído como Windows-1252: «Ñ» se ve «Ã‘», «°» se ve «Â°» y «“» se ve «â€œ»."""
 _LETRAS_DEL_ESPANOL: Final = frozenset("áéíóúÁÉÍÓÚñÑüÜ¿¡°ºª€“”‘’–—…")
 MAX_EJEMPLOS_REPARADOS: Final = 3
+_CAMPOS_DESCRIPTIVOS: Final = frozenset({"descripcion", "nombre", "unidad", "unidad_compra", "contacto", "region", "comuna"})
+"""Los textos libres donde se corrigen las letras mal guardadas. Las claves (códigos, sucursal) no se tocan: con ellas se
+reconoce lo que la empresa ya tiene."""
+_CAMPOS_CLAVE_CON_AVISO: Final = frozenset({"codigo_producto", "codigo", "proveedor"})
+"""Claves que, si parecen mal guardadas, se dejan como vienen y se avisa. La sucursal se resuelve al guardar (`servicio`)."""
 
 
 def _byte_windows(caracter: str) -> int:
@@ -291,7 +300,7 @@ def _abrir_csv(contenido: bytes, nombre: str) -> tuple[list[Hoja], str, str]:
     return [Hoja(nombre.rsplit(".", 1)[0] or "CSV", filas)], codificacion, delimitador
 
 
-def _revisar_zip(contenido: bytes) -> None:
+def _revisar_zip(contenido: bytes, tipo: str | None = None) -> None:
     """Macros, vínculos externos y bombas de zip se rechazan antes de abrir (RF-DAT-032.CA1)."""
     try:
         with zipfile.ZipFile(io.BytesIO(contenido)) as zip_:
@@ -302,7 +311,7 @@ def _revisar_zip(contenido: bytes) -> None:
             "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no se pudo abrir como Excel. Súbelo como .xlsx o como .csv."
         ) from None
     if descomprimido > DESCOMPRIMIDO_MAX_BYTES or descomprimido > RAZON_COMPRESION_MAX * max(1, len(contenido)):
-        raise ArchivoInvalido("ARCHIVO_DEMASIADO_GRANDE", xls.MENSAJE_LIBRO_GRANDE)
+        raise ArchivoInvalido("ARCHIVO_DEMASIADO_GRANDE", xls.mensaje_libro_grande(tipo))
     if any(n == "xl/vbaProject.bin" or n.startswith(("xl/macrosheets/", "xl/dialogsheets/")) for n in nombres):
         raise ArchivoInvalido("ARCHIVO_CON_MACROS", "El libro trae macros. Guárdalo como .xlsx sin macros y súbelo de nuevo.")
     if any(n.startswith(("xl/externalLinks/", "xl/queryTables/")) or n == "xl/connections.xml" for n in nombres):
@@ -312,7 +321,7 @@ def _revisar_zip(contenido: bytes) -> None:
         )
 
 
-def filas_acotadas(hoja: Any) -> list[tuple[Any, ...]]:
+def filas_acotadas(hoja: Any, tipo: str | None = None) -> list[tuple[Any, ...]]:
     """Las filas de la hoja, hasta `MAX_FILAS_HOJA` y `MAX_COLUMNAS_HOJA`: la iteración se corta, no se lee todo para cortar.
 
     En solo lectura se olvida la dimensión declarada (puede venir mal) y cada fila trae solo hasta su última celda; se corta en
@@ -327,7 +336,8 @@ def filas_acotadas(hoja: Any) -> list[tuple[Any, ...]]:
     for fila in iterador:
         if len(filas) >= MAX_FILAS_HOJA:
             raise ArchivoInvalido(
-                "ARCHIVO_DEMASIADO_GRANDE", f"La hoja tiene más de {MAX_FILAS_HOJA:,} filas. Divídela en archivos más chicos."
+                "ARCHIVO_DEMASIADO_GRANDE",
+                f"La hoja tiene más de {MAX_FILAS_HOJA:,} filas. ".replace(",", ".") + xls.como_dividir(tipo),
             )
         acotada = tuple(fila[:MAX_COLUMNAS_HOJA])
         ancho = max(ancho, len(acotada))
@@ -373,8 +383,8 @@ def _combinadas_del_xml(contenido: bytes, ruta: str) -> list[tuple[int, int, int
     return rangos[:MAX_RANGOS_COMBINADOS]
 
 
-def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None) -> list[Hoja]:
-    _revisar_zip(contenido)
+def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None, tipo: str | None = None) -> list[Hoja]:
+    _revisar_zip(contenido, tipo)
     try:
         libro = load_workbook(io.BytesIO(contenido), read_only=True, data_only=True)
     except InvalidFileException, zipfile.BadZipFile, KeyError, OSError, ValueError, TypeError:
@@ -385,7 +395,7 @@ def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None) -> lis
     try:
         visibles = [h for h in libro.worksheets if getattr(h, "sheet_state", "visible") == "visible"] or libro.worksheets
         for numero, hoja in enumerate(visibles):
-            filas = filas_acotadas(hoja)
+            filas = filas_acotadas(hoja, tipo)
             rangos_hoja = _combinadas_del_xml(contenido, str(getattr(hoja, "_worksheet_path", "")))
             for min_fila, min_col, max_fila, max_col in rangos_hoja:
                 min_col, max_col = min_col, min(max_col, MAX_COLUMNAS_HOJA)
@@ -410,7 +420,7 @@ def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None) -> lis
     return hojas
 
 
-def _abrir_xls(contenido: bytes, progreso: Callable[[int], None] | None) -> list[Hoja]:
+def _abrir_xls(contenido: bytes, progreso: Callable[[int], None] | None, tipo: str | None = None) -> list[Hoja]:
     if not contenido.startswith(xls.FIRMA):
         raise ArchivoInvalido(
             "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no se pudo abrir como Excel. Súbelo como .xlsx o como .csv."
@@ -424,12 +434,16 @@ def _abrir_xls(contenido: bytes, progreso: Callable[[int], None] | None) -> list
             progreso=progreso,
         )
     except xls.XlsInvalido as error:
-        raise ArchivoInvalido(error.codigo, str(error)) from None
+        mensaje = xls.mensaje_libro_grande(tipo) if error.codigo == "ARCHIVO_DEMASIADO_GRANDE" else str(error)
+        raise ArchivoInvalido(error.codigo, mensaje) from None
     return [Hoja(h.nombre, h.filas, h.rangos_combinados) for h in leidas]
 
 
-def abrir(contenido: bytes, nombre: str, progreso: Callable[[int], None] | None = None) -> tuple[list[Hoja], Limpieza]:
-    """Las hojas del archivo y lo que se supo al abrirlo (codificación y separador del CSV)."""
+def abrir(
+    contenido: bytes, nombre: str, progreso: Callable[[int], None] | None = None, tipo: str | None = None
+) -> tuple[list[Hoja], Limpieza]:
+    """Las hojas del archivo y lo que se supo al abrirlo (codificación y separador del CSV). `tipo` es la planilla que se
+    sube: solo cambia el consejo de un libro demasiado grande."""
     ext = extension(nombre)
     limpieza = Limpieza()
     if ext not in EXTENSIONES:
@@ -437,9 +451,9 @@ def abrir(contenido: bytes, nombre: str, progreso: Callable[[int], None] | None 
     if ext in (".csv", ".txt"):
         hojas, limpieza.codificacion, limpieza.delimitador = _abrir_csv(contenido, nombre)
     elif ext == ".xls" or contenido.startswith(xls.FIRMA):
-        hojas = _abrir_xls(contenido, progreso)
+        hojas = _abrir_xls(contenido, progreso, tipo)
     else:
-        hojas = _abrir_xlsx(contenido, progreso)
+        hojas = _abrir_xlsx(contenido, progreso, tipo)
     return hojas, limpieza
 
 
@@ -668,7 +682,8 @@ def leer_filas(
 
     `con_totales=False` es para filas que ya vienen estructuradas (conectores): ahí no hay filas de totales y un código que
     empieza con «total» es un producto. `sin_cantidad` dice qué pasa con una venta sin Cantidad: es error de su fila, se omite
-    o queda en cero (lo elige la persona al revisar; cuántas fueron queda en `limpieza`). Los textos mal guardados se corrigen.
+    o queda en cero (lo elige la persona al revisar; cuántas fueron queda en `limpieza`). Los textos descriptivos mal guardados
+    se corrigen; los códigos no (se avisa), para no separar lo que la empresa ya guardó.
     """
     lectura = Lectura()
     if tipo == "ventas" and sin_cantidad != "error":
@@ -699,11 +714,15 @@ def leer_filas(
                     errores.append(ErrorFila(numero, campo.encabezado, f"Falta {campo.encabezado}."))
                 limpia[campo.nombre] = None
                 continue
-            if isinstance(valor, str) and (reparado := reparar_texto(valor)) is not None:
+            if isinstance(valor, str) and campo.nombre in _CAMPOS_DESCRIPTIVOS and (reparado := reparar_texto(valor)) is not None:
                 limpieza.textos_reparados += 1
                 if len(limpieza.ejemplos_reparados) < MAX_EJEMPLOS_REPARADOS:
                     limpieza.ejemplos_reparados.append(f"«{valor.strip()}» → «{reparado.strip()}»")
                 valor = reparado
+            elif isinstance(valor, str) and campo.nombre in _CAMPOS_CLAVE_CON_AVISO and reparar_texto(valor) is not None:
+                limpieza.claves_mal_guardadas += 1
+                if len(limpieza.ejemplos_claves) < MAX_EJEMPLOS_REPARADOS and valor.strip() not in limpieza.ejemplos_claves:
+                    limpieza.ejemplos_claves.append(valor.strip())
             _contar_formato(campo, valor, limpieza)
             try:
                 limpia[campo.nombre] = _en_rango(campo, campo.leer(valor), minima)
@@ -822,15 +841,26 @@ _TIPOS_DE_ERROR: Final = (
     ("falta", re.compile(r"Falta (?P<v>.+)\.")),
 )
 MAX_EJEMPLOS_VALORES: Final = 5
-PASOS_DEL_ORDEN: Final = (
-    "Sucursales: revisa que estén creadas en Configuración › Sucursales, con el mismo nombre que usa tu sistema.",
-    "Proveedores.",
-    "Productos.",
-    "Ventas.",
-    "Stock.",
+MAX_GRUPOS_ERRORES: Final = 50
+"""Tope de grupos de problemas que se guardan y se muestran; el resto se junta en «Otros problemas»."""
+_MAX_GRUPOS_ACUMULADOS: Final = 200
+"""Grupos que se conservan en memoria mientras se recorren los problemas. Al llegar al doble se queda con los más repetidos y
+el resto pasa a «Otros problemas»."""
+_LARGO_EJEMPLO: Final = 200
+"""Lo más largo que se cita de un texto del archivo en un ejemplo."""
+_TITULO_OTROS: Final = "Otros problemas"
+
+_PASO_SUCURSALES: Final = (
+    "Sucursales: revisa que estén creadas en Configuración › Sucursales, con el mismo nombre que usa tu sistema."
 )
-"""El orden de las planillas: cada una nombra lo de la anterior (los productos a su proveedor; las ventas y el stock, a su
-producto y su sucursal). Las sucursales no son planilla: se crean en Configuración."""
+_PASO_PRODUCTOS: Final = "Productos: sube tu planilla de productos completa, con los mismos códigos que usa este archivo."
+_PASO_PROVEEDORES: Final = (
+    "Proveedores (si vas a usarlos): sube tu planilla de proveedores, con los mismos códigos que usa este archivo."
+)
+PASOS_DEL_ORDEN: Final = {"sucursal": _PASO_SUCURSALES, "producto": _PASO_PRODUCTOS, "proveedor": _PASO_PROVEEDORES}
+"""Lo que se puede hacer antes de volver a subir un archivo, según lo que Abasto no conoce. Cada aviso trae solo los pasos de
+lo que falló y nunca la planilla que se está subiendo. Las sucursales no son planilla: se crean en Configuración; los
+proveedores son opcionales (la columna Proveedor de productos puede ir vacía) y ventas y stock no los usan."""
 _UMBRAL_ORDEN: Final = 0.5
 """Desde esta parte de las filas con un producto, sucursal o proveedor desconocido, el problema es el orden, no el archivo."""
 
@@ -840,18 +870,20 @@ def _tipo_de_error(error: ErrorFila) -> tuple[str, str]:
     for tipo, patron in _TIPOS_DE_ERROR:
         if (m := patron.fullmatch(error.mensaje) or patron.match(error.mensaje)) is not None:
             return tipo, m["v"]
+    if error.columna == "Temporada":  # «No entiendo «…»»: un texto distinto por fila, un solo grupo por columna
+        return "valor", error.mensaje
     if error.columna and error.mensaje.startswith(f"{error.columna}: "):
         return "valor", error.mensaje[len(error.columna) + 2 :].rstrip(".")
     return "otro", error.mensaje
 
 
-def _corto(valor: str) -> str:
-    return valor if len(valor) <= 40 else valor[:39] + "…"
+def _corto(valor: str, largo: int = 40) -> str:
+    return valor if len(valor) <= largo else valor[: largo - 1] + "…"
 
 
-def _lista(valores: Sequence[str]) -> str:
+def _lista(valores: Sequence[str], largo: int = 40) -> str:
     """«A», «B» y «C»."""
-    citados = [f"«{_corto(v)}»" for v in valores]
+    citados = [f"«{_corto(v, largo)}»" for v in valores]
     return citados[0] if len(citados) == 1 else ", ".join(citados[:-1]) + " y " + citados[-1]
 
 
@@ -870,19 +902,19 @@ def _texto_del_grupo(
         verbo = "está" if distintos == 1 else "están"
         return "Productos que no están en Abasto", (
             f"{filas_n} con {_plural(distintos, 'código', 'códigos')} que todavía no {verbo} en tus productos, por ejemplo "
-            f"{_lista(valores)}. Súbelos primero en la planilla de productos."
+            f"{_lista(valores)}. Súbelos en la planilla de productos o corrige el código en el archivo."
         )
     if tipo == "sucursal":
         verbo = "existe" if distintos == 1 else "existen"
         return "Sucursales que no están creadas", (
-            f"{filas_n} de {_plural(distintos, 'sucursal', 'sucursales')} que no {verbo} en Abasto: {_lista(valores)}. "
+            f"{filas_n} de {_plural(distintos, 'sucursal', 'sucursales')} que no {verbo} en Abasto: {_lista(valores, 100)}. "
             "Créalas en Configuración › Sucursales con ese mismo nombre, o corrige el nombre en el archivo."
         )
     if tipo == "proveedor":
         verbo = "está" if distintos == 1 else "están"
         return "Proveedores que no están en Abasto", (
             f"{filas_n} con {_plural(distintos, 'proveedor', 'proveedores')} que todavía no {verbo} en Abasto, por ejemplo "
-            f"{_lista(valores)}. Súbelos primero en la planilla de proveedores."
+            f"{_lista(valores)}. Súbelos en la planilla de proveedores o deja vacía la columna Proveedor."
         )
     if tipo == "repetido":
         return "Códigos repetidos", (
@@ -893,7 +925,61 @@ def _texto_del_grupo(
         return f"Falta {valores[0]}", f"{filas_n} sin {valores[0]}{donde}."
     if tipo == "valor":
         return f"{columna}: valores que no pudimos leer", f"{filas_n}{donde}. Por ejemplo: {valores[0]}."
-    return valores[0], f"{filas_n}{donde}." if filas else ""
+    titulo = _corto(valores[0], _LARGO_EJEMPLO)
+    return titulo, f"{filas_n}{donde}." if filas else ""
+
+
+def _grupo_vacio(tipo: str, columna: str) -> dict[str, Any]:
+    return {"tipo": tipo, "columna": columna, "cantidad": 0, "filas": [], "valores": {}}
+
+
+def _terminar_grupo(grupo: dict[str, Any]) -> dict[str, Any]:
+    valores = list(grupo["valores"])
+    titulo, texto = _texto_del_grupo(
+        grupo["tipo"], grupo["columna"], grupo["cantidad"], valores[:MAX_EJEMPLOS_VALORES], len(valores), grupo["filas"]
+    )
+    return {
+        "tipo": grupo["tipo"],
+        "columna": grupo["columna"],
+        "cantidad": grupo["cantidad"],
+        "filas": grupo["filas"],
+        "titulo": titulo,
+        "texto": texto,
+        "distintos": len(valores),
+    }
+
+
+def _compactar(grupos: dict[tuple[str, str], dict[str, Any]], resto: dict[str, Any]) -> None:
+    """Deja los `_MAX_GRUPOS_ACUMULADOS` grupos más repetidos y pasa los demás a `resto` (cuenta, filas y unos ejemplos)."""
+    ordenados = sorted(grupos.items(), key=lambda par: -par[1]["cantidad"])
+    for clave, grupo in ordenados[_MAX_GRUPOS_ACUMULADOS:]:
+        del grupos[clave]
+        resto["cantidad"] += grupo["cantidad"]
+        resto["filas"].extend(grupo["filas"][: MAX_EJEMPLOS_FILAS - len(resto["filas"])])
+        if len(resto["valores"]) < 3:
+            resto["valores"][_terminar_grupo(grupo)["titulo"]] = None
+
+
+def _grupo_de_otros(grupos: Sequence[dict[str, Any]], resto: dict[str, Any]) -> dict[str, Any]:
+    """«Otros problemas»: lo que no cupo entre los grupos que se muestran, con su cuenta y unos pocos ejemplos."""
+    cantidad = sum(g["cantidad"] for g in grupos) + resto["cantidad"]
+    filas: list[int] = []
+    for g in [*grupos, resto]:
+        filas.extend(g["filas"][: MAX_EJEMPLOS_FILAS - len(filas)])
+    ejemplos = [_corto(_terminar_grupo(g)["titulo"], 80) for g in grupos[:3]] or list(resto["valores"])[:3]
+    donde = f" ({_filas_de_ejemplo(filas)})" if filas else ""
+    texto = f"{_plural(cantidad, 'fila', 'filas')} con otros problemas que no se muestran por separado{donde}."
+    if ejemplos:
+        texto += " Por ejemplo: " + "; ".join(_corto(e, 80) for e in ejemplos) + "."
+    return {
+        "tipo": "otro",
+        "columna": "",
+        "cantidad": cantidad,
+        "filas": filas,
+        "titulo": _TITULO_OTROS,
+        "texto": texto,
+        "distintos": len(grupos) + (1 if resto["cantidad"] else 0),
+    }
 
 
 def agrupar_errores(errores: Sequence[ErrorFila]) -> list[dict[str, Any]]:
@@ -901,79 +987,97 @@ def agrupar_errores(errores: Sequence[ErrorFila]) -> list[dict[str, Any]]:
 
     Cada grupo trae `tipo` (producto, sucursal, proveedor, repetido, falta, valor u otro), `columna`, `titulo`, `texto` (lo
     que ve la persona, con los números a la chilena), `cantidad` de filas, `distintos` (códigos o nombres distintos) y hasta
-    `MAX_EJEMPLOS_FILAS` `filas` de ejemplo.
+    `MAX_EJEMPLOS_FILAS` `filas` de ejemplo. Nunca hay más de `MAX_GRUPOS_ERRORES` grupos: los que no caben se juntan en uno
+    llamado «Otros problemas» (así un archivo con miles de textos distintos no llena la base ni la pantalla).
     """
     grupos: dict[tuple[str, str], dict[str, Any]] = {}
+    resto = _grupo_vacio("otro", "")
     for error in errores:
         tipo, valor = _tipo_de_error(error)
         clave = (tipo, error.columna if tipo in ("falta", "valor") else valor if tipo == "otro" else "")
-        grupo = grupos.setdefault(clave, {"tipo": tipo, "columna": error.columna, "cantidad": 0, "filas": [], "valores": {}})
+        grupo = grupos.get(clave)
+        if grupo is None:
+            if len(grupos) >= 2 * _MAX_GRUPOS_ACUMULADOS:
+                _compactar(grupos, resto)
+            grupo = grupos[clave] = _grupo_vacio(tipo, error.columna)
         grupo["cantidad"] += 1
         if error.fila > 0 and len(grupo["filas"]) < MAX_EJEMPLOS_FILAS:
             grupo["filas"].append(error.fila)
         if tipo in ("producto", "sucursal", "proveedor", "repetido"):
             grupo["valores"][valor] = None  # un dict guarda el orden y no repite
         elif not grupo["valores"]:
-            grupo["valores"][f"fila {error.fila}: {valor}" if tipo == "valor" and error.fila > 0 else valor] = None
-    salida = []
-    for grupo in sorted(grupos.values(), key=lambda g: -g["cantidad"]):  # `sorted` es estable: entre iguales, el primero
-        valores = list(grupo.pop("valores"))
-        titulo, texto = _texto_del_grupo(
-            grupo["tipo"], grupo["columna"], grupo["cantidad"], valores[:MAX_EJEMPLOS_VALORES], len(valores), grupo["filas"]
-        )
-        salida.append({**grupo, "titulo": titulo, "texto": texto, "distintos": len(valores)})
+            ejemplo = f"fila {error.fila}: {valor}" if tipo == "valor" and error.fila > 0 else valor
+            grupo["valores"][_corto(ejemplo, _LARGO_EJEMPLO)] = None
+    ordenados = sorted(grupos.values(), key=lambda g: -g["cantidad"])  # `sorted` es estable: entre iguales, el primero
+    if len(ordenados) + (1 if resto["cantidad"] else 0) <= MAX_GRUPOS_ERRORES:
+        salida = [_terminar_grupo(g) for g in ordenados]
+        if resto["cantidad"]:
+            salida.append(_grupo_de_otros([], resto))
+        return salida
+    salida = [_terminar_grupo(g) for g in ordenados[: MAX_GRUPOS_ERRORES - 1]]
+    salida.append(_grupo_de_otros(ordenados[MAX_GRUPOS_ERRORES - 1 :], resto))
     return salida
 
 
 def aviso_de_orden(
     tipo: TipoPlanilla, errores: Sequence[ErrorFila], filas_leidas: int, *, productos: int, proveedores: int
 ) -> dict[str, Any] | None:
-    """Un solo aviso con el orden de las planillas cuando el problema no es el archivo sino lo que falta subir antes.
+    """Un solo aviso con lo que falta dejar listo en Abasto cuando el problema no es el archivo sino lo que no conoce.
 
     Vale si la empresa aún no tiene productos (ventas y stock) o proveedores (productos) y el archivo los nombra, o si la
-    mitad o más de las filas nombran un producto, sucursal o proveedor que Abasto no conoce. `None` si no aplica.
+    mitad o más de las filas nombran un producto, sucursal o proveedor que Abasto no conoce. Solo trae los pasos de lo que
+    falló (una sucursal que no existe no habla de productos, ni al revés) y nunca la planilla que se sube. `None` si no aplica.
     """
     buscados: tuple[str, ...]
     if tipo in ("ventas", "stock"):
-        buscados, vacia = ("producto", "sucursal"), productos == 0
+        buscados, vacia = ("producto", "sucursal"), {"producto": productos == 0}
     elif tipo == "productos":
-        buscados, vacia = ("proveedor",), proveedores == 0
+        buscados, vacia = ("proveedor",), {"proveedor": proveedores == 0}
     else:
         return None
-    filas = {e.fila for e in errores if e.fila > 0 and _tipo_de_error(e)[0] in buscados}
-    if not filas:
+    por_tipo: dict[str, set[int]] = {k: set() for k in buscados}
+    for e in errores:
+        if e.fila > 0 and (k := _tipo_de_error(e)[0]) in por_tipo:
+            por_tipo[k].add(e.fila)
+    fallan = [
+        k for k in buscados if por_tipo[k] and (vacia.get(k, False) or len(por_tipo[k]) >= _UMBRAL_ORDEN * max(1, filas_leidas))
+    ]
+    if not fallan:
         return None
-    hay_producto = any(_tipo_de_error(e)[0] == "producto" for e in errores)
-    vacia = vacia and (tipo == "productos" or hay_producto)
-    if not vacia and len(filas) < _UMBRAL_ORDEN * max(1, filas_leidas):
-        return None
-    if tipo == "productos":
-        if vacia:
-            titulo = "Primero sube tus proveedores"
+    filas = set().union(*(por_tipo[k] for k in fallan))
+    sin_nada = [k for k in fallan if vacia.get(k, False)]
+    pasos = [PASOS_DEL_ORDEN[k] for k in ("sucursal", "producto", "proveedor") if k in fallan]
+    if fallan == ["proveedor"]:
+        if sin_nada:
+            titulo = "Todavía no tienes proveedores en Abasto"
             texto = (
-                "Todavía no tienes proveedores en Abasto, así que no puedo reconocer el proveedor de estos productos. No es un "
-                "problema del archivo: sube primero la planilla de proveedores y después vuelve a subir este mismo archivo. "
-                "También puedes dejar vacía la columna Proveedor y completarla más adelante."
+                "No puedo reconocer el proveedor de estos productos. No es un problema del archivo. Si vas a usar proveedores, "
+                "súbelos y después vuelve a subir este mismo archivo; si no, deja vacía la columna Proveedor y complétala más "
+                "adelante."
             )
         else:
             titulo = "Casi todos los proveedores de este archivo no están en Abasto"
+            texto = "Revisa esto y vuelve a subir este mismo archivo (o deja vacía la columna Proveedor):"
+    elif fallan == ["sucursal"]:
+        titulo = "Casi todas las filas son de sucursales que Abasto no conoce"
+        texto = "No es un problema de los datos del archivo. Revisa esto y vuelve a subir este mismo archivo:"
+    elif fallan == ["producto"]:
+        if sin_nada:
+            titulo = "Primero sube tus productos"
             texto = (
-                "Revisa que subiste tu planilla de proveedores completa, con los mismos códigos que usa este archivo. "
-                "El orden de las planillas es:"
+                "Todavía no tienes productos en Abasto, así que no puedo reconocer ningún código de este archivo. No es un "
+                "problema del archivo: súbelos y después vuelve a subir este mismo archivo:"
             )
-    elif vacia:
-        titulo = "Primero sube tus productos"
-        texto = (
-            "Todavía no tienes productos en Abasto, así que no puedo reconocer ningún código de este archivo. No es un problema "
-            "del archivo: falta subir antes otras planillas. Súbelas en este orden y después vuelve a subir este mismo archivo:"
-        )
+        else:
+            titulo = "Casi todos los productos de este archivo no están en Abasto"
+            texto = "Revisa esto y vuelve a subir este mismo archivo:"
     else:
-        titulo = "Casi todas las filas son de productos o sucursales que Abasto no conoce"
-        texto = (
-            "Revisa que subiste tu planilla de productos completa y que tus sucursales estén creadas con el mismo nombre que "
-            "usa este archivo. El orden de las planillas es:"
+        titulo = (
+            "Primero sube tus productos y crea tus sucursales"
+            if sin_nada
+            else ("Casi todas las filas son de productos o sucursales que Abasto no conoce")
         )
-    pasos = list(PASOS_DEL_ORDEN) if not (tipo == "productos" and vacia) else []
+        texto = "No es un problema de los datos del archivo. Deja esto listo y vuelve a subir este mismo archivo:"
     return {"titulo": titulo, "texto": texto, "pasos": pasos, "filas": len(filas)}
 
 
@@ -1022,7 +1126,7 @@ def analizar(
     Lanza `ArchivoInvalido` si el archivo no se puede leer o la hoja pedida no existe.
     """
     recordado = recordado or {}
-    hojas, limpieza = abrir(contenido, nombre, progreso)
+    hojas, limpieza = abrir(contenido, nombre, progreso, tipo)
     candidatas = [(h, fila_de_encabezado(h.filas, tipo, recordado)) for h in hojas]
     if hoja is not None:
         elegidas = [(h, i) for h, i in candidatas if h.nombre == hoja]
@@ -1149,6 +1253,16 @@ def resumen_limpieza(limpieza: Limpieza, ignoradas: list[str]) -> list[str]:
         frases.append(
             f"Corregimos {_plural(limpieza.textos_reparados, 'texto', 'textos')} con letras mal guardadas{ejemplos}: pasa "
             "cuando un archivo se guardó con otra codificación."
+        )
+    if limpieza.claves_mal_guardadas:
+        resto = (
+            f" (en total {_plural(limpieza.claves_mal_guardadas, 'celda', 'celdas')})"
+            if limpieza.claves_mal_guardadas > len(limpieza.ejemplos_claves)
+            else ""
+        )
+        frases.append(
+            f"Estos códigos parecen tener letras mal guardadas: {_lista(limpieza.ejemplos_claves)}{resto}. No los cambié para "
+            "no separarlos de los que ya tienes; si quieres corregirlos, arréglalos en tu sistema y vuelve a subir."
         )
     if limpieza.filas_sin_cantidad and limpieza.sin_cantidad in ("omitir", "cero"):
         donde = _filas_de_ejemplo(limpieza.ejemplos_sin_cantidad) if limpieza.ejemplos_sin_cantidad else ""

@@ -51,6 +51,8 @@ class Lectura:
     filas: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
     errores: list[ErrorFila] = field(default_factory=list)
     columnas_ignoradas: list[str] = field(default_factory=list)
+    avisos: list[str] = field(default_factory=list)
+    """Lo que se hizo al guardar y la persona debe saber (por ejemplo, una sucursal reconocida por su nombre corregido)."""
 
 
 class ValorInvalido(ValueError):  # noqa: N818 -- el nombre dice lo que pasó

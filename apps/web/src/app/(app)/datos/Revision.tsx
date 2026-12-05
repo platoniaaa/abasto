@@ -145,7 +145,7 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
           <div>
             <p id="t-orden"><strong>{a.aviso_orden.titulo}</strong></p>
             <p>{a.aviso_orden.texto}</p>
-            {a.aviso_orden.pasos.length > 0 && <ol aria-label="Orden de las planillas">{a.aviso_orden.pasos.map((p) => <li key={p}>{p}</li>)}</ol>}
+            {a.aviso_orden.pasos.length > 0 && <ol aria-label="Lo que falta dejar listo">{a.aviso_orden.pasos.map((p) => <li key={p}>{p}</li>)}</ol>}
           </div>
         </div>
       )}

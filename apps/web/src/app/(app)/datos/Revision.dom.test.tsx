@@ -202,7 +202,7 @@ test("un stock con fecha en el archivo no pregunta", () => {
 
 // --- Cargas sin trabas (04-12-2026): problemas agrupados, orden de las planillas, ventas sin Cantidad y fecha opcional
 
-test("los problemas se ven agrupados y el orden de las planillas va primero", () => {
+test("los problemas se ven agrupados y lo que falta dejar listo va primero", () => {
   const analisis: Analisis = {
     ...LISTA,
     tipo: "stock",
@@ -213,11 +213,11 @@ test("los problemas se ven agrupados y el orden de las planillas va primero", ()
       { tipo: "producto", columna: "Código producto", titulo: "Productos que no están en Abasto", texto: "28.156 filas con 900 códigos…", cantidad: 28156, distintos: 900, filas: [2, 3] },
       { tipo: "sucursal", columna: "Sucursal", titulo: "Sucursales que no están creadas", texto: "28.156 filas de 2 sucursales…", cantidad: 28156, distintos: 2, filas: [2, 3] },
     ],
-    aviso_orden: { titulo: "Primero sube tus productos", texto: "Todavía no tienes productos en Abasto.", pasos: ["Sucursales: …", "Proveedores.", "Productos.", "Ventas.", "Stock."], filas: 28156 },
+    aviso_orden: { titulo: "Primero sube tus productos y crea tus sucursales", texto: "No es un problema de los datos del archivo.", pasos: ["Sucursales: …", "Productos: …"], filas: 28156 },
   };
   act(() => raiz.render(<Vivo analisis={analisis} alConfirmar={vi.fn()} />));
-  expect(contenedor.querySelector('[role="alert"]')?.textContent).toContain("Primero sube tus productos");
-  expect([...contenedor.querySelectorAll('[aria-label="Orden de las planillas"] li')].map((l) => l.textContent)).toEqual(["Sucursales: …", "Proveedores.", "Productos.", "Ventas.", "Stock."]);
+  expect(contenedor.querySelector('[role="alert"]')?.textContent).toContain("Primero sube tus productos y crea tus sucursales");
+  expect([...contenedor.querySelectorAll('[aria-label="Lo que falta dejar listo"] li')].map((l) => l.textContent)).toEqual(["Sucursales: …", "Productos: …"]);
   expect(contenedor.textContent).toContain("56.312 problemas de 2 tipos");
   expect(contenedor.querySelectorAll('[aria-label="Problemas por tipo"] li')).toHaveLength(2);
   expect(contenedor.textContent).not.toContain("Fila 2:");
