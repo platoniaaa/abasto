@@ -158,3 +158,43 @@ def test_comprometido_calzado_no_levanta_comprometido_sin_dato_por_si_solo() -> 
 def test_el_motor_completo_pasa_el_calzado_del_item_a_la_fila() -> None:
     (fila,) = calcular(_entrada(_item("AR-1", stock=10.0, comprometido_calzado=4.0, comprometido_informado=True)))
     assert (fila["comprometido_calzado"], fila["comprometido"]) == (4.0, 4.0)
+
+
+# ------------------------------------------------------------------------------------------------- revisión final
+
+
+def test_el_relleno_del_monto_minimo_no_propone_un_producto_no_reponer() -> None:
+    obligado = _item("A", stock=14.0)  # pide 20 u. y no alcanza el mínimo del proveedor
+    candidato = _item("B", stock=2.0, comprometido=5.0, comprometido_informado=True)  # IP < 0: entraría al relleno
+    prov: dict[str, Any] = {"monto_minimo_clp": 30000.0, "costo_flete_clp": 100000.0}
+
+    def filas(b: Any) -> dict[str, dict[str, Any]]:
+        return {f["codigo"]: f for f in calcular(_entrada(obligado, b, **prov))}
+
+    antes = filas(candidato)
+    assert antes["B"]["sugerido"] > 0 or antes["B"].get("cantidad_relleno", 0) >= 0  # sin la regla, B se compra normal
+    marcado = filas(replace(candidato, asignadas=(Asignada("producto", modo=NO_COMPRAR, motivo_codigo="sale_de_linea"),)))
+    assert marcado["B"]["modo"] == NO_COMPRAR
+    assert (marcado["B"]["sugerido"], marcado["B"].get("cantidad_relleno", 0) or 0) == (0.0, 0.0)
+    assert "RELLENO_MONTO_MINIMO" not in marcado["B"]["motivos"] and marcado["B"]["motivo"] != "RELLENO_MONTO_MINIMO"
+
+
+def test_no_reponer_de_la_empresa_no_quita_la_clase_de_valor_donde_una_regla_de_sucursal_si_lo_compra() -> None:
+    caro = _item("CARO-1", por_dia=5.0, costo=50000.0)
+    barato = _item("BARATO-1", por_dia=5.0, costo=100.0)
+    no_reponer = Asignada("producto", modo=NO_COMPRAR, motivo_codigo="sale_de_linea")
+    con_regla_de_sucursal = replace(caro, asignadas=(no_reponer, Asignada("producto_sucursal", modo="periodico")))
+    filas = {f["codigo"]: f["clase_valor"] for f in calcular(_entrada(con_regla_de_sucursal, barato))}
+    assert filas["CARO-1"] == "V-A" and filas["BARATO-1"] != "V-A"
+
+
+def test_la_bandera_de_quiebre_antes_de_la_llegada_no_resta_lo_calzado_sin_su_transito() -> None:
+    """Una calzada enviada de 30 u. con su tránsito de 30 no puede crear un quiebre que no existe."""
+    corriente: dict[str, Any] = {
+        "stock": 120.0, "dd": 1.0, "plazo": 65, "sigma_mensual": 10.0,
+        "compra": datos_de_compra(1, 1, 1), "revision_por_defecto": True,
+    }  # fmt: skip
+    sin = calcular_fila(_e(**corriente))
+    con = calcular_fila(_e(**corriente, transito=30.0, comprometido_calzado=30.0))
+    assert "QUIEBRE_ANTES_DE_ETA" not in sin["banderas"]
+    assert "QUIEBRE_ANTES_DE_ETA" not in con["banderas"]

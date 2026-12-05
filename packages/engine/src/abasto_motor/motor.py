@@ -132,7 +132,13 @@ class Entrada:
 
 
 def _no_reponer_en_la_empresa(item: Item) -> bool:
-    """La persona marcó el producto «No reponer» para toda la empresa (bloque 4): no cuenta para la clase de valor."""
+    """La persona marcó el producto «No reponer» para toda la empresa (bloque 4): no cuenta para la clase de valor.
+
+    Una regla más específica de esta sucursal (`producto_sucursal`) que fija otro modo lo vuelve a comprar aquí: ahí sigue
+    pesando en la red, para no perder su clase de valor justo donde sí se compra.
+    """
+    if any(a.alcance == ALCANCES_DE_PRODUCTO[1] and a.modo is not None and a.modo != NO_COMPRAR for a in item.asignadas):
+        return False
     return any(
         a.alcance == ALCANCES_DE_PRODUCTO[0] and a.modo == NO_COMPRAR and a.motivo != MOTIVO_FUERA_DEL_PLAN
         for a in item.asignadas
@@ -385,7 +391,7 @@ def aplicar_monto_minimo(filas: list[dict[str, Any]], entrada: Entrada) -> None:
                 f["clase_frecuencia"] in ("F-A", "F-B") and f["patron_demanda"] == PATRON_REGULAR
                 and f["paso_arbol"] in (7, 8) and f["modo"] != CONTRA_PEDIDO and "MOQ_EXCESIVO" not in f["banderas"]
                 and f["stock"] is not None and not f.get("es_referencial")
-                and f["motivo"] != MOTIVO_FUERA_DEL_PLAN
+                and f["motivo"] != MOTIVO_FUERA_DEL_PLAN and f["modo"] != NO_COMPRAR
             )  # fmt: skip
             lineas.append(
                 LineaProveedor(

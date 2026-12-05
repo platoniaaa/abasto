@@ -188,3 +188,14 @@ def test_minimo_que_ya_eligio_el_arbol_se_guarda_bajo_los_topes() -> None:
     assert minimo.es_del_motor and minimo.minimo_lo_calcula_abasto and minimo.minimo_fijo == 5.0
     guardada = Politica(modo=MINIMO_FIJO, origen_modo="producto", minimo_fijo=minimo.minimo_fijo)
     assert calcular_fila(replace(e, politica=guardada), CFG)["sugerido"] == 5.0
+
+
+def test_el_tope_con_bodega_vacia_no_cuenta_lo_calzado_y_el_minimo_provisional_no_sube() -> None:
+    """Revisión final: una compra calzada de 15 u. no sube el tope de cobertura con la bodega vacía."""
+    from abasto_motor.vista_modelos import _tope_con_bodega_vacia
+
+    base = _e(dd=1.0, plazo=10, mes_mayor_unidades=0.0, dias_habiles_tope_cobertura=20.0, compra=datos_de_compra(1, 1, 1))
+    con_calzada = replace(base, comprometido_calzado=15.0, transito=15.0)
+    sin = _tope_con_bodega_vacia(base, CFG, Politica(), 5.0)
+    con = _tope_con_bodega_vacia(con_calzada, CFG, Politica(), 5.0)
+    assert sin is not None and con == sin

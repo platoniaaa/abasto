@@ -778,7 +778,7 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
     # Paso 14: quiebre antes de la llegada.
     if 14 in pasos_mod and dd > 0:
         ss = n.stock_seguridad if n else 0.0
-        if (f - comprometido - ss) / dd < espera + e.plazo:
+        if (f - e.comprometido - ss) / dd < espera + e.plazo:  # lo calzado lo cubre su propio tránsito
             banderas.append("QUIEBRE_ANTES_DE_ETA")
     exceso_lote = max(e.compra.moq, e.compra.multiplo) or 1.0
     nivel_obj = s_alto if s_alto is not None else 0.0
