@@ -1982,9 +1982,11 @@ A lo más un mensaje de la mañana de Abasto por persona y día (05 RF-ABA-153).
 Rutas de «Abasto como compañero» (05 RF-ABA-150 a 153): `GET/PUT /api/v1/abastin/encargado` (ver `productos.ver`; cambiar
 `empresa.editar`, Rev con `abastin_aprobacion_revision` y reautenticación), `GET/PUT /api/v1/abastin/mi_canal` (cada persona la
 suya; Rev con la revisión de su fila, 0 si no tiene), `POST /api/v1/abastin/preguntas/{orden_id}/responder` (`ordenes_compra.editar`,
-Idem), `POST /api/v1/abastin/ahora_no/enlace` y `POST /api/v1/abastin/ahora_no/responder` (`ordenes_compra.editar`, token en el
-cuerpo). `GET /api/v1/abastin/matutino` suma `preguntas` y `esperas`; `POST /api/v1/abastin/aprobacion/responder` acepta `motivo`
-y `texto` y devuelve `pospuesta` o `aprobacion_pedida` (contrato que solo crece).
+Idem), `POST /api/v1/abastin/ahora_no/enlace`, `POST /api/v1/abastin/ahora_no/responder` y `POST /api/v1/abastin/ajustar/responder`
+(`ordenes_compra.editar`, token en el cuerpo; los dos últimos usan el mismo enlace de un solo uso de la pregunta).
+`GET /api/v1/abastin/matutino` suma `preguntas` (con `puede_aprobar` y `envia`) y `esperas`, y su `canal` es el canal efectivo de
+la persona; `POST /api/v1/abastin/aprobacion/enlace` suma `aprueba` y `envia`; `POST /api/v1/abastin/aprobacion/responder` acepta
+`motivo` y `texto`, devuelve `pospuesta` o `aprobacion_pedida` y quema el enlace con cualquier respuesta (contrato que solo crece).
 
 **`onboarding`** · [T] [AE] · RLS: E, Sp · PK `empresa_id` · Dueño del significado: 05 RF-ABA-012
 
