@@ -347,7 +347,11 @@ Las definiciones precisas (fórmulas) son de 03. Aquí va el significado común 
 |---|---|---|
 | Stock físico | F | Unidades en la sucursal según la foto diaria. Negativo se usa como 0 y se marca |
 | Foto diaria de stock | — | Stock por producto × sucursal al cierre de un día, cargado por la pyme |
-| Comprometido | C | Unidades en bodega ya vendidas o reservadas que no se pueden vender (por retirar, notas de venta) |
+| Comprometido | C | Unidades en bodega ya vendidas o reservadas que no se pueden vender (por retirar, notas de venta). Suma lo cargado del sistema de la pyme y lo reservado para compras calzadas enviadas y aún no entregadas (decisión del fundador, bloque 4) |
+| No reponer | — | Regla `no_comprar` de alcance producto (en toda la empresa o en una sucursal) con `motivo_codigo` y `vigente_desde`: el motor sugiere 0 desde esa fecha aunque el producto tenga piso o sea crítico, y la historia de ventas se mantiene. Se deshace con un borrado lógico (decisión del fundador, bloque 4) |
+| Compra calzada | — | Compra para el pedido confirmado de un cliente: va como línea `calzada` en el borrador del proveedor principal. Desde que la OC se envía hasta que se marca entregada suma al comprometido; la venta del día de entrega se separa como venta especial. La referencia del cliente nunca va al proveedor |
+| Pedido de sucursal | — | Lo que pide el Encargado para su sucursal (del catálogo o descrito con sus palabras). Con proveedor principal entra como línea `pedido_sucursal` al borrador; el Comprador lo acepta (puede ajustar la cantidad) o lo rechaza con respuesta, y la sucursal recibe el aviso |
+| Tipo de línea de OC | — | `reposicion` (sale del motor), `calzada` o `pedido_sucursal`. «Armar órdenes» y Abasto solo rehacen las líneas `reposicion` |
 | Tránsito | T | Saldo de las líneas de OC enviadas o en recepción parcial, más el saldo de los traslados aprobados, en preparación, enviados o en recepción parcial hacia la sucursal (decisión del fundador del 18-11-2026). Un borrador no es tránsito |
 | Saldo de línea | — | Cantidad pedida − recibida − cancelada |
 | Pedido pendiente de cliente (backorder) | B | Pedido de cliente aceptado sin stock. En la etapa 1 se trata dentro del comprometido |

@@ -2880,6 +2880,15 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/politicas_asignadas` | A, S-E | — | Campos de `politica_asignada` | 201; corrida encolada | Idem |
 | `PATCH /api/v1/politicas_asignadas/{id}` | A, S-E | — | Campos que cambian | 200 con la fila nueva (la anterior queda cerrada) | Rev |
 | `DELETE /api/v1/politicas_asignadas/{id}` | A, S-E | — | — | 204 (cierra la fila) | Rev |
+| `GET /api/v1/productos/{id}/no-reponer` | A, C, E, S-L | — | — | Lista de marcas «No reponer» vigentes | — |
+| `POST /api/v1/productos/{id}/no-reponer` | A, C, S-E | — | `sucursal_id`, `motivo_codigo`, `motivo_texto`, `vigente_desde` | 201 con la marca; 409 si hay otra regla | — |
+| `POST /api/v1/no-reponer/{politica_id}/deshacer` | A, C, S-E | — | — | 204 | — |
+| `GET /api/v1/compras-calzadas` | A, C, E, S-L | — | Filtro `estado` | Lista | — |
+| `POST /api/v1/compras-calzadas` | A, C, S-E | — | `producto_id`, `sucursal_id`, `cantidad`, `referencia_cliente`, `necesita_para`, `nota` | 201 con la calzada y su `aviso` | Idem |
+| `POST /api/v1/compras-calzadas/{id}/agregar-a-orden`, `/entregada`, `/anular` | A, C, S-E | — | `entregada_en` (opcional, en `entregada`) | 200 con la calzada | Rev |
+| `GET /api/v1/solicitudes-sucursal` | A, C, E, S-L | — | Filtro `estado` | Lista (el Encargado, sus sucursales) | — |
+| `POST /api/v1/solicitudes-sucursal` | A, C, E, S-E | — | `sucursal_id`, `producto_id` o `texto_producto`, `cantidad`, `motivo` | 201; aviso `solicitud.creada` | Idem |
+| `POST /api/v1/solicitudes-sucursal/{id}/resolver` | A, C, S-E | — | `decision`, `cantidad`, `respuesta` | 200; aviso `solicitud.resuelta` | Rev |
 | `POST /api/v1/modelos/vista_previa` | A, S-E | ≤ 300 productos | `alcance` (`producto`, `proveedor`, `segmento`), `producto_ids` / `proveedor_id` / `segmento` | Por modelo: unidades, monto, cobertura mediana y si es el actual o el del motor; detalle por sucursal si es un producto. No guarda nada (confianza T4, 25-11-2026) | — |
 | `POST /api/v1/modelos/elegir` | A, S-E | — | Lo mismo + `modo` (`null` vuelve al del motor y borra el mínimo fijo de ese modelo), `motivo`, `confirmar_cobertura`, `minimo_fijo` (opcional, solo con `minimo_fijo` y alcance `producto`) | 200 `{cambiadas, mensaje}`; regla `politica_asignada` con `origen = 'usuario'` que solo cambia el modo (confianza T4). Sin `minimo_fijo`, guarda el de la vista previa: si lo calculó Abasto, queda bajo los topes de seguridad y con `revisar_en` | Idem |
 | `GET /api/v1/simulacion` | A, C, E, S-L | ≤ 300 productos A y B | `meses` (por ahora solo 3) | Prueba con el pasado: días sin stock, plata inmovilizada promedio y pedidos, lo real contra lo simulado con las ventas reales; productos con más diferencia y los que no se pudieron simular; `suficiente = false` con el texto si falta historia. No guarda nada; caché en memoria por corrida vigente (confianza T5, 26-11-2026) | — |
