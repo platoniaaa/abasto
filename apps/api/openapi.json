@@ -2527,7 +2527,15 @@
             ],
             "title": "Descripcion"
           },
-          "entregada_en": {
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "estado_texto": {
+            "title": "Estado Texto",
+            "type": "string"
+          },
+          "fecha_entrega": {
             "anyOf": [
               {
                 "format": "date",
@@ -2537,15 +2545,7 @@
                 "type": "null"
               }
             ],
-            "title": "Entregada En"
-          },
-          "estado": {
-            "title": "Estado",
-            "type": "string"
-          },
-          "estado_texto": {
-            "title": "Estado Texto",
-            "type": "string"
+            "title": "Fecha Entrega"
           },
           "id": {
             "format": "uuid",
@@ -2639,7 +2639,7 @@
           "estado",
           "estado_texto",
           "nota",
-          "entregada_en",
+          "fecha_entrega",
           "orden_compra_id",
           "orden_numero",
           "orden_estado"
@@ -4934,7 +4934,7 @@
       "EntregaEntrada": {
         "additionalProperties": false,
         "properties": {
-          "entregada_en": {
+          "fecha_entrega": {
             "anyOf": [
               {
                 "format": "date",
@@ -4944,7 +4944,7 @@
                 "type": "null"
               }
             ],
-            "title": "Entregada En"
+            "title": "Fecha Entrega"
           }
         },
         "title": "EntregaEntrada",

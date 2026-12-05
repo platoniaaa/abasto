@@ -171,8 +171,11 @@ def test_compra_calzada_va_a_su_linea_compromete_al_enviarse_y_se_entrega(cuenta
     assert _post(cuentas, cab, f"ordenes/{orden_id}/marcar_enviada", {"medio_envio": "pdf"}).status_code == 204
     _calcular(cuentas, cab)
     enviada = _sugerencias(cuentas, cab)["A1"]
-    # Enviada: la calzada suma 6 al tránsito y 6 al comprometido; se anulan y la reposición normal no cambia.
-    assert enviada["transito"] == 54 and enviada["cantidad_final"] == 48
+    # Enviada: la OC lleva las 48 de la reposición normal de A1 y las 6 calzadas, todo en tránsito. La calzada suma 6 al
+    # tránsito y 6 al comprometido y se anulan: la posición queda en stock + 48 (IP = DD × días para agotar), que ya cubre el
+    # nivel objetivo, así que el motor no vuelve a pedir A1.
+    assert enviada["transito"] == 54 and enviada["cantidad_final"] == 0
+    assert round(enviada["dd"] * enviada["dias_para_agotar"], 6) == enviada["stock_fisico"] + 48
     datos = cuentas.cliente.get(f"/api/v1/sugerencias/{enviada['id']}", headers=cab).json()["datos_usados"]
     assert (datos["transito"], datos["comprometido"]) == (54, 6)
     dd_antes = enviada["dd"]
@@ -180,7 +183,7 @@ def test_compra_calzada_va_a_su_linea_compromete_al_enviarse_y_se_entrega(cuenta
     # El cliente se la llevó el día de la última venta cargada: esa venta pasa a especial y no infla la demanda normal.
     r = cuentas.cliente.post(
         f"/api/v1/compras-calzadas/{calzada['id']}/entregada",
-        json={"entregada_en": str(AYER)},
+        json={"fecha_entrega": str(AYER)},
         headers=_con_revision(cuentas, "compra_calzada", calzada["id"], cab),
     )
     assert r.status_code == 200 and r.json()["estado"] == "entregada", r.text

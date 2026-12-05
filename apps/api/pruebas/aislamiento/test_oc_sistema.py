@@ -60,7 +60,7 @@ async def _lote(entorno: EntornoC6, contexto: ContextoC7, **filtros: Any) -> lis
         return await formato_sistema.filas_de_lote(
             s,
             filtros.get("desde", INICIO),
-            HOY,
+            filtros.get("hasta", HOY),
             filtros.get("sucursal_id"),
             filtros.get("proveedor_id"),
             filtros.get("historial_desde"),
@@ -123,7 +123,13 @@ async def test_oc_para_tu_sistema_solo_de_su_empresa_y_sucursales(entorno_c6: En
     assert {f.numero_oc for f in await _lote(entorno_c6, a.contexto(), historial_desde=HOY - timedelta(days=90))} == {7, 8}
     assert {f.numero_oc for f in await _lote(entorno_c6, a.contexto(), sucursal_id=norte)} == {8}
     assert await _lote(entorno_c6, a.contexto(), proveedor_id=uuid4()) == []
-    assert await _lote(entorno_c6, a.contexto(), desde=HOY + timedelta(days=1)) == []
+    # Un rango de un solo día es válido (aquí, uno sin OC); uno invertido es un error de validación, no un lote vacío.
+    antes = INICIO - timedelta(days=1)
+    assert await _lote(entorno_c6, a.contexto(), desde=antes, hasta=antes) == []
+    assert {f.numero_oc for f in await _lote(entorno_c6, a.contexto(), desde=HOY)} == {7, 8, 12}
+    with pytest.raises(ErrorAbasto) as invertido:
+        await _lote(entorno_c6, a.contexto(), desde=HOY + timedelta(days=1))
+    assert invertido.value.detalle == {"motivo": "rango_invertido"}
 
     # Una sola OC: la importada sí se puede bajar; borrador y anulada no.
     assert [f.producto_codigo for f in (await _una(entorno_c6, a.contexto(), siete)).filas] == ["000123", "=1+1"]

@@ -94,7 +94,7 @@ class CalzadaEntrada(ModeloEntrada):
 
 
 class EntregaEntrada(ModeloEntrada):
-    entregada_en: date | None = None
+    fecha_entrega: date | None = None
 
 
 EstadoCalzada = Literal["pendiente", "en_orden", "entregada", "anulada"]
@@ -144,7 +144,7 @@ async def entregar_calzada(
     cuerpo: EntregaEntrada | None = None,
 ) -> calzadas.CompraCalzadaSalida:
     """«Marcar entregada»: deja de estar comprometida y la venta de ese día no cuenta como demanda normal."""
-    fecha = None if cuerpo is None else cuerpo.entregada_en
+    fecha = None if cuerpo is None else cuerpo.fecha_entrega
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         return await calzadas.marcar_entregada(sesion, calzada_id, revision, fecha)
 

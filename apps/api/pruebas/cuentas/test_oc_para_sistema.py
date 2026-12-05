@@ -209,6 +209,8 @@ def test_el_soporte_no_baja_y_una_oc_sola_cuenta_en_la_tasa(cuentas: Any) -> Non
         assert _bajar(cuentas, soporte, f"ordenes/{orden_id}/sistema").status_code == 403
         rango = {"desde": HOY.isoformat(), "hasta": HOY.isoformat()}
         assert _bajar(cuentas, soporte, "ordenes/sistema", **rango).status_code == 403
+        # Una empresa tiene un solo acceso de soporte abierto (uq_acceso_soporte_abierto): se cierra antes de abrir el otro.
+        cuentas.ejecutar("UPDATE abasto.acceso_soporte SET estado = 'revocado', terminado_en = now() WHERE id = %(a)s", a=acceso)
     assert _descargas(cuentas, empresa) == []
 
     cuentas.fijar_configuracion("tasa_exportaciones_por_hora", 1)
@@ -229,7 +231,9 @@ def test_si_el_archivo_falla_no_queda_una_descarga_en_la_auditoria(cuentas: Any,
         raise RuntimeError("archivo de prueba que falla")
 
     monkeypatch.setattr(formato_sistema, "archivo", falla)
-    assert _bajar(cuentas, cab, f"ordenes/{orden_id}/sistema", formato="xlsx").status_code == 500
+    # El cliente de pruebas relanza los errores no previstos; aquí se quiere ver el 500 que recibe la persona.
+    r = cuentas.cliente_sin_relanzar.get(f"/api/v1/ordenes/{orden_id}/sistema", params={"formato": "xlsx"}, headers=cab)
+    assert r.status_code == 500
     assert _descargas(cuentas, empresa) == []
     monkeypatch.undo()
     assert _bajar(cuentas, cab, f"ordenes/{orden_id}/sistema", formato="xlsx").status_code == 200

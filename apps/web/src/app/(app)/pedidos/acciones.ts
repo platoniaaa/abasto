@@ -34,8 +34,8 @@ export async function pedirProducto(_anterior: EstadoFormulario, datos: FormData
 export async function cambiarCalzada(id: string, revision: number, accion: "agregar-a-orden" | "entregada" | "anular", datos?: FormData) {
   const ok = { "agregar-a-orden": "Listo, la agregué a la orden.", entregada: "Listo, quedó entregada.", anular: "Anulaste la compra." }[accion];
   // «Marcar entregada» manda el día en que el cliente se la llevó: Abasto separa esa venta de la demanda normal.
-  const entregadaEn = accion === "entregada" ? String(datos?.get("entregada_en") ?? "").trim() : "";
-  const cuerpo = entregadaEn ? { entregada_en: entregadaEn } : undefined;
+  const fechaEntrega = accion === "entregada" ? String(datos?.get("fecha_entrega") ?? "").trim() : "";
+  const cuerpo = fechaEntrega ? { fecha_entrega: fechaEntrega } : undefined;
   volver("calzadas", await llamarApi(`/api/v1/compras-calzadas/${id}/${accion}`, { metodo: "POST", revision, cuerpo }), ok);
 }
 

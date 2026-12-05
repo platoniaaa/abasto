@@ -85,7 +85,7 @@ it("marcar entregada pide el día en que el cliente se la llevó, y aceptar deja
   respuestas([calzada], [PEDIDO]);
   const calzadas = await dibujar("calzadas");
   const fecha = calzadas.querySelector<HTMLInputElement>("#entrega-c9");
-  expect(fecha?.name).toBe("entregada_en");
+  expect(fecha?.name).toBe("fecha_entrega");
   expect(fecha?.required).toBe(true);
   expect(calzadas.querySelector('label[for="entrega-c9"]')?.textContent).toBe("Día en que el cliente se la llevó");
   const pedidos = await dibujar("sucursal");

@@ -495,7 +495,7 @@ class CompraCalzada(BloqueEmpresa, BloqueAutoriaEditable, Base):
         CheckConstraint("char_length(nota) <= 300", name="nota_largo"),
         CheckConstraint("estado IN ('pendiente', 'en_orden', 'entregada', 'anulada')", name="estado_valido"),
         CheckConstraint("estado <> 'en_orden' OR orden_compra_linea_id IS NOT NULL", name="linea_si_en_orden"),
-        CheckConstraint("(estado = 'entregada') = (entregada_en IS NOT NULL)", name="entregada_con_fecha"),
+        CheckConstraint("(estado = 'entregada') = (fecha_entrega IS NOT NULL)", name="entregada_con_fecha"),
         Index("ix_compra_calzada_empresa_id_estado", "empresa_id", "estado"),
         Index("ix_compra_calzada_empresa_id_orden_compra_linea_id", "empresa_id", "orden_compra_linea_id"),
         _INFO,
@@ -510,7 +510,7 @@ class CompraCalzada(BloqueEmpresa, BloqueAutoriaEditable, Base):
     necesita_para: Mapped[date]
     estado: Mapped[str] = mapped_column(Text, server_default=text("'pendiente'"))
     orden_compra_linea_id: Mapped[UUID | None]
-    entregada_en: Mapped[date | None]
+    fecha_entrega: Mapped[date | None]
     nota: Mapped[str | None] = mapped_column(Text)
 
 

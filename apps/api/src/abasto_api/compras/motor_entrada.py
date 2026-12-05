@@ -326,22 +326,22 @@ DIAS_DESPUES_DE_LA_ENTREGA: Final = 3
 
 class EntregaCalzada(NamedTuple):
     clave: tuple[str, str]
-    entregada_en: date
+    fecha_entrega: date
     cantidad: float
     registrada_en: date
     """El día en que se registró la calzada: el pedido del cliente ya estaba confirmado, así que la venta no es anterior."""
 
     def ventana(self) -> tuple[date, date]:
-        desde = max(self.registrada_en, self.entregada_en - timedelta(days=DIAS_ANTES_DE_LA_ENTREGA))
-        return min(desde, self.entregada_en), self.entregada_en + timedelta(days=DIAS_DESPUES_DE_LA_ENTREGA)
+        desde = max(self.registrada_en, self.fecha_entrega - timedelta(days=DIAS_ANTES_DE_LA_ENTREGA))
+        return min(desde, self.fecha_entrega), self.fecha_entrega + timedelta(days=DIAS_DESPUES_DE_LA_ENTREGA)
 
 
 async def _calzadas_entregadas(sesion: AsyncSession, desde: date, hasta: date) -> list[EntregaCalzada]:
     filas = await sesion.execute(
         text(
-            "SELECT producto_id, sucursal_id, entregada_en, cantidad, "
+            "SELECT producto_id, sucursal_id, fecha_entrega, cantidad, "
             "CAST(creado_en AT TIME ZONE 'America/Santiago' AS date) AS registrada_en FROM abasto.compra_calzada "
-            "WHERE estado = 'entregada' AND entregada_en BETWEEN :desde AND :hasta ORDER BY entregada_en, id"
+            "WHERE estado = 'entregada' AND fecha_entrega BETWEEN :desde AND :hasta ORDER BY fecha_entrega, id"
         ),
         # Una entrega marcada después de los últimos datos cuenta igual: su venta puede estar en días ya cargados.
         {
@@ -350,7 +350,7 @@ async def _calzadas_entregadas(sesion: AsyncSession, desde: date, hasta: date) -
         },
     )
     return [
-        EntregaCalzada((str(f.producto_id), str(f.sucursal_id)), f.entregada_en, float(f.cantidad), f.registrada_en)
+        EntregaCalzada((str(f.producto_id), str(f.sucursal_id)), f.fecha_entrega, float(f.cantidad), f.registrada_en)
         for f in filas
     ]
 
@@ -374,7 +374,7 @@ def separar_ventas_calzadas(
         desde, hasta = entrega.ventana()
         dias = sorted(
             (d for d in base if desde <= d <= hasta and base[d] > 0),
-            key=lambda d: (-base[d], abs((d - entrega.entregada_en).days), d),
+            key=lambda d: (-base[d], abs((d - entrega.fecha_entrega).days), d),
         )
         falta = entrega.cantidad
         especiales = par.setdefault("especial", {})

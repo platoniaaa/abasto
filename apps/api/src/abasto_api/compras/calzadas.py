@@ -43,7 +43,7 @@ class CompraCalzadaSalida(BaseModel):
     estado: str
     estado_texto: str
     nota: str | None
-    entregada_en: date | None
+    fecha_entrega: date | None
     orden_compra_id: UUID | None
     orden_numero: int | None
     orden_estado: str | None
@@ -52,7 +52,7 @@ class CompraCalzadaSalida(BaseModel):
 
 _LISTA: Final = """
     SELECT cc.id, cc.revision, cc.producto_id, p.codigo, p.descripcion, cc.sucursal_id, s.nombre AS sucursal, cc.cantidad,
-           cc.referencia_cliente, cc.necesita_para, cc.estado, cc.nota, cc.entregada_en,
+           cc.referencia_cliente, cc.necesita_para, cc.estado, cc.nota, cc.fecha_entrega,
            o.id AS orden_compra_id, o.numero AS orden_numero, o.estado AS orden_estado
       FROM abasto.compra_calzada cc
       JOIN abasto.producto p ON p.id = cc.producto_id
@@ -175,7 +175,7 @@ async def agregar_a_orden(sesion: AsyncSession, calzada_id: UUID, revision: int)
     return await ver(sesion, calzada_id, aviso)
 
 
-async def _sacar_del_borrador(sesion: AsyncSession, fila: Any, hacia: str, entregada_en: date | None = None) -> None:
+async def _sacar_del_borrador(sesion: AsyncSession, fila: Any, hacia: str, fecha_entrega: date | None = None) -> None:
     """Pasa la calzada a `hacia`; si su línea está en una orden que aún se edita, la suelta y le resta su cantidad.
 
     En una orden ya enviada la línea es historia de la orden y se conserva el enlace.
@@ -198,11 +198,11 @@ async def _sacar_del_borrador(sesion: AsyncSession, fila: Any, hacia: str, entre
     # Un solo UPDATE: el CHECK pide la fecha de entrega junto con el estado `entregada`.
     await sesion.execute(
         text(
-            "UPDATE abasto.compra_calzada SET estado = :e, entregada_en = :f"
+            "UPDATE abasto.compra_calzada SET estado = :e, fecha_entrega = :f"
             + (", orden_compra_linea_id = NULL" if soltar else "")
             + " WHERE id = :id"
         ),
-        {"e": hacia, "f": entregada_en, "id": fila.id},
+        {"e": hacia, "f": fecha_entrega, "id": fila.id},
     )
     if soltar:
         await lineas_especiales.restar_de_la_linea(sesion, linea, Decimal(fila.cantidad))
@@ -216,7 +216,7 @@ async def marcar_entregada(
     fila = await _bloquear(sesion, calzada_id, revision)
     if fila.estado != "en_orden":
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Solo se entrega una compra que está en una orden.")
-    await _sacar_del_borrador(sesion, fila, "entregada", entregada_en=fecha or hoy())
+    await _sacar_del_borrador(sesion, fila, "entregada", fecha_entrega=fecha or hoy())
     return await ver(sesion, calzada_id)
 
 

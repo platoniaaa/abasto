@@ -121,6 +121,7 @@ TABLAS_EXPORTADAS: Final[tuple[TablaExportada, ...]] = (
     TablaExportada("orden_compra_linea"),
     TablaExportada("recepcion"),
     TablaExportada("recepcion_linea"),
+    TablaExportada("orden_compra_pregunta_recepcion", archivo="preguntas_de_recepcion"),
     TablaExportada("compra_calzada"),
     TablaExportada("solicitud_sucursal"),
     TablaExportada("traslado"),

@@ -111,7 +111,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
                       {c.estado === "en_orden" && (
                         <form className="acciones-fila" action={cambiarCalzada.bind(null, c.id, c.revision, "entregada")}>
                           <label htmlFor={`entrega-${c.id}`}>{TEXTOS.diaEntrega}</label>
-                          <input id={`entrega-${c.id}`} name="entregada_en" type="date" required defaultValue={hoySantiago()} max={hoySantiago()} />
+                          <input id={`entrega-${c.id}`} name="fecha_entrega" type="date" required defaultValue={hoySantiago()} max={hoySantiago()} />
                           <button className="btn sec2 peq" type="submit">Marcar entregada</button>
                         </form>
                       )}

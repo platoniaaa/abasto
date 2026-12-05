@@ -89,7 +89,7 @@ def upgrade() -> None:
             necesita_para date NOT NULL,
             estado text NOT NULL DEFAULT 'pendiente',
             orden_compra_linea_id uuid,
-            entregada_en date,
+            fecha_entrega date,
             nota text,
             creado_en timestamptz NOT NULL DEFAULT now(),
             creado_por uuid DEFAULT app.usuario_actual(),
@@ -109,7 +109,7 @@ def upgrade() -> None:
             CONSTRAINT ck_compra_calzada_nota_largo CHECK (char_length(nota) <= 300),
             CONSTRAINT ck_compra_calzada_estado_valido CHECK (estado IN ('pendiente', 'en_orden', 'entregada', 'anulada')),
             CONSTRAINT ck_compra_calzada_linea_si_en_orden CHECK (estado <> 'en_orden' OR orden_compra_linea_id IS NOT NULL),
-            CONSTRAINT ck_compra_calzada_entregada_con_fecha CHECK ((estado = 'entregada') = (entregada_en IS NOT NULL))
+            CONSTRAINT ck_compra_calzada_entregada_con_fecha CHECK ((estado = 'entregada') = (fecha_entrega IS NOT NULL))
         )
         """
     )

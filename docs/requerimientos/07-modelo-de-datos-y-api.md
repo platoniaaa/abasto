@@ -1569,7 +1569,7 @@ Una compra contra un pedido confirmado de un cliente (04 RF-COM-030). Va a la OC
 | `necesita_para` | `date` | no | Fecha en que el cliente lo necesita |
 | `estado` | `text` | no | Defecto `pendiente`. Enum: `pendiente` (por agregar a la OC), `en_orden`, `entregada`, `anulada`. Máquina: `pendiente` → `en_orden` \| `anulada`; `en_orden` → `pendiente` \| `entregada` \| `anulada` |
 | `orden_compra_linea_id` | `uuid` | sí | FK `orden_compra_linea`. CHECK no nulo en `en_orden`. Sin acción al borrar: la API suelta la calzada (vuelve a `pendiente`) antes de quitar la línea |
-| `entregada_en` | `date` | sí | CHECK no nulo si y solo si `estado = 'entregada'`. La venta de ese día se separa como especial (03 RF-MOT-020) |
+| `fecha_entrega` | `date` | sí | CHECK no nulo si y solo si `estado = 'entregada'`. La venta de ese día se separa como especial (03 RF-MOT-020) |
 | `nota` | `text` | sí | ≤ 300 caracteres |
 
 Índices: `(empresa_id, estado)`, `(empresa_id, orden_compra_linea_id)`.
@@ -2962,7 +2962,7 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/no-reponer/{politica_id}/deshacer` | A, C, S-E | — | — | 204 | — |
 | `GET /api/v1/compras-calzadas` | A, C, E, S-L | — | Filtro `estado` | Lista | — |
 | `POST /api/v1/compras-calzadas` | A, C, S-E | — | `producto_id`, `sucursal_id`, `cantidad`, `referencia_cliente`, `necesita_para`, `nota` | 201 con la calzada y su `aviso` | Idem |
-| `POST /api/v1/compras-calzadas/{id}/agregar-a-orden`, `/entregada`, `/anular` | A, C, S-E | — | `entregada_en` (opcional, en `entregada`) | 200 con la calzada | Rev |
+| `POST /api/v1/compras-calzadas/{id}/agregar-a-orden`, `/entregada`, `/anular` | A, C, S-E | — | `fecha_entrega` (opcional, en `entregada`) | 200 con la calzada | Rev |
 | `GET /api/v1/solicitudes-sucursal` | A, C, E, S-L | — | Filtro `estado` | Lista (el Encargado, sus sucursales) | — |
 | `POST /api/v1/solicitudes-sucursal` | A, C, E, S-E | — | `sucursal_id`, `producto_id` o `texto_producto`, `cantidad`, `motivo` | 201; aviso `solicitud.creada` | Idem |
 | `POST /api/v1/solicitudes-sucursal/{id}/resolver` | A, C, S-E | — | `decision`, `cantidad`, `respuesta` | 200; aviso `solicitud.resuelta` | Rev |

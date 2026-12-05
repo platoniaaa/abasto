@@ -5444,12 +5444,12 @@ export interface components {
             codigo: string;
             /** Descripcion */
             descripcion: string | null;
-            /** Entregada En */
-            entregada_en: string | null;
             /** Estado */
             estado: string;
             /** Estado Texto */
             estado_texto: string;
+            /** Fecha Entrega */
+            fecha_entrega: string | null;
             /**
              * Id
              * Format: uuid
@@ -6301,8 +6301,8 @@ export interface components {
         };
         /** EntregaEntrada */
         EntregaEntrada: {
-            /** Entregada En */
-            entregada_en?: string | null;
+            /** Fecha Entrega */
+            fecha_entrega?: string | null;
         };
         /** EnvioSalida */
         EnvioSalida: {
