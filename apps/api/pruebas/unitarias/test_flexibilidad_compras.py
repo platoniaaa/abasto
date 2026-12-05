@@ -10,7 +10,12 @@ from uuid import uuid4
 import pytest
 
 from abasto_api.compras.indicadores_04 import LineaEnviada, adherencia
-from abasto_api.compras.motor_entrada import fecha_de_vigencia, politicas_vigentes, separar_ventas_calzadas
+from abasto_api.compras.motor_entrada import (
+    EntregaCalzada,
+    fecha_de_vigencia,
+    politicas_vigentes,
+    separar_ventas_calzadas,
+)
 from abasto_api.compras.no_reponer import marca_de, motivo_de_la_regla, texto_aviso_sucursales
 from abasto_api.compras.servicio import agrupar_por_producto, sobre_el_doble
 from abasto_api.compras.solicitudes import TEXTO_OTRA_SUCURSAL, exigir_sucursal_permitida
@@ -44,7 +49,7 @@ def test_el_aviso_de_las_sucursales_donde_manda_otra_regla() -> None:
         "En Centro manda otra regla de este producto: ahí Abasto lo sigue reponiendo. Cámbiala en Configuración > Reglas o"
         " marca No reponer en esa sucursal."
     )
-    assert texto_aviso_sucursales(["Centro", "Norte", "Sur"]).startswith("En Centro, Norte y Sur mandan otras reglas")
+    assert (texto_aviso_sucursales(["Centro", "Norte", "Sur"]) or "").startswith("En Centro, Norte y Sur mandan otras reglas")
 
 
 @pytest.mark.parametrize(
@@ -87,10 +92,34 @@ def test_la_venta_del_dia_de_entrega_pasa_a_especial_con_tope_en_la_venta() -> N
         a: {"base": {dia: 10.0, otro_dia: 4.0}},
         b: {"base": {dia: 3.0}, "especial": {dia: 1.0}},
     }
-    separar_ventas_calzadas(ventas, [(a, dia, 6.0), (b, dia, 5.0), (("P9", "S1"), dia, 2.0), (a, date(2026, 12, 3), 1.0)])
+    entregas = [
+        EntregaCalzada(a, dia, 6.0, dia),
+        EntregaCalzada(b, dia, 5.0, dia),
+        EntregaCalzada(("P9", "S1"), dia, 2.0, dia),
+    ]
+    separar_ventas_calzadas(ventas, entregas)
     assert ventas[a] == {"base": {dia: 4.0, otro_dia: 4.0}, "especial": {dia: 6.0}}
-    # Se entregaron 5 pero ese día solo hubo 3 de venta base: se mueven 3 y el día queda sin venta base.
+    # Se entregaron 5 pero en la ventana solo hubo 3 de venta base: se mueven 3 y el día queda sin venta base.
     assert ventas[b] == {"base": {}, "especial": {dia: 4.0}}
+
+
+def test_la_venta_de_la_calzada_se_busca_en_los_dias_cercanos_a_la_entrega() -> None:
+    """El cliente pagó (y se facturó) el 01-12 y la entrega se marcó el 05-12: se mueve el pico del 01-12, no la venta normal."""
+    par = ("P1", "S1")
+    ventas = {par: {"base": {date(2026, 12, d): v for d, v in [(1, 52.0), (2, 3.0), (3, 2.0), (4, 3.0), (5, 2.0)]}}}
+    separar_ventas_calzadas(ventas, [EntregaCalzada(par, date(2026, 12, 5), 50.0, date(2026, 11, 28))])
+    assert ventas[par]["especial"] == {date(2026, 12, 1): 50.0}
+    assert ventas[par]["base"] == {date(2026, 12, d): v for d, v in [(1, 2.0), (2, 3.0), (3, 2.0), (4, 3.0), (5, 2.0)]}
+
+
+def test_la_ventana_no_va_antes_de_registrar_la_calzada_ni_mas_alla_de_tres_dias_despues() -> None:
+    par = ("P1", "S1")
+    antes, registro, entrega, lejos = date(2026, 11, 20), date(2026, 12, 1), date(2026, 12, 3), date(2026, 12, 7)
+    ventas = {par: {"base": {antes: 40.0, registro: 4.0, date(2026, 12, 6): 5.0, lejos: 30.0}}}
+    separar_ventas_calzadas(ventas, [EntregaCalzada(par, entrega, 20.0, registro)])
+    # Solo cuentan el 01-12 (registro) y el 06-12 (3 días después): 9 de las 20.
+    assert ventas[par]["especial"] == {date(2026, 12, 6): 5.0, registro: 4.0}
+    assert ventas[par]["base"] == {antes: 40.0, lejos: 30.0}
 
 
 # ----------------------------------------------------------------------------------------------- comprar más de lo sugerido

@@ -13,7 +13,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Final, NamedTuple
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -318,40 +318,79 @@ async def _comprometidos_calzados(sesion: AsyncSession) -> dict[tuple[str, str],
     return {(str(f.producto_id), str(f.sucursal_id)): float(f.cantidad) for f in filas}
 
 
-async def _calzadas_entregadas(sesion: AsyncSession, desde: date, hasta: date) -> list[tuple[tuple[str, str], date, float]]:
+DIAS_ANTES_DE_LA_ENTREGA: Final = 60
+"""Hasta cuántos días antes de la entrega se busca la venta de una calzada (nunca antes de registrarla)."""
+DIAS_DESPUES_DE_LA_ENTREGA: Final = 3
+"""La boleta o la factura puede quedar registrada unos días después de que el cliente retiró."""
+
+
+class EntregaCalzada(NamedTuple):
+    clave: tuple[str, str]
+    entregada_en: date
+    cantidad: float
+    registrada_en: date
+    """El día en que se registró la calzada: el pedido del cliente ya estaba confirmado, así que la venta no es anterior."""
+
+    def ventana(self) -> tuple[date, date]:
+        desde = max(self.registrada_en, self.entregada_en - timedelta(days=DIAS_ANTES_DE_LA_ENTREGA))
+        return min(desde, self.entregada_en), self.entregada_en + timedelta(days=DIAS_DESPUES_DE_LA_ENTREGA)
+
+
+async def _calzadas_entregadas(sesion: AsyncSession, desde: date, hasta: date) -> list[EntregaCalzada]:
     filas = await sesion.execute(
         text(
-            "SELECT producto_id, sucursal_id, entregada_en, sum(cantidad) AS cantidad FROM abasto.compra_calzada "
-            "WHERE estado = 'entregada' AND entregada_en BETWEEN :desde AND :hasta GROUP BY 1, 2, 3"
+            "SELECT producto_id, sucursal_id, entregada_en, cantidad, "
+            "CAST(creado_en AT TIME ZONE 'America/Santiago' AS date) AS registrada_en FROM abasto.compra_calzada "
+            "WHERE estado = 'entregada' AND entregada_en BETWEEN :desde AND :hasta ORDER BY entregada_en, id"
         ),
-        {"desde": desde, "hasta": hasta},
+        # Una entrega marcada después de los últimos datos cuenta igual: su venta puede estar en días ya cargados.
+        {
+            "desde": desde - timedelta(days=DIAS_DESPUES_DE_LA_ENTREGA),
+            "hasta": hasta + timedelta(days=DIAS_ANTES_DE_LA_ENTREGA),
+        },
     )
-    return [((str(f.producto_id), str(f.sucursal_id)), f.entregada_en, float(f.cantidad)) for f in filas]
+    return [
+        EntregaCalzada((str(f.producto_id), str(f.sucursal_id)), f.entregada_en, float(f.cantidad), f.registrada_en)
+        for f in filas
+    ]
 
 
 def separar_ventas_calzadas(
-    ventas: Mapping[tuple[str, str], dict[str, dict[date, float]]], entregas: Sequence[tuple[tuple[str, str], date, float]]
+    ventas: Mapping[tuple[str, str], dict[str, dict[date, float]]], entregas: Sequence[EntregaCalzada]
 ) -> None:
-    """La venta del día en que se entregó una compra calzada es del cliente que la encargó, no demanda normal.
+    """La venta de una compra calzada es del cliente que la encargó, no demanda normal: pasa a ventas especiales.
 
-    Mueve mín(cantidad entregada, venta base del día) de las ventas base a las especiales del par. Se calcula al leer, así
-    sobrevive a una recarga de ventas.
+    La venta no siempre cae el día en que se marcó la entrega (el cliente paga al confirmar, o la entrega se marca días
+    después; con ventas mensuales llega repartida en el mes). Se busca en la ventana de la entrega (desde que se registró la
+    calzada, hasta 60 días antes, y hasta 3 días después) y se mueven en total mín(cantidad entregada, venta base de la
+    ventana), primero de los días con más venta base (el pedido del cliente es el pico) y, a igual venta, del más cercano a
+    la entrega. Se calcula al leer, así sobrevive a una recarga de ventas.
     """
-    for clave, dia, cantidad in entregas:
-        par = ventas.get(clave)
+    for entrega in entregas:
+        par = ventas.get(entrega.clave)
         if par is None:
             continue
         base = par.get("base", {})
-        mover = min(cantidad, base.get(dia, 0.0))
-        if mover <= 0:
-            continue
-        resto = base[dia] - mover
-        if resto > 0:
-            base[dia] = resto
-        else:
-            del base[dia]
+        desde, hasta = entrega.ventana()
+        dias = sorted(
+            (d for d in base if desde <= d <= hasta and base[d] > 0),
+            key=lambda d: (-base[d], abs((d - entrega.entregada_en).days), d),
+        )
+        falta = entrega.cantidad
         especiales = par.setdefault("especial", {})
-        especiales[dia] = especiales.get(dia, 0.0) + mover
+        for dia in dias:
+            if falta <= 0:
+                break
+            mover = min(falta, base[dia])
+            falta -= mover
+            resto = base[dia] - mover
+            if resto > 0:
+                base[dia] = resto
+            else:
+                del base[dia]
+            especiales[dia] = especiales.get(dia, 0.0) + mover
+        if not especiales:
+            del par["especial"]
 
 
 async def _equivalencias(sesion: AsyncSession) -> list[Equivalencia]:
