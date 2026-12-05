@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { Aviso } from "../../../../componentes/Aviso";
 import { llamarApi } from "../../../../lib/api";
+import { tomarAviso } from "../../../../lib/aviso_pagina";
 import { puedo } from "../../../../lib/rol";
 import { guardarProducto } from "../acciones";
 import { type Producto, type ProveedorDeLista, textoEstado, valoresDeProducto } from "../catalogo";
@@ -15,14 +16,9 @@ import { type MarcaNoReponer, NoReponer } from "./NoReponer";
 export const metadata: Metadata = { title: "Producto" };
 
 /** Un producto: sus datos y su proveedor principal, para cambiarlos con la revisión que vio la persona. */
-export default async function FichaProducto({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<{ ok?: string; plan?: string; error?: string }>;
-}) {
-  const [{ id }, { ok, plan, error }] = await Promise.all([params, searchParams]);
+export default async function FichaProducto({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { ok, plan, error } = await tomarAviso(`/productos/${id}`); // lo deja la acción en una cookie, nunca la dirección
   const [r, editar, proveedores, marcas, sucursales, marcarNoReponer] = await Promise.all([
     llamarApi<Producto>(`/api/v1/productos/${id}`),
     puedo("productos.editar"),

@@ -12,7 +12,8 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT:${ruta}`);
   },
 }));
-vi.mock("next/headers", () => ({ cookies: async () => new Map() }));
+const ruta_pedida = vi.hoisted(() => ({ valor: null as string | null }));
+vi.mock("next/headers", () => ({ cookies: async () => new Map(), headers: async () => ({ get: () => ruta_pedida.valor }) }));
 const sesion = vi.hoisted(() => ({ actual: { nombre: "Ana", esSuperAdmin: false, empresaActivaId: "e1", segundaClave: true } as unknown }));
 vi.mock("../../lib/auth/sesion", () => ({ sesionActual: async () => sesion.actual }));
 vi.mock("../../lib/api", () => ({
@@ -78,6 +79,20 @@ it("al abrir la app con sesión, la pantalla azul de carga cubre el marco mientr
 it("con una cookie vieja (sin sesión válida) el layout redirige a /entrar antes de abrir el Suspense: nunca llega a armar la pantalla de carga", async () => {
   sesion.actual = null;
   await expect(LayoutFlujo({ children: null })).rejects.toThrow("REDIRECT:/entrar");
+});
+
+it("sin sesión, un enlace del correo guarda su ruta para volver después de entrar; cualquier otra ruta, no", async () => {
+  sesion.actual = null;
+  const token = "t".repeat(40);
+  for (const ruta of ["aprobar", "ahora-no", "ajustar"]) {
+    ruta_pedida.valor = `/${ruta}/${token}`;
+    await expect(LayoutFlujo({ children: null })).rejects.toThrow(`REDIRECT:/entrar/volver?a=${encodeURIComponent(`/${ruta}/${token}`)}`);
+  }
+  for (const ajena of ["//malo.example/aprobar/" + token, "/inicio", "/aprobar/../../x", "https://malo.example/aprobar/" + token]) {
+    ruta_pedida.valor = ajena;
+    await expect(LayoutFlujo({ children: null })).rejects.toThrow("REDIRECT:/entrar");
+  }
+  ruta_pedida.valor = null;
 });
 
 it("sin empresa activa o con términos pendientes, también redirige antes del Suspense", async () => {

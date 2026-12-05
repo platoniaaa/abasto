@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { Aviso } from "../../../../componentes/Aviso";
 import { llamarApi } from "../../../../lib/api";
+import { tomarAviso } from "../../../../lib/aviso_pagina";
 
 import { responderAhoraNo } from "../../abastin/acciones";
 import { FormAhoraNo } from "../../abastin/Preguntas";
@@ -22,15 +23,9 @@ function Volver() {
   );
 }
 
-export default async function AhoraNoPorEnlace({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ token: string }>;
-  searchParams: Promise<{ error?: string; ok?: string }>;
-}) {
+export default async function AhoraNoPorEnlace({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const { error, ok } = await searchParams;
+  const { error, ok } = await tomarAviso(`/ahora-no/${token}`); // lo deja la acción en una cookie, nunca la dirección
   if (ok) {
     return (
       <>

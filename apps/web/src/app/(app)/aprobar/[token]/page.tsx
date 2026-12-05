@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { Aviso } from "../../../../componentes/Aviso";
 import { llamarApi } from "../../../../lib/api";
+import { tomarAviso } from "../../../../lib/aviso_pagina";
 import { textoBotonAprobar } from "../../../../lib/planes";
 import { planIncluye, puedo } from "../../../../lib/rol";
 
@@ -23,10 +24,11 @@ export default async function AprobarPorEnlace({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ error?: string; ok?: string; canal?: string }>;
+  searchParams: Promise<{ canal?: string }>;
 }) {
   const { token } = await params;
-  const { error, ok, canal } = await searchParams;
+  const { canal } = await searchParams;
+  const { error, ok } = await tomarAviso(`/aprobar/${token}`); // lo deja la acción en una cookie, nunca la dirección
   const via = canal === "whatsapp" ? "whatsapp" : "correo";
   const destino = `/aprobar/${token}`;
   if (ok) {

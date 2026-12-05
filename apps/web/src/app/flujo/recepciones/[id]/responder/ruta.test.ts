@@ -9,10 +9,11 @@ vi.mock("../../../../../lib/api", () => ({ llamarApi: dobles.llamarApi }));
 import { POST } from "./route";
 
 const CLAVE = "0b0c3a52-6d8e-4c35-9a1f-2f3e4d5c6b7a";
-const params = { params: Promise.resolve({ id: "oc-1" }) };
+const OC = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+const params = { params: Promise.resolve({ id: OC }) };
 
 function pedir(cuerpo: unknown, origen: string | null = URL_WEB): Request {
-  return new Request(`${URL_WEB}/flujo/recepciones/oc-1/responder`, {
+  return new Request(`${URL_WEB}/flujo/recepciones/${OC}/responder`, {
     method: "POST",
     body: JSON.stringify(cuerpo),
     headers: { "Content-Type": "application/json", ...(origen ? { Origin: origen } : {}) },
@@ -21,6 +22,14 @@ function pedir(cuerpo: unknown, origen: string | null = URL_WEB): Request {
 
 describe("04 RF-COM-035 · los botones de la tarjeta «¿Llegó el pedido?» del chat", () => {
   beforeEach(() => vi.resetAllMocks());
+
+  it("un id que no es un UUID no llega a la API: no se pega a su dirección", async () => {
+    for (const id of ["..", "oc-1", "x/../../abastin/propuestas/y/aprobar", "x?a=b", ""]) {
+      const r = await POST(pedir({ revision: 3, respuesta: "completo" }), { params: Promise.resolve({ id }) });
+      expect(r.status).toBe(404);
+    }
+    expect(dobles.llamarApi).not.toHaveBeenCalled();
+  });
 
   it("rechaza otro origen sin llamar a la API", async () => {
     expect((await POST(pedir({ revision: 3, respuesta: "completo" }, "https://malo.example"), params)).status).toBe(403);
@@ -72,7 +81,7 @@ describe("04 RF-COM-035 · los botones de la tarjeta «¿Llegó el pedido?» del
     dobles.llamarApi.mockResolvedValue({ ok: true, estado: 200, datos, cabeceras: new Headers() });
     const r = await POST(pedir({ revision: 3, respuesta: "completo", clave: CLAVE }), params);
     expect(await r.json()).toEqual(datos);
-    expect(dobles.llamarApi).toHaveBeenCalledWith("/api/v1/ordenes/oc-1/pregunta-recepcion", {
+    expect(dobles.llamarApi).toHaveBeenCalledWith(`/api/v1/ordenes/${OC}/pregunta-recepcion`, {
       metodo: "POST",
       cuerpo: { respuesta: "completo", canal: "chat" },
       revision: 3,

@@ -39,8 +39,10 @@ export function hoySantiago(): string {
 }
 
 /** Mañana en Santiago: la fecha nueva de «No ha llegado» tiene que ser posterior a hoy. */
-export function mananaSantiago(): string {
-  return new Date(Date.now() + 86_400_000).toLocaleDateString("sv-SE", { timeZone: "America/Santiago" });
+export function mananaSantiago(ahora: number = Date.now()): string {
+  // Un día de calendario, no 24 horas: el día del cambio de hora en Chile dura 23 o 25.
+  const [anio, mes, dia] = new Date(ahora).toLocaleDateString("sv-SE", { timeZone: "America/Santiago" }).split("-").map(Number);
+  return new Date(Date.UTC(anio, mes - 1, dia + 1)).toISOString().slice(0, 10);
 }
 
 export function textoAlertaFija(dias: number): string {

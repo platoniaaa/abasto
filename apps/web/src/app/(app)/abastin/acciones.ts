@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
+import { dejarAviso } from "../../../lib/aviso_pagina";
 import { verificarCodigoDeLaSesion } from "../../../lib/auth/codigo_sesion";
 
 import { type RespuestaPregunta, TEXTO_ELIGE_CANAL } from "./companero";
@@ -18,6 +19,12 @@ function volver(r: Resultado, ok: string, destino = "/abastin"): never {
   const separador = destino.includes("?") ? "&" : "?";
   if (!r.ok) redirect(`${destino}${separador}error=${encodeURIComponent(r.error.campos?.[0]?.mensaje ?? r.error.mensaje)}`);
   redirect(`${destino}${separador}ok=${encodeURIComponent(ok)}`);
+}
+
+/** Para las páginas de enlace (`/aprobar/<token>`, `/ahora-no/<token>`): el aviso va en una cookie, no en la dirección. */
+async function volverConAviso(r: Resultado, ok: string, ruta: string): Promise<never> {
+  await dejarAviso(ruta, r.ok ? { ok } : { error: r.error.campos?.[0]?.mensaje ?? r.error.mensaje });
+  redirect(ruta);
 }
 
 export async function revisarAhora(destino: string) {
@@ -121,7 +128,7 @@ export async function responderEnlace(
     metodo: "POST",
     cuerpo: { token, respuesta, canal, confirmacion: respuesta === "dale" ? "dale" : null, ...(respuesta === "no" ? motivoDe(datos) : {}) },
   });
-  volver(r, r.ok ? r.datos.mensaje : "", destino);
+  await volverConAviso(r, r.ok ? r.datos.mensaje : "", destino);
 }
 
 /** La respuesta a «¿Envío la orden a X por $Y?» (05 RF-ABA-152). «Dale» manda la marca que solo pone este botón. */
@@ -141,7 +148,15 @@ export async function responderAhoraNo(token: string, datos: FormData) {
     metodo: "POST",
     cuerpo: { token, ...motivoDe(datos) },
   });
-  volver(r, r.ok ? r.datos.mensaje : "", `/ahora-no/${token}`);
+  await volverConAviso(r, r.ok ? r.datos.mensaje : "", `/ahora-no/${token}`);
+}
+
+/** «Quiero ajustarla» desde el correo: solo el botón de la página anota la respuesta y gasta el enlace; abrirla no hace nada. */
+export async function ajustarPorEnlace(token: string) {
+  const r = await llamarApi<{ orden_id: string }>("/api/v1/abastin/ajustar/responder", { metodo: "POST", cuerpo: { token } });
+  if (r.ok) redirect(`/ordenes/${r.datos.orden_id}`);
+  await dejarAviso(`/ajustar/${token}`, { error: r.error.campos?.[0]?.mensaje ?? r.error.mensaje });
+  redirect(`/ajustar/${token}`);
 }
 
 /** El Administrador elige al encargado de compras y su reemplazo (05 RF-ABA-150). Pide confirmar que eres tú. */

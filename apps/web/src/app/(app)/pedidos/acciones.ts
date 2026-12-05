@@ -7,28 +7,32 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
+import { dejarAviso } from "../../../lib/aviso_pagina";
 import { type EstadoFormulario, TEXTOS, cuerpoCalzada, cuerpoPedido, textoDeError, valoresDe } from "./textos";
 
 const RUTA = "/pedidos";
 
-function volver(pestana: string, r: { ok: true } | { ok: false; error: { mensaje: string; campos?: { mensaje: string }[] } }, ok: string): never {
-  const consulta = new URLSearchParams({ pestana });
-  consulta.set(r.ok ? "ok" : "error", r.ok ? ok : textoDeError(r.error));
-  redirect(`${RUTA}?${consulta.toString()}`);
+async function volver(
+  pestana: string,
+  r: { ok: true } | { ok: false; error: { mensaje: string; campos?: { mensaje: string }[] } },
+  ok: string,
+): Promise<never> {
+  await dejarAviso(RUTA, r.ok ? { ok } : { error: textoDeError(r.error) });
+  redirect(`${RUTA}?${new URLSearchParams({ pestana }).toString()}`);
 }
 
 export async function crearCalzada(_anterior: EstadoFormulario, datos: FormData): Promise<EstadoFormulario> {
   const clave = String(datos.get("clave") ?? "") || randomUUID();
   const r = await llamarApi<{ aviso: string | null }>("/api/v1/compras-calzadas", { metodo: "POST", cuerpo: cuerpoCalzada(datos), idempotencia: clave });
   if (!r.ok) return { error: textoDeError(r.error), valores: valoresDe(datos), clave: randomUUID() };
-  volver("calzadas", r, r.datos.aviso ?? "Listo, quedó en el borrador de la orden de su proveedor.");
+  return volver("calzadas", r, r.datos.aviso ?? "Listo, quedó en el borrador de la orden de su proveedor.");
 }
 
 export async function pedirProducto(_anterior: EstadoFormulario, datos: FormData): Promise<EstadoFormulario> {
   const clave = String(datos.get("clave") ?? "") || randomUUID();
   const r = await llamarApi("/api/v1/solicitudes-sucursal", { metodo: "POST", cuerpo: cuerpoPedido(datos), idempotencia: clave });
   if (!r.ok) return { error: textoDeError(r.error), valores: valoresDe(datos), clave: randomUUID() };
-  volver("sucursal", r, TEXTOS.pedidoEnviado);
+  return volver("sucursal", r, TEXTOS.pedidoEnviado);
 }
 
 export async function cambiarCalzada(id: string, revision: number, accion: "agregar-a-orden" | "entregada" | "anular", datos?: FormData) {
@@ -36,7 +40,7 @@ export async function cambiarCalzada(id: string, revision: number, accion: "agre
   // «Marcar entregada» manda el día en que el cliente se la llevó: Abasto separa esa venta de la demanda normal.
   const fechaEntrega = accion === "entregada" ? String(datos?.get("fecha_entrega") ?? "").trim() : "";
   const cuerpo = fechaEntrega ? { fecha_entrega: fechaEntrega } : undefined;
-  volver("calzadas", await llamarApi(`/api/v1/compras-calzadas/${id}/${accion}`, { metodo: "POST", revision, cuerpo }), ok);
+  return volver("calzadas", await llamarApi(`/api/v1/compras-calzadas/${id}/${accion}`, { metodo: "POST", revision, cuerpo }), ok);
 }
 
 /** Busca en todo el catálogo (no solo en los primeros productos) para los formularios de Pedidos. */
@@ -54,5 +58,5 @@ export async function resolverPedido(id: string, revision: number, decision: "ac
   const cantidad = String(datos.get("cantidad") ?? "").trim();
   const cuerpo = decision === "rechazar" ? { decision, respuesta } : { decision, ...(cantidad ? { cantidad } : {}) };
   const ok = decision === "aceptar" ? "Aceptaste el pedido. Le avisamos a la sucursal." : "Rechazaste el pedido. Le contamos a la sucursal por qué.";
-  volver("sucursal", await llamarApi(`/api/v1/solicitudes-sucursal/${id}/resolver`, { metodo: "POST", cuerpo, revision }), ok);
+  return volver("sucursal", await llamarApi(`/api/v1/solicitudes-sucursal/${id}/resolver`, { metodo: "POST", cuerpo, revision }), ok);
 }

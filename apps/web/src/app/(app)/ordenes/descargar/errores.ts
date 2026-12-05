@@ -8,6 +8,8 @@ export const TEXTO_DE_ERROR = {
   demasiadas: "Son demasiadas órdenes para un solo archivo. Elige un rango de fechas más corto.",
   sin_ordenes: "No hay órdenes aprobadas en ese rango.",
   sin_ordenes_sucursales: "No hay órdenes aprobadas en ese rango (solo se buscan las de tus sucursales).",
+  sin_permiso: "Tu rol no puede descargar órdenes para tu sistema.",
+  no_encontrada: "No encontré esa orden.",
   limite: "Llegaste al máximo de descargas por hora. Inténtalo de nuevo en un rato.",
   general: "No se pudo armar el archivo. Revisa los filtros e inténtalo de nuevo.",
 } as const;

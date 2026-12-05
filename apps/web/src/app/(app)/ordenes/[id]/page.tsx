@@ -9,6 +9,7 @@ import { Aviso } from "../../../../componentes/Aviso";
 import { type ColumnaTabla, Tabla } from "../../../../componentes/Tabla";
 import { MOTIVOS_ANULACION, cuerpoAnulacion, opcionesDeAnulacion } from "../../../../lib/anular";
 import { llamarApi } from "../../../../lib/api";
+import { dejarAviso, tomarAviso } from "../../../../lib/aviso_pagina";
 import { avisoCorreoOc } from "../../../../lib/correo_oc";
 import { clp, num } from "../../../../lib/flujo";
 import {
@@ -26,6 +27,7 @@ import {
   textoAlertaFija,
 } from "../../../../lib/recepcion";
 import { planIncluye, puedo } from "../../../../lib/rol";
+import { textoDeError } from "../descargar/errores";
 import { ChipEstado } from "../estado";
 import { sobreElDoble, TEXTO_SOBRE_EL_DOBLE } from "../sobre_el_doble";
 
@@ -152,9 +154,12 @@ function columnasLineas(enviada: boolean): ColumnaTabla<Linea>[] {
 
 type Resultado = { ok: true } | { ok: false; error: { mensaje: string; campos?: { mensaje: string }[] } };
 
-function volver(id: string, r: Resultado, ok?: string): never {
-  if (!r.ok) redirect(`/ordenes/${id}?error=${encodeURIComponent(r.error.campos?.[0]?.mensaje ?? r.error.mensaje)}`);
-  redirect(`/ordenes/${id}${ok ? `?ok=${encodeURIComponent(ok)}` : ""}`);
+/** El aviso va en una cookie de la persona (`lib/aviso_pagina`), no en la dirección: un texto puesto en un enlace no se muestra. */
+async function volver(id: string, r: Resultado, ok?: string, seguimiento = false): Promise<never> {
+  const ruta = `/ordenes/${id}`;
+  if (!r.ok) await dejarAviso(ruta, { error: r.error.campos?.[0]?.mensaje ?? r.error.mensaje });
+  else if (ok) await dejarAviso(ruta, { ok });
+  redirect(r.ok && seguimiento ? `${ruta}?seguimiento=1` : ruta);
 }
 
 async function transicion(id: string, accion: string, ok: string, datos?: FormData) {
@@ -162,20 +167,20 @@ async function transicion(id: string, accion: string, ok: string, datos?: FormDa
   const motivo = datos ? String(datos.get("motivo") ?? "").trim() : "";
   const medio = datos ? String(datos.get("medio_envio") ?? "") : "";
   const cuerpo = motivo ? { motivo } : medio ? { medio_envio: medio } : undefined;
-  volver(id, await llamarApi(`/api/v1/ordenes/${id}/${accion}`, { metodo: "POST", cuerpo }), ok);
+  await volver(id, await llamarApi(`/api/v1/ordenes/${id}/${accion}`, { metodo: "POST", cuerpo }), ok);
 }
 
 async function enviarAlProveedor(id: string) {
   "use server";
   const r = await llamarApi<{ mensaje: string }>(`/api/v1/ordenes/${id}/enviar_correo`, { metodo: "POST" });
-  volver(id, r, r.ok ? r.datos.mensaje : undefined);
+  await volver(id, r, r.ok ? r.datos.mensaje : undefined);
 }
 
 async function cambiarLinea(id: string, linea: string, revision: number, datos: FormData) {
   "use server";
   const motivo = String(datos.get("motivo") ?? "").trim();
   const cuerpo = { cantidad: String(datos.get("cantidad") ?? "0"), motivo: motivo || null };
-  volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "PATCH", cuerpo, revision }), "Guardé la línea.");
+  await volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "PATCH", cuerpo, revision }), "Guardé la línea.");
 }
 
 async function resolverPedido(id: string, pedido: string, revision: number, decision: "aceptar" | "rechazar", datos: FormData) {
@@ -185,12 +190,12 @@ async function resolverPedido(id: string, pedido: string, revision: number, deci
   const cantidad = String(datos.get("cantidad") ?? "").trim();
   const cuerpo = decision === "rechazar" ? { decision, respuesta } : { decision, ...(cantidad ? { cantidad } : {}) };
   const ok = decision === "aceptar" ? "Aceptaste el pedido de la sucursal. Le avisamos." : "Rechazaste el pedido. Le contamos a la sucursal por qué.";
-  volver(id, await llamarApi(`/api/v1/solicitudes-sucursal/${pedido}/resolver`, { metodo: "POST", cuerpo, revision }), ok);
+  await volver(id, await llamarApi(`/api/v1/solicitudes-sucursal/${pedido}/resolver`, { metodo: "POST", cuerpo, revision }), ok);
 }
 
 async function quitarLinea(id: string, linea: string, revision: number) {
   "use server";
-  volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "DELETE", revision }), "Quité la línea.");
+  await volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "DELETE", revision }), "Quité la línea.");
 }
 
 async function recibir(id: string, revision: number, lineas: string[], datos: FormData) {
@@ -202,7 +207,7 @@ async function recibir(id: string, revision: number, lineas: string[], datos: Fo
     lineas: lineas.map((linea) => ({ linea_id: linea, cantidad: String(datos.get(`recibido_${linea}`) || "0") })),
   };
   const r = await llamarApi<{ estado_texto: string }>("/api/v1/recepciones", { metodo: "POST", cuerpo, revision, idempotencia: randomUUID() });
-  volver(id, r, r.ok ? `Recepción registrada. La OC queda: ${r.datos.estado_texto}.` : undefined);
+  await volver(id, r, r.ok ? `Recepción registrada. La OC queda: ${r.datos.estado_texto}.` : undefined);
 }
 
 /** La respuesta a «¿Llegó el pedido?» (04 RF-COM-035). Con «Llegó parcial» van solo las líneas con cantidad escrita; con «No ha
@@ -221,8 +226,7 @@ async function responderPregunta(id: string, revision: number, respuesta: "compl
   const fechaNueva = respuesta === "no_llego" ? String(datos.get("fecha_nueva") ?? "").trim() : "";
   if (fechaNueva) cuerpo.fecha_nueva = fechaNueva;
   const r = await llamarApi<RespuestaRecepcion>(`/api/v1/ordenes/${id}/pregunta-recepcion`, { metodo: "POST", cuerpo, revision, idempotencia: randomUUID() });
-  if (!r.ok) volver(id, r);
-  redirect(`/ordenes/${id}?ok=${encodeURIComponent(r.datos.mensaje)}${r.datos.seguimiento_disponible ? "&seguimiento=1" : ""}`);
+  await volver(id, r, r.ok ? r.datos.mensaje : undefined, r.ok && r.datos.seguimiento_disponible);
 }
 
 async function anular(id: string, revision: number, datos: FormData) {
@@ -232,7 +236,7 @@ async function anular(id: string, revision: number, datos: FormData) {
   const ok = cuerpo.avisar_proveedor
     ? "Anulaste la OC y le estoy avisando al proveedor por correo. Ya no cuenta como en camino: recalcula para verlo en la sugerencia."
     : "Anulaste la OC. No le avisé al proveedor. Ya no cuenta como en camino: recalcula para verlo en la sugerencia.";
-  volver(id, r, ok);
+  await volver(id, r, ok);
 }
 
 /** La tabla editable del borrador: cantidad y motivo opcional por línea; sobre el doble de lo sugerido solo avisa. */
@@ -315,10 +319,13 @@ function TablaEditable({ id, lineas, enviada, total, etiqueta }: { id: string; l
   );
 }
 
-export default async function Orden({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string; seguimiento?: string }> }) {
+export default async function Orden({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seguimiento?: string; descarga?: string }> }) {
   const { id } = await params;
-  const { error, ok, seguimiento } = await searchParams;
-  const [r, puedeEditar, puedeAprobar, puedeEnviar, puedeRecibir, enviaPorTi, puedeResolver] = await Promise.all([
+  const { seguimiento, descarga } = await searchParams;
+  const { ok, error: errorDeAccion } = await tomarAviso(`/ordenes/${id}`);
+  // Una descarga que falló vuelve con su código; solo se muestra el texto de un código conocido, nunca el de la dirección.
+  const error = errorDeAccion ?? textoDeError(descarga);
+  const [r, puedeEditar, puedeAprobar, puedeEnviar, puedeRecibir, enviaPorTi, puedeResolver, puedeDescargar] = await Promise.all([
     llamarApi<Detalle>(`/api/v1/ordenes/${id}`),
     puedo("ordenes_compra.editar"),
     puedo("ordenes_compra.aprobar"),
@@ -326,6 +333,7 @@ export default async function Orden({ params, searchParams }: { params: Promise<
     puedo("recepciones.registrar"),
     planIncluye("envio_pedidos_proveedor"),
     puedo("solicitudes_sucursal.resolver"),
+    puedo("ordenes_compra.descargar_sistema"),
   ]);
   if (!r.ok) {
     if (r.estado === 404 || r.estado === 422) notFound();
@@ -403,7 +411,7 @@ export default async function Orden({ params, searchParams }: { params: Promise<
           )}
         </div>
       </div>
-      {PARA_TU_SISTEMA.has(estado) && (
+      {PARA_TU_SISTEMA.has(estado) && puedeDescargar && (
         <div className="para-tu-sistema mb">
           <p className="sin-margen">
             <strong>Formato para tu sistema:</strong>{" "}

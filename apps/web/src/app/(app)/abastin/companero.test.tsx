@@ -11,6 +11,8 @@ vi.mock("./acciones", () => ({
   guardarEncargado: Object.assign(vi.fn(), { bind: () => vi.fn() }),
   guardarMiCanal: Object.assign(vi.fn(), { bind: () => vi.fn() }),
 }));
+const aviso = vi.hoisted(() => ({ actual: {} as { ok?: string; error?: string } }));
+vi.mock("../../../lib/aviso_pagina", () => ({ tomarAviso: async () => aviso.actual, dejarAviso: vi.fn() }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 
 import { FormEncargado } from "../configuracion/EncargadoCompras";
@@ -105,6 +107,7 @@ describe("05 RF-ABA-146 · el enlace firmado ya no descarta", () => {
     llamarApi.mockReset();
     llamarApi.mockResolvedValue({ ok: true, datos: { orden_id: "o1", numero: 12, proveedor: "Ferretería Sur", monto_texto: "$480.000" } });
     aprueba.valor = true;
+    aviso.actual = {};
   });
 
   async function pagina(): Promise<HTMLElement> {
@@ -133,5 +136,15 @@ describe("05 RF-ABA-146 · el enlace firmado ya no descarta", () => {
     const d = await pagina();
     expect(d.querySelector("button")?.textContent).toBe(BOTON_DALE_COMPRADOR);
     expect(d.textContent).toContain("le pido el visto bueno a un Administrador");
+  });
+
+  it("un texto puesto en ?ok= o ?error= de la dirección no se muestra; el que dejó la acción sí", async () => {
+    const conConsulta = async (): Promise<HTMLElement> =>
+      dom(renderToStaticMarkup(await AprobarPorEnlace({ params: Promise.resolve({ token: "t".repeat(40) }), searchParams: Promise.resolve({ ok: "Tu premio", error: "Llama ya" } as never) })));
+    const d = await conConsulta();
+    expect(d.textContent).not.toContain("Tu premio");
+    expect(d.textContent).not.toContain("Llama ya");
+    aviso.actual = { ok: "Aprobaste la orden." };
+    expect((await conConsulta()).textContent).toContain("Aprobaste la orden.");
   });
 });

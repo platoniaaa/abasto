@@ -77,9 +77,24 @@ describe("descargas por el servidor de la web", () => {
     expect(await errorDelLote(new Response(null, { status: 429 }))).toBe("limite");
   });
 
-  it("un error de una OC devuelve su estado, sin redirigir", async () => {
+  it("un error de una sola OC vuelve a su orden con el código de lo que pasó, no a una página en blanco", async () => {
+    const volver = async (estado: number) => {
+      dobles.cruda.mockResolvedValue(new Response(null, { status: estado }));
+      const r = await pedir(`ordenes/${ID}/sistema`, "?formato=csv");
+      expect(r.status).toBe(303);
+      const destino = new URL(r.headers.get("Location") ?? "", "http://localhost:3000");
+      expect(destino.pathname).toBe(`/ordenes/${ID}`);
+      return destino.searchParams.get("descarga");
+    };
+    expect(await volver(429)).toBe("limite");
+    expect(await volver(403)).toBe("sin_permiso");
+    expect(await volver(404)).toBe("no_encontrada");
+    expect(await volver(500)).toBe("general");
+  });
+
+  it("una descarga que no es del formato para tu sistema devuelve su estado, sin redirigir", async () => {
     dobles.cruda.mockResolvedValue(new Response(null, { status: 409 }));
-    expect((await pedir(`ordenes/${ID}/sistema`, "?formato=csv")).status).toBe(409);
+    expect((await pedir(`ordenes/${ID}/pdf`)).status).toBe(409);
   });
 
   it("sin sesión responde 401", async () => {

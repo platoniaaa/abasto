@@ -9,6 +9,7 @@ import { COOKIE_INVITACION, type InvitacionRecordada, invitacionDeLaPersona } fr
 import { PLAZO_AL_ENTRAR_MS, type Presupuesto, presupuesto } from "./plazo";
 import { planDeInteres } from "./plan_interes";
 import { COOKIE_PLAN_INTERES } from "./planes";
+import { COOKIE_VOLVER, rutaDeRegreso } from "./volver_a";
 
 /** Un límite del plan con su uso: `limite` nulo es sin límite; `texto` solo si se alcanzó (lo escribe la API, no la web). */
 export type Cupo = {
@@ -124,7 +125,14 @@ export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, gall
   // Solo elige entre dos pantallas: si no responde, la persona entra igual.
   const onboarding = await llamar<{ estado: string }>("/api/v1/onboarding", { plazoMs: queda(PLAZO_ONBOARDING_MS) }).catch(() => null);
   const administra = sesion.datos.empresas.find((e) => e.empresa_id === empresaId);
-  return onboarding?.ok && ["no_iniciado", "en_curso"].includes(onboarding.datos.estado) && administra ? `/arranque${aviso}` : `/inicio${aviso}`;
+  if (onboarding?.ok && ["no_iniciado", "en_curso"].includes(onboarding.datos.estado) && administra) return `/arranque${aviso}`;
+  // Iba a un enlace del correo (aprobar, «Ahora no», «Quiero ajustarla»): vuelve ahí, solo si es una de esas rutas.
+  const enlace = rutaDeRegreso(galletas.get(COOKIE_VOLVER)?.value);
+  if (enlace) {
+    galletas.delete(COOKIE_VOLVER);
+    return enlace;
+  }
+  return `/inicio${aviso}`;
 }
 
 /** Después de entrar con un proveedor o de aceptar los términos: el mismo camino que el ingreso con contraseña. Solo devuelve rutas internas. */

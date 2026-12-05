@@ -10,6 +10,7 @@ const PERMITIDAS = [
 ];
 const CON_PARAMETROS = /^ordenes\/([0-9a-f-]{36}\/)?sistema$/;
 const LOTE = "ordenes/sistema";
+const UNA_OC = /^ordenes\/([0-9a-f-]{36})\/sistema$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 /** Los únicos parámetros que se reenvían, y solo a las OC «para tu sistema» (una o varias), con un valor válido. */
@@ -35,14 +36,16 @@ function parametrosPermitidos(ruta: string, url: string): string {
 
 /** El código del error para el formulario: el `detalle.motivo` que manda la API, si es uno de los conocidos; nunca su texto libre. */
 async function codigoDeError(respuesta: Response): Promise<CodigoError> {
-  if (respuesta.status === 429) return "limite";
   try {
     const cuerpo = (await respuesta.json()) as { error?: { detalle?: { motivo?: unknown } | null } };
     const motivo = cuerpo.error?.detalle?.motivo;
     if (esCodigoError(motivo)) return motivo;
   } catch {
-    // Sin cuerpo JSON: va el aviso general.
+    // Sin cuerpo JSON: va el código del estado o el aviso general.
   }
+  if (respuesta.status === 429) return "limite";
+  if (respuesta.status === 403) return "sin_permiso";
+  if (respuesta.status === 404) return "no_encontrada";
   return "general";
 }
 
@@ -57,6 +60,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ ruta: st
     if (ruta === LOTE && respuesta.status !== 401) {
       const error = await codigoDeError(respuesta);
       return new Response(null, { status: 303, headers: { Location: `/ordenes/descargar?error=${error}` } });
+    }
+    // La de una sola OC vuelve a su orden con el código de lo que pasó, no a una página en blanco.
+    const una = UNA_OC.exec(ruta);
+    if (una && respuesta.status !== 401) {
+      const error = await codigoDeError(respuesta);
+      return new Response(null, { status: 303, headers: { Location: `/ordenes/${una[1]}?descarga=${error}` } });
     }
     return new Response(null, { status: respuesta.status });
   }

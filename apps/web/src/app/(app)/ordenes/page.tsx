@@ -48,11 +48,12 @@ function Lista({ ordenes, titulo }: { ordenes: Orden[]; titulo: string }) {
 }
 
 export default async function Ordenes() {
-  const [r, puedeAprobar, puedeRecibir, puedeArmar] = await Promise.all([
+  const [r, puedeAprobar, puedeRecibir, puedeArmar, puedeDescargar] = await Promise.all([
     llamarApi<Orden[]>("/api/v1/ordenes"),
     puedo("ordenes_compra.aprobar"),
     puedo("recepciones.registrar"),
     puedo("ordenes_compra.editar"),
+    puedo("ordenes_compra.descargar_sistema"),
   ]);
   if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
   // Las OC con la pregunta «¿Llegó el pedido?» de hoy (04 RF-COM-035), las mismas de la tarjeta de Inicio.
@@ -74,9 +75,11 @@ export default async function Ordenes() {
         </div>
         {r.datos.length > 0 && (
           <div className="der">
-            <Link className="btn sec2" href="/ordenes/descargar">
-              Descargar varias OC
-            </Link>
+            {puedeDescargar && (
+              <Link className="btn sec2" href="/ordenes/descargar">
+                Descargar varias OC
+              </Link>
+            )}
             {puedeArmar && (
               <Link className="btn" href="/sugerencias">
                 Armar una orden

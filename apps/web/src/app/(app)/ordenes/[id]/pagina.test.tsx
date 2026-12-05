@@ -9,6 +9,8 @@ const puedo = vi.fn<(accion: string) => Promise<boolean>>(async () => true);
 vi.mock("../../../../lib/rol", () => ({ puedo: (accion: string) => puedo(accion), planIncluye: () => planIncluye(), rolActual: async () => "administrador" }));
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+const aviso = vi.hoisted(() => ({ actual: {} as { ok?: string; error?: string } }));
+vi.mock("../../../../lib/aviso_pagina", () => ({ tomarAviso: async () => aviso.actual, dejarAviso: vi.fn() }));
 
 import Orden from "./page";
 
@@ -30,6 +32,7 @@ async function dibujar(lineas: (typeof LINEA)[] = [LINEA]) {
 }
 
 beforeEach(() => {
+  aviso.actual = {};
   llamarApi.mockReset();
   puedo.mockImplementation(async () => true);
 });
@@ -170,4 +173,33 @@ it("el formato para tu sistema (CSV, Excel y JSON) aparece solo en las OC aproba
     ]);
   }
   for (const estado of ["borrador", "por_aprobar", "anulada"]) expect(await enlaces(estado)).toEqual([]);
+});
+
+it("un texto puesto en ?ok= o ?error= de la dirección no aparece como aviso de Abasto; el que deja la acción sí", async () => {
+  llamarApi.mockImplementation(async () => ({ ok: true, estado: 200, datos: { orden: ORDEN, detalle: [LINEA], recepciones: [] } }));
+  const sin = renderToStaticMarkup(
+    await Orden({ params: Promise.resolve({ id: "o1" }), searchParams: Promise.resolve({ ok: "Tu cuenta fue bloqueada", error: "Llama al 600 123", descarga: "<b>x</b>" } as never) }),
+  );
+  expect(sin).not.toContain("Tu cuenta fue bloqueada");
+  expect(sin).not.toContain("Llama al 600 123");
+  aviso.actual = { ok: "Aprobaste la OC." };
+  expect(renderToStaticMarkup(await Orden({ params: Promise.resolve({ id: "o1" }), searchParams: Promise.resolve({}) }))).toContain("Aprobaste la OC.");
+});
+
+it("una descarga que falló vuelve con su código: solo los códigos conocidos muestran su texto", async () => {
+  llamarApi.mockImplementation(async () => ({ ok: true, estado: 200, datos: { orden: { ...ORDEN, estado: "aprobada" }, detalle: [LINEA], recepciones: [] } }));
+  const conCodigo = async (descarga: string) =>
+    renderToStaticMarkup(await Orden({ params: Promise.resolve({ id: "o1" }), searchParams: Promise.resolve({ descarga }) }));
+  expect(await conCodigo("limite")).toContain("máximo de descargas por hora");
+  expect(await conCodigo("sin_permiso")).toContain("no puede descargar");
+  expect(await conCodigo("cualquier texto")).not.toContain("cualquier texto");
+});
+
+it("el formato para tu sistema solo se ofrece a quien puede descargarlo", async () => {
+  llamarApi.mockImplementation(async () => ({ ok: true, estado: 200, datos: { orden: { ...ORDEN, estado: "aprobada" }, detalle: [LINEA], recepciones: [] } }));
+  const dibujarConPermiso = async () =>
+    renderToStaticMarkup(await Orden({ params: Promise.resolve({ id: "o1" }), searchParams: Promise.resolve({}) }));
+  expect(await dibujarConPermiso()).toContain("/sistema?formato=csv");
+  puedo.mockImplementation(async (accion: string) => accion !== "ordenes_compra.descargar_sistema");
+  expect(await dibujarConPermiso()).not.toContain("/sistema?formato=csv");
 });

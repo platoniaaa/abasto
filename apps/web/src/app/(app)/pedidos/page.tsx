@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
+import { tomarAviso } from "../../../lib/aviso_pagina";
 import { num } from "../../../lib/flujo";
 import { puedo } from "../../../lib/rol";
 import { cambiarCalzada, resolverPedido } from "./acciones";
@@ -47,8 +48,9 @@ const fechaCl = (iso: string) => iso.slice(0, 10).split("-").reverse().join("-")
 const hoySantiago = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Santiago" });
 
 /** «Pedidos» (bloque 4): compras para clientes (calzadas) y pedidos de sucursal, la ida y vuelta Encargado ↔ Comprador. */
-export default async function Pedidos({ searchParams }: { searchParams: Promise<{ pestana?: string; ok?: string; error?: string }> }) {
-  const { pestana: pedida, ok, error } = await searchParams;
+export default async function Pedidos({ searchParams }: { searchParams: Promise<{ pestana?: string }> }) {
+  const { pestana: pedida } = await searchParams;
+  const { ok, error } = await tomarAviso("/pedidos"); // lo deja la acción en una cookie, nunca la dirección
   const [puedeCalzar, puedePedir, puedeResolver] = await Promise.all([
     puedo("compras_calzadas.editar"),
     puedo("solicitudes_sucursal.crear"),

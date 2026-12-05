@@ -55,6 +55,8 @@ export async function POST(peticion: Request, { params }: { params: Promise<{ id
   const rechazo = exigirOrigen(peticion);
   if (rechazo) return rechazo;
   const { id } = await params;
+  // El id va pegado a la dirección de la API: tiene que ser un UUID, no un camino ni una consulta.
+  if (!UUID.test(id)) return Response.json({ error: { mensaje: "No encontré esa orden." } }, { status: 404 });
   const datos = ((await peticion.json().catch(() => ({}))) ?? {}) as Cuerpo;
   const cuerpo = cuerpoApi(datos);
   if (typeof datos.revision !== "number" || cuerpo === null) {

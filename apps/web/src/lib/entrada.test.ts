@@ -15,6 +15,7 @@ import { destinoTrasEntrar, seguirTrasEntrar } from "./entrada";
 import { COOKIE_INVITACION, invitacionDeLaPersona } from "./invitacion";
 import { COOKIE_PLAN_INTERES } from "./planes";
 import { planDeInteres, valorPlanInteres } from "./plan_interes";
+import { COOKIE_VOLVER } from "./volver_a";
 
 const ANA = { email: "ana@ejemplo.cl", emailVerified: true, role: null as string | null };
 const EMPRESA = { empresa_id: "e1", nombre_fantasia: "Los Aromos" };
@@ -242,5 +243,35 @@ describe("invitacionDeLaPersona", () => {
   it("una respuesta sin correo no confirma nada: se trata como falla pasajera", async () => {
     consulta = async () => Response.json({});
     expect((await invitacionDeLaPersona("tok", { correo: ANA.email, correoVerificado: true })).tipo).toBe("sin_respuesta");
+  });
+});
+
+
+describe("destino tras entrar, con un enlace del correo recordado", () => {
+  const TOKEN = "t".repeat(40);
+
+  it.each(["aprobar", "ahora-no", "ajustar"])("después de entrar vuelve al enlace /%s/<token> y se olvida", async (ruta) => {
+    sesionApi.empresas = [EMPRESA];
+    galletas.set(COOKIE_VOLVER, `/${ruta}/${TOKEN}`);
+    expect(await destino()).toBe(`/${ruta}/${TOKEN}`);
+    expect(galletas.has(COOKIE_VOLVER)).toBe(false);
+    expect(await destino()).toBe("/inicio");
+  });
+
+  it.each(["//malo.example/aprobar/" + "t".repeat(40), "https://malo.example/aprobar/" + "t".repeat(40), "/inicio", "/aprobar/../x", "/aprobar/corto"])(
+    "una ruta que no es de un enlace (%s) no es adonde vuelve: va a /inicio",
+    async (ruta) => {
+      sesionApi.empresas = [EMPRESA];
+      galletas.set(COOKIE_VOLVER, ruta);
+      expect(await destino()).toBe("/inicio");
+    },
+  );
+
+  it("con términos pendientes primero acepta los términos y el enlace espera", async () => {
+    sesionApi.empresas = [EMPRESA];
+    sesionApi.terminos_pendientes = true;
+    galletas.set(COOKIE_VOLVER, `/aprobar/${TOKEN}`);
+    expect(await destino()).toBe("/aceptar-terminos");
+    expect(galletas.has(COOKIE_VOLVER)).toBe(true);
   });
 });

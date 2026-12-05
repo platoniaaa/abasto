@@ -6,6 +6,8 @@ const redirect = vi.fn((destino: string) => {
 });
 vi.mock("../../../lib/api", () => ({ llamarApi: (...args: unknown[]) => llamarApi(...args) }));
 vi.mock("next/navigation", () => ({ redirect: (destino: string) => redirect(destino) }));
+const dejarAviso = vi.fn();
+vi.mock("../../../lib/aviso_pagina", () => ({ dejarAviso: (...args: unknown[]) => dejarAviso(...args) }));
 
 import { crearProducto, guardarProducto } from "./acciones";
 
@@ -26,19 +28,23 @@ describe("crearProducto", () => {
   beforeEach(() => {
     llamarApi.mockReset();
     redirect.mockClear();
+    dejarAviso.mockClear();
   });
 
   it("crea con la clave del formulario y avisa el límite del plan", async () => {
     llamarApi.mockResolvedValue({ ok: true, datos: { id: "p9", codigo: "A1", aviso_plan: "Tu plan gratis calcula 5.000 productos." } });
-    await expect(crearProducto(INICIAL, formulario(CAMPOS))).rejects.toThrow(/redirect:\/productos\/p9\?ok=/);
+    await expect(crearProducto(INICIAL, formulario(CAMPOS))).rejects.toThrow("redirect:/productos/p9");
     expect(llamarApi).toHaveBeenCalledWith("/api/v1/productos", {
       metodo: "POST",
       cuerpo: expect.objectContaining({ codigo: "A1", descripcion: "Producto A", costo_unitario_clp: 100 }),
       idempotencia: "11111111-1111-4111-8111-111111111111",
     });
-    const destino = new URL(redirect.mock.calls[0]?.[0] ?? "", "http://x");
-    expect(destino.searchParams.get("plan")).toBe("Tu plan gratis calcula 5.000 productos.");
-    expect(destino.searchParams.get("ok")).toContain("Creé el producto A1");
+    // El aviso va en la cookie de la persona, no en la dirección.
+    expect(redirect.mock.calls[0]?.[0]).toBe("/productos/p9");
+    expect(dejarAviso).toHaveBeenCalledWith("/productos/p9", {
+      ok: expect.stringContaining("Creé el producto A1"),
+      plan: "Tu plan gratis calcula 5.000 productos.",
+    });
   });
 
   it("si la API dice que algo está mal, vuelve con lo escrito y una clave nueva", async () => {

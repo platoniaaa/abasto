@@ -7,6 +7,8 @@ vi.mock("../../../lib/api", () => ({ llamarApi: (...a: unknown[]) => llamarApi(.
 const permisos = new Set<string>();
 vi.mock("../../../lib/rol", () => ({ puedo: async (a: string) => permisos.has(a) }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+const aviso = vi.hoisted(() => ({ actual: {} as { ok?: string; error?: string } }));
+vi.mock("../../../lib/aviso_pagina", () => ({ tomarAviso: async () => aviso.actual, dejarAviso: vi.fn() }));
 vi.mock("./acciones", () => ({ crearCalzada: vi.fn(), pedirProducto: vi.fn(), cambiarCalzada: vi.fn(), resolverPedido: vi.fn(), buscarProductos: vi.fn() }));
 
 import Pedidos from "./page";
@@ -31,6 +33,7 @@ async function dibujar(pestana?: string) {
 }
 
 beforeEach(() => {
+  aviso.actual = {};
   llamarApi.mockReset();
   permisos.clear();
 });
@@ -92,4 +95,14 @@ it("marcar entregada pide el día en que el cliente se la llevó, y aceptar deja
   const cantidad = pedidos.querySelector<HTMLInputElement>("#cant-s1");
   expect(cantidad?.name).toBe("cantidad");
   expect(cantidad?.placeholder).toBe("5");
+});
+
+it("el aviso sale de la cookie de la acción y no de un texto puesto en la dirección", async () => {
+  respuestas([], []);
+  permisos.add("solicitudes_sucursal.crear");
+  const html = renderToStaticMarkup(await Pedidos({ searchParams: Promise.resolve({ pestana: "sucursal", ok: "Premio ganado", error: "Llama ya" } as never) }));
+  expect(html).not.toContain("Premio ganado");
+  expect(html).not.toContain("Llama ya");
+  aviso.actual = { ok: "Listo, quedó en el borrador." };
+  expect(renderToStaticMarkup(await Pedidos({ searchParams: Promise.resolve({ pestana: "sucursal" }) }))).toContain("Listo, quedó en el borrador.");
 });
