@@ -1247,6 +1247,29 @@ class ResultadoArmado:
     pendientes_provisional: list[UUID]
 
 
+_ACTUALIZAR_LINEA_ORDEN = text(
+    """
+    WITH actual AS (
+        SELECT id FROM abasto.orden_compra_linea WHERE orden_compra_id = :orden AND producto_id = :producto
+         ORDER BY id LIMIT 1 FOR UPDATE
+    )
+    UPDATE abasto.orden_compra_linea l SET
+        cantidad = :cantidad, costo_unitario_clp = :costo, cantidad_sugerida = :sugerido, resultado_motor_id = :resultado,
+        motivo_cambio = :motivo, provisional_entendida = :provisional
+      FROM actual WHERE l.id = actual.id
+    RETURNING l.id
+    """
+)
+_INSERTAR_LINEA_ORDEN = text(
+    """
+    INSERT INTO abasto.orden_compra_linea
+        (orden_compra_id, producto_id, cantidad, costo_unitario_clp, cantidad_sugerida, resultado_motor_id,
+         motivo_cambio, provisional_entendida)
+    VALUES (:orden, :producto, :cantidad, :costo, :sugerido, :resultado, :motivo, :provisional)
+    """
+)
+
+
 async def armar_ordenes(
     sesion: AsyncSession,
     seleccion: Sequence[UUID] | None = None,
@@ -1313,33 +1336,22 @@ async def armar_ordenes(
             await registrar_auditoria(sesion, AccionAuditada.ORDEN_COMPRA_CREADA, "orden_compra", orden_id)
         elif seleccion is None:
             await sesion.execute(text("DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = :o"), {"o": orden_id})
-        await sesion.execute(
-            text(
-                """
-                INSERT INTO abasto.orden_compra_linea
-                    (orden_compra_id, producto_id, cantidad, costo_unitario_clp, cantidad_sugerida, resultado_motor_id,
-                     motivo_cambio, provisional_entendida)
-                VALUES (:orden, :producto, :cantidad, :costo, :sugerido, :resultado, :motivo, :provisional)
-                ON CONFLICT (orden_compra_id, producto_id) DO UPDATE SET
-                    cantidad = EXCLUDED.cantidad, costo_unitario_clp = EXCLUDED.costo_unitario_clp,
-                    cantidad_sugerida = EXCLUDED.cantidad_sugerida, resultado_motor_id = EXCLUDED.resultado_motor_id,
-                    motivo_cambio = EXCLUDED.motivo_cambio, provisional_entendida = EXCLUDED.provisional_entendida
-                """
-            ),
-            [
-                {
-                    "orden": orden_id,
-                    "producto": x.producto_id,
-                    "cantidad": x.cantidad,
-                    "costo": x.costo,
-                    "sugerido": x.sugerido,
-                    "resultado": x.id,
-                    "motivo": x.motivo,
-                    "provisional": bool(x.es_referencial),
-                }
-                for x in lineas
-            ],
-        )
+        # Sin `ON CONFLICT (orden_compra_id, producto_id)`: así el código sirve con la restricción única de dos columnas y
+        # con la que suma `tipo_linea`. El candado consultivo de la empresa (arriba) serializa el armado de órdenes.
+        for x in lineas:
+            valores = {
+                "orden": orden_id,
+                "producto": x.producto_id,
+                "cantidad": x.cantidad,
+                "costo": x.costo,
+                "sugerido": x.sugerido,
+                "resultado": x.id,
+                "motivo": x.motivo,
+                "provisional": bool(x.es_referencial),
+            }
+            actualizada = await sesion.execute(_ACTUALIZAR_LINEA_ORDEN, valores)
+            if not actualizada.scalar():
+                await sesion.execute(_INSERTAR_LINEA_ORDEN, valores)
         await sesion.execute(
             text(
                 """
