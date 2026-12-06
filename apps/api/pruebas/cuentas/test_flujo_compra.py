@@ -104,6 +104,27 @@ def test_flujo_completo_con_numeros_a_mano(cuentas: Any) -> None:
 
 
 @pytest.mark.bd
+def test_volver_a_armar_con_seleccion_actualiza_la_misma_linea(cuentas: Any) -> None:
+    """Armar dos veces la misma sugerencia deja una sola línea en el mismo borrador, con la cantidad nueva."""
+    cab = _empresa_con_datos(cuentas, "Reamar", "rearmar@abasto.test")
+    _calcular(cuentas, cab)
+    fila = cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"][0]
+    seleccion = {"sugerencia_ids": [fila["id"]]}
+    primera = cuentas.cliente.post("/api/v1/ordenes", json=seleccion, headers=cab)
+    assert primera.status_code == 200, primera.text
+    orden_id = primera.json()["ordenes"][0]
+    r = cuentas.cliente.post(f"/api/v1/sugerencias/{fila['id']}/ajuste", json={"cantidad": "60", "motivo": "Oferta"}, headers=cab)
+    assert r.status_code == 204, r.text
+    segunda = cuentas.cliente.post("/api/v1/ordenes", json=seleccion, headers=cab)
+    assert segunda.status_code == 200, segunda.text
+    assert segunda.json()["ordenes"] == [orden_id]
+    detalle = cuentas.cliente.get(f"/api/v1/ordenes/{orden_id}", headers=cab).json()
+    assert len(detalle["detalle"]) == 1
+    assert detalle["detalle"][0]["motivo_cambio"] == "Oferta"
+    assert detalle["orden"]["monto_total_clp"] == 60000
+
+
+@pytest.mark.bd
 def test_una_empresa_no_ve_ni_toca_datos_de_otra(cuentas: Any) -> None:
     cab_a = _empresa_con_datos(cuentas, "Empresa A", "a@abasto.test")
     _calcular(cuentas, cab_a)
