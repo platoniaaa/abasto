@@ -8,7 +8,7 @@ bodega central activa (03 RF-MOT-110). Por producto:
       E_CD          = máx(0, IP_CD − S_CD)              (S_CD = nivel objetivo de la central; 0 si no vende)
       despachable   = mín(E_CD, máx(0, F_CD))           (F = stock físico; sin comprometido en el prototipo)
     Destino j (toda sucursal que no es la central):
-      N_j           = Q_bruta de j (lo que le falta para llegar a su nivel objetivo, solo si está bajo su punto de reorden)
+      N_j           = Q_bruta de j (lo que le falta para llegar a su nivel objetivo, solo si está bajo su punto de pedido)
     Si Σ N_j ≤ despachable: q_j = piso(N_j) (RF-MOT-114.CA4).
     Si no, reparto igualando cobertura (RF-MOT-114), por nivel de `prioridad_reparto` ascendente (sin prioridad, al final):
       buscar T ≥ 0 con Σ_j mín(N_j, máx(0, T × DD_j − IP_j)) = lo que queda   (bisección de 100 iteraciones)
@@ -27,7 +27,7 @@ Después, entre sucursales (`traslados_entre_sucursales`), con lo que a cada des
       q_ij          = piso(mín(despachable_i, N_j)) y la compra de j se vuelve a redondear
 
 Como q_ij ≤ E_i, el origen queda con IP_i − q_ij ≥ S_i: nunca bajo su nivel objetivo y, por eso, nunca bajo su punto de
-reorden (s ≤ S), así que el traslado no le dispara una compra.
+pedido (s ≤ S), así que el traslado no le dispara una compra.
 
 TODO(definitiva): la compra de la central por escalón (RF-MOT-113), la regla única de abastecimiento (RF-MOT-111) y la prueba
 de costo del flete con `ruta_traslado` (RF-MOT-115, reactivo y proactivo). Aquí todo traslado con exceso real conviene. La venta

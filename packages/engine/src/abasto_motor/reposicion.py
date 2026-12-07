@@ -6,7 +6,7 @@ Es la versión delgada del motor de 03: demanda promedio reciente en días corri
     σ   = desviación estándar de la venta diaria, con los días en 0  [u/día]
     k   = Φ⁻¹(nivel de servicio), a 3 decimales (03 RF-MOT-061)
     SS  = k × σ × √L                                                 stock de seguridad
-    s   = DD × L + SS                                                punto de reorden
+    s   = DD × L + SS                                                punto de pedido
     S   = s + DD × R                                                 nivel objetivo; R = días de cobertura por compra
     IP  = máx(stock, 0) + tránsito                                   posición de inventario
     Q   = S − IP si IP ≤ s; si no, 0
@@ -36,7 +36,7 @@ MOTIVO_SIN_STOCK: Final = "FALTA_STOCK"
 MOTIVO_SIN_PROVEEDOR: Final = "FALTA_PROVEEDOR"
 
 _TEXTO_MOTIVO_PROTOTIPO: Final = {
-    MOTIVO_COMPRAR: "Bajo el punto de reorden",
+    MOTIVO_COMPRAR: "Bajo el punto de pedido",
     MOTIVO_SUFICIENTE: "Stock suficiente",
     MOTIVO_SOBRESTOCK: "Sobrestock",
     MOTIVO_SIN_VENTAS: "Sin ventas recientes",
@@ -178,21 +178,21 @@ def explicar(fila: dict[str, Any], dias: int, parametros: Parametros) -> list[st
         f"Plazo de entrega: {_n(plazo)} días corridos. Durante el plazo se venden {_n(dd * plazo)} u.",
         f"Stock de seguridad: k {_n(k, 3)} (nivel de servicio {_n(parametros.nivel_servicio * 100, 1)}% por ciclo) "
         f"× {_n(sigma, 3)} × √{_n(plazo)} = {_n(fila['stock_seguridad'])} u.",
-        f"Punto de reorden: {_n(dd * plazo)} + {_n(fila['stock_seguridad'])} = {_n(fila['punto_reorden'])} u.",
+        f"Punto de pedido: {_n(dd * plazo)} + {_n(fila['stock_seguridad'])} = {_n(fila['punto_reorden'])} u.",
         f"Nivel objetivo: {_n(fila['punto_reorden'])} + {parametros.dias_cobertura} días de cobertura × {_n(dd, 3)} "
         f"= {_n(fila['nivel_objetivo'])} u.",
         f"Posición: stock {_n(max(fila['stock'], 0))} + en tránsito {_n(fila['transito'])} = {_n(fila['posicion'])} u.",
     ]
     if fila["cantidad_bruta"] > 0:
         pasos.append(
-            f"La posición está en o bajo el punto de reorden: faltan {_n(fila['nivel_objetivo'])} − {_n(fila['posicion'])} "
+            f"La posición está en o bajo el punto de pedido: faltan {_n(fila['nivel_objetivo'])} − {_n(fila['posicion'])} "
             f"= {_n(fila['cantidad_bruta'])} u."
         )
         pasos.append(
             f"Con mínimo {_n(fila['minimo'])} y múltiplo {_n(fila['multiplo'])} del proveedor, se piden {_n(fila['sugerido'])} u."
         )
     else:
-        pasos.append("La posición está sobre el punto de reorden o no hay demanda: no hace falta comprar ahora.")
+        pasos.append("La posición está sobre el punto de pedido o no hay demanda: no hace falta comprar ahora.")
     if fila["riesgo_quiebre"]:
         pasos.append(f"Riesgo de quiebre: la posición alcanza {_n(fila['posicion'] / dd, 1)} días y el plazo es {_n(plazo)}.")
     if fila["exceso"] > 0:
