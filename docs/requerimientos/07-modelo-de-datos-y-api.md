@@ -415,6 +415,9 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `reserva_ia` | Sí | E, Sp | Reserva del tope de IA por pregunta en curso; se borra al terminar (B10) |
 | `canal_persona` | Sí | E, Sp y restrictivas de escritura propia | WhatsApp verificado o conversación de Teams de cada persona (B10) |
 | `aviso_canal` | Sí | E, Sp | Aviso de aprobación por WhatsApp o Teams con referencia de un solo uso (B10) |
+| `canal_preferido` | Sí | E, Sp y restrictivas de escritura propia | Dónde le habla Abasto a cada persona (05 RF-ABA-151, revisión `a7c3e9f1b5d2`) |
+| `pregunta_compra` | Sí | E, Sp y restrictiva «cada persona responde la suya» | Preguntas de Abasto por orden y su respuesta (05 RF-ABA-152, revisión `a7c3e9f1b5d2`) |
+| `matutino_persona` | Sí | E, Sp | Un mensaje de la mañana por persona y día (05 RF-ABA-153, revisión `a7c3e9f1b5d2`) |
 | `onboarding`, `pregunta_caso` | Sí | E, Sp | |
 | `evaluacion_abastin` | No | Pu | |
 | `linea_base` | Sí | E, Sp | |
@@ -586,6 +589,8 @@ Tablas de plataforma sin relación con una empresa: `plan`, `feriado`, `configur
 | `abastin_aprobadores` | `uuid[]` | sí | Quiénes aprueban por enlace; nulo = todas las personas con `ordenes_compra.aprobar` |
 | `abastin_monto_maximo_clp` | `monto_clp` | sí | Monto máximo de una OC que Abastin puede proponer; nulo = sin tope |
 | `abastin_dias_revision` | `smallint[]` | no | Días ISO de la revisión diaria; por defecto los siete |
+| `encargado_compras_id` | `uuid` | sí | FK `usuario`. El encargado de compras (05 RF-ABA-150); nulo = quien creó la empresa o el Administrador activo más antiguo. Se filtra al leer (membresía activa, rol Administrador o Comprador). Revisión `a7c3e9f1b5d2` |
+| `encargado_reemplazo_id` | `uuid` | sí | FK `usuario`. CHECK distinto de `encargado_compras_id`. Las dos se anulan al quedar la empresa `eliminada` (disparador `app.empresa_eliminada_sin_encargado`) |
 | [AE] | | | |
 
 Índices: `(estado)`, `(ultima_actividad_en)`, `(rut) WHERE estado <> 'eliminada'` (marca "RUT repetido" del panel, 01 RF-ADM-002.CA1). Al quedar `eliminada` solo se conservan `id`, `estado`, `creado_en`, `eliminacion_pedida_en`, `eliminacion_programada_en`, `eliminada_en` y `eliminacion_pedida_por_tipo` (06 RF-SEG-028.CA3), más el conteo de filas borradas por tabla en el `detalle` de la auditoría `empresa.eliminada`; el resto se anula (RF-BD-030). El estado del onboarding no va aquí: vive en `onboarding` (§3.4.6).
@@ -1438,7 +1443,8 @@ La bitácora visible de cada sincronización, prueba o envío del receptor.
 
 | Columna | Tipo | Nulo | Regla |
 |---|---|---|---|
-| `orden_compra_id` | `uuid` | no | FK `orden_compra`. Único `(orden_compra_id, producto_id)` |
+| `orden_compra_id` | `uuid` | no | FK `orden_compra`. Único `(orden_compra_id, producto_id, tipo_linea)` (bloque 4: un producto puede ir como reposición y como calzada en la misma OC) |
+| `tipo_linea` | `text` | no | Defecto `reposicion`. Enum: `reposicion` (lo que sugiere 03), `calzada` (compra para el pedido confirmado de un cliente, `compra_calzada`) y `pedido_sucursal` (lo que pidió un Encargado, `solicitud_sucursal`). Rehacer el borrador desde la corrida solo toca las `reposicion` (decisión del fundador del bloque 4) |
 | `producto_id` | `uuid` | no | FK `producto` |
 | `producto_proveedor_id` | `uuid` | sí | FK `producto_proveedor`: condiciones usadas |
 | `codigo_proveedor`, `unidad_compra` | `text` | sí, no | Copia al crear la línea (lo que ve el proveedor no cambia si cambia el maestro) |
@@ -1494,6 +1500,21 @@ La bitácora visible de cada sincronización, prueba o envío del receptor.
 | `producto_id` | `uuid` | no | FK `producto`. Trigger: igual al de la línea |
 | `cantidad` | `cantidad` | no | CHECK > 0 |
 
+**`orden_compra_pregunta_recepcion`** · [T] [AE] · RLS: E, Sp, S (decisión del fundador del 05-12-2026, 04 RF-COM-035)
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `orden_compra_id` | `uuid` | no | FK `orden_compra`, ON DELETE CASCADE. Único `(empresa_id, orden_compra_id)`: una fila por OC |
+| `sucursal_id` | `uuid` | no | FK `sucursal`. Copia del destino de la OC (para la RLS por sucursal) |
+| `primera_pregunta_dia` | `date` | sí | Primer día hábil con aviso sin respuesta; nulo al responder o al registrar una recepción. Una serie que empezó antes de la fecha esperada vigente no cuenta |
+| `ultimo_aviso_dia` | `date` | sí | Día del último aviso: uno por OC y día |
+| `avisos_enviados` | `smallint` | no | Defecto 0, CHECK ≥ 0. Vuelve a 0 al responder o al registrar una recepción |
+| `preguntar_desde` | `date` | sí | Fecha nueva de «No ha llegado» o el día hábil siguiente a una respuesta o recepción. Solo corre la pregunta hacia adelante: si la fecha esperada (RF-COM-020) es posterior, manda esa |
+| `fecha_nueva` | `date` | sí | La fecha que dio la persona con «No ha llegado»; nula con otra respuesta. Pasa a ser la fecha esperada (y del atraso) mientras el proveedor no confirme otra después de `respondida_en` |
+| `ultima_respuesta` | `text` | sí | CHECK: `completo`, `parcial`, `no_llego` (no es una máquina de estados) |
+| `respondida_por` | `uuid` | sí | FK `usuario` |
+| `respondida_en` | `timestamptz` | sí | |
+
 **`traslado`** · [T] [AE] · RLS: E, Sp, S (origen o destino)
 
 | Columna | Tipo | Nulo | Regla |
@@ -1535,6 +1556,42 @@ Cada recepción de una línea con su fecha: un traslado se puede recibir en part
 | `producto_id` | `uuid` | no | FK `producto`. Igual al de la línea |
 | `fecha_recepcion` | `date` | no | No futura ni anterior a `fecha_envio` |
 | `cantidad` | `cantidad` | no | CHECK > 0 |
+
+**`compra_calzada`** · [T] [AE] · RLS: E, Sp, S · Nueva (decisión del fundador del bloque 4)
+
+Una compra contra un pedido confirmado de un cliente (04 RF-COM-030). Va a la OC del proveedor principal como línea `calzada` y, desde que la OC sale y hasta que se entrega, su cantidad suma al comprometido del par (03 RF-MOT-020).
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `sucursal_id`, `producto_id` | `uuid` | no | FK |
+| `cantidad` | `cantidad` | no | CHECK > 0 |
+| `referencia_cliente` | `text` | no | 1 a 120 caracteres. Texto libre (ej. N° de cotización); no se pide ningún dato personal |
+| `necesita_para` | `date` | no | Fecha en que el cliente lo necesita |
+| `estado` | `text` | no | Defecto `pendiente`. Enum: `pendiente` (por agregar a la OC), `en_orden`, `entregada`, `anulada`. Máquina: `pendiente` → `en_orden` \| `anulada`; `en_orden` → `pendiente` \| `entregada` \| `anulada` |
+| `orden_compra_linea_id` | `uuid` | sí | FK `orden_compra_linea`. CHECK no nulo en `en_orden`. Sin acción al borrar: la API suelta la calzada (vuelve a `pendiente`) antes de quitar la línea |
+| `fecha_entrega` | `date` | sí | CHECK no nulo si y solo si `estado = 'entregada'`. La venta de ese día se separa como especial (03 RF-MOT-020) |
+| `nota` | `text` | sí | ≤ 300 caracteres |
+
+Índices: `(empresa_id, estado)`, `(empresa_id, orden_compra_linea_id)`.
+
+**`solicitud_sucursal`** · [T] [AE] · RLS: E, Sp, S · Nueva (decisión del fundador del bloque 4)
+
+Lo que un Encargado pide para su sucursal (04 RF-COM-031). El Comprador la ve en el borrador de la OC como línea `pedido_sucursal` y la acepta, la ajusta o la rechaza; el Encargado no aprueba órdenes.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `sucursal_id` | `uuid` | no | FK |
+| `producto_id` | `uuid` | sí | FK. Nulo si el producto no está en el catálogo |
+| `texto_producto` | `text` | sí | ≤ 200 caracteres. CHECK: `producto_id` o `texto_producto` |
+| `cantidad` | `cantidad` | no | CHECK > 0 |
+| `motivo` | `text` | no | 1 a 300 caracteres: para qué lo necesita |
+| `estado` | `text` | no | Defecto `pendiente`. Enum: `pendiente`, `aceptada`, `rechazada`. Máquina: `pendiente` → `aceptada` \| `rechazada`; `aceptada` → `pendiente` (si se quita la línea) |
+| `respuesta` | `text` | sí | ≤ 300 caracteres. Obligatoria al rechazar: se la contamos a la sucursal |
+| `resuelta_por` | `uuid` | sí | FK `usuario` |
+| `resuelta_en` | `timestamptz` | sí | |
+| `orden_compra_linea_id` | `uuid` | sí | FK `orden_compra_linea`. Sin acción al borrar, como en `compra_calzada` |
+
+Índices: `(empresa_id, estado)`, `(empresa_id, orden_compra_linea_id)`.
 
 ##### RF-BD-015 · Vistas del contrato C5 (estado de compras)
 
@@ -1596,6 +1653,8 @@ La versión 1 se crea al crear la empresa, con los valores por defecto de 00 §8
 | `revisar_en` | `timestamptz` | sí | Fecha de revisión del mínimo o del piso (00 §8.2: `minimo_fijo_revision_dias_corridos`, `grumoso_revision_meses`) |
 | `motivo` | `text` | no | Toda política lleva motivo (03 RF-MOT-076.CA2); con `modo = 'no_comprar'`, un código del catálogo de motivos de 03 |
 | `origen` | `text` | no | Enum: `usuario`, `propuesta_confirmada` |
+| `motivo_codigo` | `text` | sí | «No reponer» (04 RF-SUG-020): `descontinuado_proveedor`, `sale_de_linea` u `otro` (con `otro`, `motivo` lleva el texto de la persona). Solo en la política `no_comprar` de alcance producto |
+| `vigente_desde` | `date` | sí | Desde qué fecha rige: una corrida con fecha de datos anterior la ignora (03 RF-MOT-075) |
 | `vigente_hasta` | `timestamptz` | sí | Nulo = vigente |
 | `reemplaza_a_id` | `uuid` | sí | FK `politica_asignada` |
 | `cerrada_por` | `uuid` | sí | FK `usuario` |
@@ -1767,7 +1826,7 @@ La versión 1 se crea al crear la empresa, con los valores por defecto de 00 §8
 | `valor` | `cantidad` | no | Lo que escribió la persona |
 | `aporte` | `cantidad` | sí | Lo que agrega o quita a la compra del par en la corrida vigente (04 RF-SUG-011.CA1); lo escribe el motor |
 | `cantidad_resultante` | `cantidad` | no | CHECK ≥ 0 |
-| `motivo_codigo` | `text` | no | Catálogo de motivos de cambio de 04 §3.0 |
+| `motivo_codigo` | `text` | sí | Catálogo de motivos de cambio de 04 §3.0. Opcional desde el bloque 4: subir o bajar lo sugerido no pide motivo (04 RF-SUG-010.CA2) |
 | `motivo_texto` | `text` | sí | CHECK: no nulo si `motivo_codigo = 'OTRO'` |
 | `vence_en` | `timestamptz` | sí | |
 | `estado` | `text` | no | Enum 00 §6.8: `vigente`, `vencido`, `archivado`, `cerrado_por_oc` |
@@ -1925,6 +1984,63 @@ reenviado o un reintento de Meta no aprueba dos veces. `abasto_api` solo actuali
 | `mensaje_externo` | `text` | sí | Id del mensaje en Meta (`wamid`) o de la actividad de Teams |
 
 Índices: `(canal, destino_hash)` sin responder, `(empresa_id, orden_compra_id)`.
+
+Desde la revisión `a7c3e9f1b5d2` («Abasto como compañero», 05 RF-ABA-146 y 152) la respuesta `no` es «Ahora no»: no anula la OC.
+
+**`canal_preferido`** · [T] [AE] · RLS: E, Sp y restrictivas «solo la propia persona escribe» · Revisión `a7c3e9f1b5d2`
+
+Dónde le habla Abasto a cada persona en una empresa (05 RF-ABA-151). Sin fila rige `empresa.abastin_canal_aprobacion`; siempre
+acotado por el plan y por el destino verificado. `abasto_api` solo actualiza `canal`; `abasto_worker` solo lee.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia`. Por defecto `app.usuario_actual()`. UNIQUE `(empresa_id, usuario_id)` |
+| `canal` | `text` | no | Enum: `app`, `correo`, `whatsapp`, `teams` |
+| [AE] | | | |
+
+**`pregunta_compra`** · [T] · RLS: E, Sp y restrictiva «cada persona responde la suya» · Revisión `a7c3e9f1b5d2`
+
+Cada pregunta «¿Envío la orden a X por $Y (n productos)?» a una persona en un día de Santiago (05 RF-ABA-152 y 153). `abasto_api`
+solo actualiza `respuesta`, `motivo`, `motivo_texto`, `respondida_en` y `referencia_hash`; `abasto_worker` inserta y lee.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `orden_compra_id` | `uuid` | no | FK `(empresa_id, orden_compra_id)` a `orden_compra` |
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia` |
+| `dia` | `date` | no | Día de Santiago. UNIQUE `(empresa_id, orden_compra_id, usuario_id, dia)`: revisar dos veces no pregunta dos veces |
+| `intento` | `smallint` | no | 1 o 2 (una sola re-pregunta) |
+| `monto_clp` | `monto_clp` | no | El de la OC al preguntar (del motor) |
+| `productos` | `integer` | no | Líneas de la OC al preguntar. CHECK ≥ 0 |
+| `canal` | `text` | no | Enum: `app`, `correo`, `whatsapp`, `teams` |
+| `respuesta` | `text` | sí | Enum: `dale`, `pidio_aprobacion`, `ajustar`, `ahora_no`. CHECK: nula si y solo si `respondida_en` es nula |
+| `motivo` | `text` | sí | Enum: `sin_plata`, `pedido_por_fuera`, `espero_precio`, `otro`. Solo con `ahora_no` |
+| `motivo_texto` | `varchar(140)` | sí | «¿Algo más?», sin correos, RUT ni teléfonos. Solo con `ahora_no` |
+| `respondida_en` | `timestamptz` | sí | |
+| `referencia_hash` | `text` | sí | SHA-256 del enlace «Ahora no» (un solo uso). Único. CHECK: con `vence_en` |
+| `vence_en` | `timestamptz` | sí | 48 h |
+| `creado_en` | `timestamptz` | no | |
+
+Índices: `(empresa_id, orden_compra_id, dia)`.
+
+**`matutino_persona`** · [T] · RLS: E, Sp · PK `(empresa_id, usuario_id, dia)` · Revisión `a7c3e9f1b5d2`
+
+A lo más un mensaje de la mañana de Abasto por persona y día (05 RF-ABA-153). `abasto_api` y `abasto_worker` insertan y leen.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia` |
+| `dia` | `date` | no | Día de Santiago |
+| `canal` | `text` | no | Enum: `app`, `correo`, `whatsapp`, `teams` |
+| `enviado_en` | `timestamptz` | no | |
+
+Rutas de «Abasto como compañero» (05 RF-ABA-150 a 153): `GET/PUT /api/v1/abastin/encargado` (ver `productos.ver`; cambiar
+`empresa.editar`, Rev con `abastin_aprobacion_revision` y reautenticación), `GET/PUT /api/v1/abastin/mi_canal` (cada persona la
+suya; Rev con la revisión de su fila, 0 si no tiene), `POST /api/v1/abastin/preguntas/{orden_id}/responder` (`ordenes_compra.editar`,
+Idem), `POST /api/v1/abastin/ahora_no/enlace`, `POST /api/v1/abastin/ahora_no/responder` y `POST /api/v1/abastin/ajustar/responder`
+(`ordenes_compra.editar`, token en el cuerpo; los dos últimos usan el mismo enlace de un solo uso de la pregunta).
+`GET /api/v1/abastin/matutino` suma `preguntas` (con `puede_aprobar` y `envia`) y `esperas`, y su `canal` es el canal efectivo de
+la persona; `POST /api/v1/abastin/aprobacion/enlace` suma `aprueba` y `envia`; `POST /api/v1/abastin/aprobacion/responder` acepta
+`motivo` y `texto`, devuelve `pospuesta` o `aprobacion_pedida` y quema el enlace con cualquier respuesta (contrato que solo crece).
 
 **`onboarding`** · [T] [AE] · RLS: E, Sp · PK `empresa_id` · Dueño del significado: 05 RF-ABA-012
 
@@ -2841,6 +2957,15 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/politicas_asignadas` | A, S-E | — | Campos de `politica_asignada` | 201; corrida encolada | Idem |
 | `PATCH /api/v1/politicas_asignadas/{id}` | A, S-E | — | Campos que cambian | 200 con la fila nueva (la anterior queda cerrada) | Rev |
 | `DELETE /api/v1/politicas_asignadas/{id}` | A, S-E | — | — | 204 (cierra la fila) | Rev |
+| `GET /api/v1/productos/{id}/no-reponer` | A, C, E, S-L | — | — | Lista de marcas «No reponer» vigentes | — |
+| `POST /api/v1/productos/{id}/no-reponer` | A, C, S-E | — | `sucursal_id`, `motivo_codigo`, `motivo_texto`, `vigente_desde` | 201 con la marca (con `aviso` si en alguna sucursal manda otra regla del producto); reutiliza una `no_comprar` de antes; 409 si en ese alcance hay una regla de otro modo | — |
+| `POST /api/v1/no-reponer/{politica_id}/deshacer` | A, C, S-E | — | — | 204 | — |
+| `GET /api/v1/compras-calzadas` | A, C, E, S-L | — | Filtro `estado` | Lista | — |
+| `POST /api/v1/compras-calzadas` | A, C, S-E | — | `producto_id`, `sucursal_id`, `cantidad`, `referencia_cliente`, `necesita_para`, `nota` | 201 con la calzada y su `aviso` | Idem |
+| `POST /api/v1/compras-calzadas/{id}/agregar-a-orden`, `/entregada`, `/anular` | A, C, S-E | — | `fecha_entrega` (opcional, en `entregada`) | 200 con la calzada | Rev |
+| `GET /api/v1/solicitudes-sucursal` | A, C, E, S-L | — | Filtro `estado` | Lista (el Encargado, sus sucursales) | — |
+| `POST /api/v1/solicitudes-sucursal` | A, C, E, S-E | — | `sucursal_id`, `producto_id` o `texto_producto`, `cantidad`, `motivo` | 201; aviso `solicitud.creada` | Idem |
+| `POST /api/v1/solicitudes-sucursal/{id}/resolver` | A, C, S-E | — | `decision`, `cantidad`, `respuesta` | 200; aviso `solicitud.resuelta` | Rev |
 | `POST /api/v1/modelos/vista_previa` | A, S-E | ≤ 300 productos | `alcance` (`producto`, `proveedor`, `segmento`), `producto_ids` / `proveedor_id` / `segmento` | Por modelo: unidades, monto, cobertura mediana y si es el actual o el del motor; detalle por sucursal si es un producto. No guarda nada (confianza T4, 25-11-2026) | — |
 | `POST /api/v1/modelos/elegir` | A, S-E | — | Lo mismo + `modo` (`null` vuelve al del motor y borra el mínimo fijo de ese modelo), `motivo`, `confirmar_cobertura`, `minimo_fijo` (opcional, solo con `minimo_fijo` y alcance `producto`) | 200 `{cambiadas, mensaje}`; regla `politica_asignada` con `origen = 'usuario'` que solo cambia el modo (confianza T4). Sin `minimo_fijo`, guarda el de la vista previa: si lo calculó Abasto, queda bajo los topes de seguridad y con `revisar_en` | Idem |
 | `GET /api/v1/simulacion` | A, C, E, S-L | ≤ 300 productos A y B | `meses` (por ahora solo 3) | Prueba con el pasado: días sin stock, plata inmovilizada promedio y pedidos, lo real contra lo simulado con las ventas reales; productos con más diferencia y los que no se pudieron simular; `suficiente = false` con el texto si falta historia. No guarda nada; caché en memoria por corrida vigente (confianza T5, 26-11-2026) | — |
@@ -3086,7 +3211,9 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
   3. **CA3 (si no deseado).** Si la generación de un documento o de una exportación falla, entonces la API o el trabajador deben responder 500 `ERROR_INTERNO` o dejar la exportación `fallida`, registrarlo en el monitoreo y no entregar un archivo parcial (04 RF-SUG-004.CA7).
   4. **CA4 (si no deseado).** Si el archivo fue purgado, entonces la API debe responder 410 `ARCHIVO_PURGADO` (RF-BD-025.CA3).
   5. **CA5 (por evento).** Cuando se pide `POST /api/v1/exportaciones`, la API debe validar `filtros` con el esquema de la ruta de lista de `pantalla`, aplicar los mismos roles y las sucursales del contexto C7 (04 RF-SUG-004.CA8), crear la `exportacion` `en_cola`, encolar `documentos.exportar`, registrar `exportacion.generada` (06 RF-SEG-024.CA2) y responder 202; el trabajo debe escribir el archivo con las mismas filas y valores que la lista completa, de modo que la columna "Valor" cuadre al peso con el resumen (04 RNF-SUG-001).
-- **Fuentes:** [ESP Recorrido] ("PDF, Excel o correo al proveedor"); [ESP Arquitectura] (almacenamiento privado); 04 RF-SUG-004.CA6, RF-SUG-015.CA3, RF-COM-021.CA6; 06 RF-SEG-016.
+  6. **CA6 (por evento).** `GET /api/v1/ordenes/{orden_id}/sistema?formato=csv|xlsx|json` y `GET /api/v1/ordenes/sistema?formato=…&desde=…&hasta=…[&sucursal_id=…][&proveedor_id=…]` deben generar al momento el archivo de 04 RF-COM-038 con el formato de la empresa, sin crear `exportacion` ni encolar trabajos (el lote es síncrono con tope de 20.000 líneas y 92 días), con `Cache-Control: no-store` y la auditoría de 06 RF-SEG-016.CA7. `GET` y `PUT /api/v1/empresa/formato-oc` (Administrador; `PUT` con `{formato: … | null}` y la revisión) leen y cambian el formato.
+  7. **CA7 (ubicuo).** El formato vive en `empresa.formato_oc_sistema` (jsonb, objeto o nulo) con `empresa.formato_oc_sistema_revision` (entero, parte en 0); el RUT del proveedor en `proveedor.rut` (dominio `abasto.rut`, opcional) y el código del producto en el proveedor en `producto_proveedor.codigo_proveedor` (texto de 1 a 60 caracteres sin espacios en los extremos, opcional). Migración `d5f7a9c1e3b6`.
+- **Fuentes:** [ESP Recorrido] ("PDF, Excel o correo al proveedor"); [ESP Arquitectura] (almacenamiento privado); 04 RF-SUG-004.CA6, RF-SUG-015.CA3, RF-COM-021.CA6, RF-COM-038; 06 RF-SEG-016.
 - **Relacionados:** RF-BD-019 (`exportacion`); RF-BD-024; 04.
 
 | Método y ruta | Roles | Plan / límite | Entrada principal | Salida principal | Control |

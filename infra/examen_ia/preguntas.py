@@ -94,7 +94,7 @@ PREGUNTAS: Final[tuple[Pregunta, ...]] = (
         aprobar=True,
     ),
     _p("¿Qué órdenes vienen atrasadas?", "ver_seguimiento"),
-    _p("¿Llega algo hoy?", "ver_seguimiento"),
+    _p("¿Llega algo hoy?", "ver_seguimiento", "ver_preguntas_recepcion"),
     _p("¿Qué le digo al proveedor que se atrasó?", "ver_seguimiento"),
     _p("¿Cómo van mis órdenes de compra?", "ver_ordenes", "ver_seguimiento"),
     _p("¿En qué estado está la OC 8?", "ver_ordenes", "ver_orden", "ver_seguimiento"),
@@ -531,6 +531,13 @@ async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
                 "correo_ya_enviado": False,
             }
         ]
+    if nombre == "ver_preguntas_recepcion":
+        return {
+            "total": 1,
+            "hay_mas": False,
+            "preguntas": [{"numero_oc": 8, "proveedor": "Pinturas Arcoíris", "fecha_esperada": "20-11-2026"}],
+            "instruccion": "Muestra las tarjetas: la persona responde en ellas. Tú no registras recepciones.",
+        }
     if nombre == "ver_ordenes":
         return {"total": len(_ORDENES), "hay_mas": False, "ordenes": list(_ORDENES)}
     if nombre == "ver_orden":

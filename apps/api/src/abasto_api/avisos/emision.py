@@ -22,7 +22,7 @@ from uuid import UUID
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from abasto_api.avisos.catalogo import verificar_destinos
+from abasto_api.avisos.catalogo import SOLO_BANDEJA, EventoAviso, verificar_destinos
 from abasto_api.avisos.destinatarios import resolver_destinatarios
 from abasto_api.bd.adaptador import contexto_de_sistema_temporal
 from abasto_api.monitoreo import capturar_excepcion
@@ -126,6 +126,16 @@ async def _avisos_externos(sesion: AsyncSession) -> bool:
     return await funcion_habilitada(sesion, ClaveFuncion.AVISOS_EXTERNOS)
 
 
+def requiere_correo(evento: str, definicion: EventoAviso, externos: bool, preferencia: bool | None) -> bool:
+    """Si el aviso de una persona pide correo: siempre si es obligatorio; nunca si es de solo bandeja (`SOLO_BANDEJA`); si no,
+    solo con avisos por correo en el plan y según su preferencia (o el valor por defecto del catálogo)."""
+    if definicion.obligatorio:
+        return True
+    if evento in SOLO_BANDEJA:
+        return False
+    return externos and (definicion.correo_por_defecto if preferencia is None else preferencia)
+
+
 async def _escribir(sesion: AsyncSession, evento: str, contenido: ContenidoEvento, empresa_id: UUID) -> tuple[AvisoCreado, ...]:
     definicion = verificar_destinos(evento)
     destinatarios = await resolver_destinatarios(sesion, definicion, contenido, empresa_id)
@@ -138,7 +148,7 @@ async def _escribir(sesion: AsyncSession, evento: str, contenido: ContenidoEvent
     externos = definicion.obligatorio or await _avisos_externos(sesion)
     creados: list[AvisoCreado] = []
     for usuario in destinatarios:  # ordenados por id: dos emisores a la vez toman los candados en el mismo orden
-        requiere = definicion.obligatorio or (externos and preferencias.get(usuario, definicion.correo_por_defecto))
+        requiere = requiere_correo(evento, definicion, externos, preferencias.get(usuario))
         push = evento in EVENTOS_PUSH and (definicion.obligatorio or preferencias.get(usuario, True))
         fila = (
             await sesion.execute(

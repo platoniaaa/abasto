@@ -80,7 +80,7 @@ def _tope_con_bodega_vacia(e: EntradaFila, cfg: Configuracion, base: Politica, m
     Un mínimo guardado como regla del producto no lo recorta ningún tope en las corridas siguientes; por eso el mínimo que
     calcula Abasto nunca pasa de esto: con cualquier stock, lo que pida queda bajo los topes de hoy.
     """
-    vacia = replace(e, stock=0.0, transito=0.0, comprometido=0.0)
+    vacia = replace(e, stock=0.0, transito=0.0, comprometido=0.0, comprometido_calzado=0.0)
     politica = replace(base, modo=MINIMO_FIJO, origen_modo="producto", motivo=None, minimo_fijo=m)
     tope = calcular_fila(replace(vacia, politica=politica), cfg).get("tope_unidades")
     return None if tope is None else float(tope)

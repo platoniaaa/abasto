@@ -46,6 +46,8 @@ export type Sugerencia = {
   producto_id?: string | null;
   /** El modelo lo eligió la persona en el selector o en sus reglas (confianza T4). */
   modelo_elegido_por_ti?: boolean;
+  /** La marca «No reponer» que rige en la sucursal (bloque 4). */
+  no_reponer?: { motivo: string; desde: string | null; sucursal_id: string | null } | null;
 };
 
 export type BandaHistoria = "sin_datos" | "rojo" | "amarillo" | "verde";
@@ -238,6 +240,7 @@ export function Lista({
                       <div className="sec">{s.proveedor ?? "Sin proveedor"}</div>
                       <span className={`chip ${COLOR_SEMAFORO[semaforoDe(s)]}`}>{TEXTO_SEMAFORO[semaforoDe(s)]}</span> {banda(s)}
                       {s.modelo_elegido_por_ti && <span className="chip">Modelo elegido por ti</span>}
+                      {s.no_reponer && <span className="chip gris">No reponer</span>}
                       <p className="sug-motivo-en-producto sec">{s.motivo_texto}</p>
                     </td>
                     <td className="num">
@@ -279,6 +282,7 @@ export function Lista({
                 <Link href={`/sugerencias/${s.id}`}><strong>{s.descripcion ?? s.codigo}</strong></Link>
                 <div className="chips">
                   <span className={`chip ${COLOR_SEMAFORO[semaforoDe(s)]}`}>{TEXTO_SEMAFORO[semaforoDe(s)]}</span> {banda(s)}
+                  {s.no_reponer && <span className="chip gris">No reponer</span>}
                 </div>
                 <div className="cod">{s.codigo}</div>
                 <div className="sec">{s.proveedor ?? "Sin proveedor"}</div>

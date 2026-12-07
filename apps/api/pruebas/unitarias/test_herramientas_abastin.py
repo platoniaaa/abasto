@@ -20,6 +20,7 @@ from abasto_api.compras import (
     frescura,
     indicadores,
     proveedor_confirma,
+    recepcion_insistente,
     servicio,
     traslados,
     traslados_ciclo,
@@ -562,3 +563,58 @@ def test_las_herramientas_del_28_11_estan_declaradas_sin_entrada() -> None:
     por_nombre = {d["name"]: d for d in herramientas.DEFINICIONES}
     for nombre in ("ver_frescura_datos", "ver_traslados"):
         assert por_nombre[nombre]["input_schema"] == {"type": "object", "properties": {}, "additionalProperties": False}
+
+
+# ------------------------------------------------------------ pregunta de recepción (04 RF-COM-035)
+
+
+def _pregunta_recepcion(numero: int, saldos: tuple[str, ...] = ("12",)) -> recepcion_insistente.Pregunta:
+    lineas = tuple(
+        recepcion_insistente.LineaSaldo(uuid4(), f"COD-{i}", _INYECCION, "unidad", Decimal(s)) for i, s in enumerate(saldos)
+    )
+    return recepcion_insistente.Pregunta(
+        orden_id=uuid4(), numero=numero, revision=3, proveedor=_INYECCION, sucursal_id=uuid4(), sucursal="Casa matriz",
+        tipo="pregunta", texto="(no se usa)", fecha_esperada=date(2026, 12, 4), dias_sin_confirmar=6, alerta_fija=True,
+        atrasada=True, lineas=lineas,
+    )  # fmt: skip
+
+
+def test_ver_preguntas_recepcion_esta_declarada_con_numero_opcional_y_es_del_comprador() -> None:
+    por_nombre = {d["name"]: d for d in herramientas.DEFINICIONES}
+    esquema = por_nombre["ver_preguntas_recepcion"]["input_schema"]
+    assert esquema["properties"] == {"numero_oc": {"type": "integer", "description": "Número de la OC (opcional)."}}
+    assert "required" not in esquema and esquema["additionalProperties"] is False
+    assert "ver_preguntas_recepcion" in herramientas.HERRAMIENTAS_COMPRADOR
+
+
+@pytest.mark.anyio
+async def test_ver_preguntas_recepcion_da_hasta_diez_con_el_saldo_y_textos_acotados(monkeypatch: pytest.MonkeyPatch) -> None:
+    lista = [_pregunta_recepcion(n) for n in range(1, 13)]
+    monkeypatch.setattr(recepcion_insistente, "pendientes", _da(lista))
+    r = await _ejecutar("ver_preguntas_recepcion")
+    assert (r["total"], r["hay_mas"], len(r["preguntas"])) == (12, True, herramientas.MAX_PREGUNTAS_RECEPCION)
+    p = r["preguntas"][0]
+    assert _acotado(p["proveedor"]) and p["sucursal"] == "Casa matriz"
+    assert p["texto_pregunta"] == f"¿Llegó el pedido N.º 1 de {p['proveedor']} a Casa matriz?"
+    assert (p["numero_oc"], p["revision"], p["tipo"], p["dias_sin_confirmar"], p["alerta_fija"]) == (1, 3, "pregunta", 6, True)
+    assert p["fecha_esperada"] == "04-12-2026"
+    (linea,) = p["lineas"]
+    assert linea["saldo_por_llegar"] == 12.0 and _acotado(linea["descripcion"])
+    assert "no registras" in r["instruccion"] and _sin_control_en(r)
+
+
+@pytest.mark.anyio
+async def test_ver_preguntas_recepcion_de_una_oc_por_su_numero(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(recepcion_insistente, "pendientes", _da([_pregunta_recepcion(n) for n in range(1, 4)]))
+    r = await _ejecutar("ver_preguntas_recepcion", {"numero_oc": 2})
+    assert (r["total"], [p["numero_oc"] for p in r["preguntas"]]) == (1, [2])
+    assert "cuánto llegó" in r["instruccion"]
+    todas = await _ejecutar("ver_preguntas_recepcion", {"numero_oc": "dos"})  # un número mal dado no filtra
+    assert todas["total"] == 3
+
+
+@pytest.mark.anyio
+async def test_ver_preguntas_recepcion_sin_pedidos_por_confirmar(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(recepcion_insistente, "pendientes", _da([]))
+    r = await _ejecutar("ver_preguntas_recepcion")
+    assert (r["total"], r["hay_mas"], r["preguntas"]) == (0, False, [])

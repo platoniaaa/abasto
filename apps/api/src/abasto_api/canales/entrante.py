@@ -8,10 +8,11 @@ El webhook ya verificó la firma de Meta o el JWT de Bot Framework. Aquí:
    («dale 12»), y solo si calza con exactamente un aviso pendiente: «sí», «ok» o un «dale» suelto no aplican nada (revisión de
    seguridad A3), porque pueden ser la respuesta casual a otro mensaje.
 2. Se abre el contexto de la empresa como esa persona (`identidad_de_persona`: membresía activa, empresa activa, términos) y se
-   exige que su rol apruebe OC (`ordenes_compra.aprobar`), que el canal elegido por el dueño siga siendo este y que el plan lo
-   permita.
-3. `responder_por_aviso` marca el aviso respondido una sola vez y aprueba o descarta con los mismos controles que el botón (monto
-   máximo, aprobadores, enlace vigente).
+   exige que su rol trabaje con OC (`ordenes_compra.editar`: Administrador o Comprador), que el canal de esa persona
+   (`canales.preferencia`) siga siendo este y que el plan lo permita.
+3. `responder_por_aviso` marca el aviso respondido una sola vez y responde la pregunta con los mismos controles que el botón:
+   «dale» aprueba (monto máximo, enlace vigente) o, si la persona no aprueba (Comprador), pide el «dale» a un Administrador; «no»
+   es «Ahora no» y no anula la orden (05 RF-ABA-146 y 152).
    Un mensaje reenviado o un reintento de Meta encuentra el aviso ya respondido y no hace nada.
 
 En Teams, el código de 12 caracteres que muestra la app vincula la conversación personal (`_vincular_teams`): a lo más
@@ -36,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, contexto_sin_empresa, identidad_de_persona
 from abasto_api.bd import adaptador
-from abasto_api.canales import aviso_vinculo, personas, teams
+from abasto_api.canales import aviso_vinculo, personas, preferencia, teams
 from abasto_api.canales.estado import ESTADO
 from abasto_api.canales.mensajeria import nuevo_mensaje
 from abasto_api.claves import ClavesSolicitud
@@ -51,10 +52,12 @@ Resultado = Literal[
     "aplicada", "ya_respondida", "sin_aviso", "ambigua", "no_entendida", "rechazada", "vinculada", "desvinculada", "pendiente"
 ]
 ROLES_QUE_APRUEBAN: Final = frozenset(r.value for r in MATRIZ[Accion.ORDENES_COMPRA_APROBAR])
+ROLES_QUE_RESPONDEN: Final = frozenset(r.value for r in MATRIZ[Accion.ORDENES_COMPRA_EDITAR])
+"""Responder una pregunta de Abasto (Administrador y Comprador): «dale» de quien no aprueba solo pide la aprobación."""
 PALABRAS_SALIR: Final = frozenset({"salir", "stop", "baja"})
 TEXTO_BIENVENIDA: Final = (
     "Hola {nombre}, soy Abasto. Este WhatsApp quedó conectado a tu cuenta en {empresa}. Por aquí te voy a avisar "
-    "cuando tenga una orden de compra lista para aprobar (responde con los botones, o escribe «dale 12» o «no 12» con el número "
+    "cuando tenga una orden de compra lista (responde con los botones, o escribe «dale 12» o «ahora no 12» con el número "
     "de la OC), te mando el resumen de la mañana y te aviso si una orden se atrasa. Las cantidades salen del "
     "modelo de reposición con tus datos, y nada sale a tus proveedores sin tu «dale». "
     "Para desconectar este WhatsApp, escribe «salir»."
@@ -151,6 +154,23 @@ async def _de_la_orden(motor: AsyncEngine, pendientes: list[_Pendiente], numero:
     return elegidos
 
 
+def una_por_orden(pendientes: list[_Pendiente]) -> list[_Pendiente]:
+    """Un aviso por persona y OC: la re-pregunta del día siguiente deja otro aviso vigente de la misma orden (05 RF-ABA-153).
+
+    Los dos son de la misma persona y la misma OC, así que da lo mismo cuál se marca: la respuesta escrita («dale 12») no queda
+    «ambigua» por eso. Sigue siéndolo el mismo número de OC en dos empresas, o en dos personas, que se responden con el botón o en
+    la app.
+    """
+    vistos: set[tuple[UUID, UUID, UUID]] = set()
+    salida = []
+    for p in pendientes:
+        clave = (p.empresa_id, p.usuario_id, p.orden_id)
+        if clave not in vistos:
+            vistos.add(clave)
+            salida.append(p)
+    return salida
+
+
 async def procesar(solicitud: Request, respuesta: Respuesta, correo: AdaptadorCorreo | None = None) -> Resultado:
     """Aplica una respuesta entrante; devuelve qué pasó (para contar, nunca para el registro con datos)."""
     motor = solicitud.app.state.motores.api
@@ -175,7 +195,7 @@ async def procesar(solicitud: Request, respuesta: Respuesta, correo: AdaptadorCo
         if not pendientes:
             return "ya_respondida"
     else:
-        pendientes = await _de_la_orden(motor, pendientes, numero)
+        pendientes = una_por_orden(await _de_la_orden(motor, pendientes, numero))
         if not pendientes:
             return "sin_aviso"
     if len(pendientes) > 1:
@@ -183,14 +203,22 @@ async def procesar(solicitud: Request, respuesta: Respuesta, correo: AdaptadorCo
     aviso_id, empresa_id, usuario_id, orden_id, _ = pendientes[0]
     try:
         identidad = await identidad_de_persona(motor, usuario_id, empresa_id)
-        if str(identidad.contexto.rol) not in ROLES_QUE_APRUEBAN:
+        rol = str(identidad.contexto.rol)
+        if rol not in ROLES_QUE_RESPONDEN:
             return "rechazada"
         async with adaptador.sesion_de_empresa(motor, identidad.contexto) as sesion:
-            config = await aprobacion.leer(sesion)  # si el plan ya no permite el canal, `leer` devuelve `app`
-            if config.canal != respuesta.canal:
+            # El canal de la persona (05 RF-ABA-151); si el plan ya no lo permite o falta el destino, rige `app`.
+            if (await preferencia.canal_de_persona(sesion, usuario_id)).canal != respuesta.canal:
                 return "rechazada"
             hecho = await aprobacion.responder_por_aviso(
-                sesion, aviso_id, orden_id, palabra, usuario_id, respuesta.canal, respuesta.mensaje_externo
+                sesion,
+                aviso_id,
+                orden_id,
+                palabra,
+                usuario_id,
+                respuesta.canal,
+                respuesta.mensaje_externo,
+                puede_aprobar=rol in ROLES_QUE_APRUEBAN,
             )
     except ErrorAbasto as error:
         obtener_registrador("api").info(

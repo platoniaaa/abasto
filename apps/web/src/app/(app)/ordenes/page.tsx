@@ -7,6 +7,7 @@ import { type ColumnaTabla, Tabla } from "../../../componentes/Tabla";
 import { PieHistorial } from "../../../componentes/app/PieHistorial";
 import { llamarApi } from "../../../lib/api";
 import { clp } from "../../../lib/flujo";
+import { ANCLA_POR_CONFIRMAR, type PreguntaRecepcion, TITULO_POR_CONFIRMAR } from "../../../lib/recepcion";
 import { puedo } from "../../../lib/rol";
 import { ChipEstado } from "./estado";
 
@@ -47,17 +48,23 @@ function Lista({ ordenes, titulo }: { ordenes: Orden[]; titulo: string }) {
 }
 
 export default async function Ordenes() {
-  const [r, puedeAprobar, puedeRecibir, puedeArmar] = await Promise.all([
+  const [r, puedeAprobar, puedeRecibir, puedeArmar, puedeDescargar] = await Promise.all([
     llamarApi<Orden[]>("/api/v1/ordenes"),
     puedo("ordenes_compra.aprobar"),
     puedo("recepciones.registrar"),
     puedo("ordenes_compra.editar"),
+    puedo("ordenes_compra.descargar_sistema"),
   ]);
   if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
+  // Las OC con la pregunta «¿Llegó el pedido?» de hoy (04 RF-COM-035), las mismas de la tarjeta de Inicio.
+  const rPreguntas = puedeRecibir ? await llamarApi<{ preguntas: PreguntaRecepcion[] }>("/api/v1/recepciones/preguntas") : null;
+  const conPregunta = new Set(rPreguntas?.ok ? rPreguntas.datos.preguntas.map((p) => p.orden_id) : []);
   // La bandeja de lo que espera al Administrador (RF-COM-007.CA1) y lo que está por llegar (RF-COM-014) van arriba.
   const porAprobar = puedeAprobar ? r.datos.filter((o) => o.estado === "por_aprobar") : [];
-  const porRecibir = puedeRecibir ? r.datos.filter((o) => o.estado === "enviada" || o.estado === "recepcion_parcial") : [];
-  const destacadas = new Set([...porAprobar, ...porRecibir].map((o) => o.id));
+  const enCamino = puedeRecibir ? r.datos.filter((o) => o.estado === "enviada" || o.estado === "recepcion_parcial") : [];
+  const porConfirmar = enCamino.filter((o) => conPregunta.has(o.id));
+  const porRecibir = enCamino.filter((o) => !conPregunta.has(o.id));
+  const destacadas = new Set([...porAprobar, ...enCamino].map((o) => o.id));
   const resto = r.datos.filter((o) => !destacadas.has(o.id));
   return (
     <>
@@ -66,11 +73,18 @@ export default async function Ordenes() {
           <h1>Órdenes de compra</h1>
           <p className="sec sin-margen">Lo que le pides a tus proveedores, desde el borrador hasta que llega. Montos sin IVA.</p>
         </div>
-        {puedeArmar && r.datos.length > 0 && (
+        {r.datos.length > 0 && (
           <div className="der">
-            <Link className="btn" href="/sugerencias">
-              Armar una orden
-            </Link>
+            {puedeDescargar && (
+              <Link className="btn sec2" href="/ordenes/descargar">
+                Descargar varias OC
+              </Link>
+            )}
+            {puedeArmar && (
+              <Link className="btn" href="/sugerencias">
+                Armar una orden
+              </Link>
+            )}
           </div>
         )}
       </div>
@@ -82,6 +96,11 @@ export default async function Ordenes() {
         />
       )}
       {porAprobar.length > 0 && <Lista ordenes={porAprobar} titulo="Esperan tu aprobación" />}
+      {porConfirmar.length > 0 && (
+        <div id={ANCLA_POR_CONFIRMAR}>
+          <Lista ordenes={porConfirmar} titulo={TITULO_POR_CONFIRMAR} />
+        </div>
+      )}
       {porRecibir.length > 0 && <Lista ordenes={porRecibir} titulo="Por recibir" />}
       {resto.length > 0 && <Lista ordenes={resto} titulo={destacadas.size > 0 ? "Todas las demás" : "Tus órdenes"} />}
       <PieHistorial />

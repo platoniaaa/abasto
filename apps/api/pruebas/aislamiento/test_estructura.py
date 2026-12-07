@@ -28,12 +28,13 @@ CONFTEST_AISLAMIENTO = RAIZ_REPO / "apps" / "api" / "pruebas" / "aislamiento" / 
 # Las tablas reales con `empresa_id` (Tareas 3 y 4 de B1) se borran antes que `empresa`, para que sus claves foráneas no cuenten.
 _SIN_TABLAS_DE_EMPRESA = (
     "DROP TABLE abasto.conector_ejecucion, abasto.conector, abasto.carga_parte, abasto.carga_previa, abasto.mapeo_columna, "
-    "abasto.aviso_canal, abasto.canal_persona, "
+    "abasto.aviso_canal, abasto.canal_persona, abasto.canal_preferido, abasto.pregunta_compra, abasto.matutino_persona, "
     "abasto.mensaje, abasto.consumo_ia, abasto.reserva_ia, abasto.conversacion, abasto.recepcion_linea, abasto.recepcion, "
     "abasto.integracion_plan_pago, abasto.resumen_empresa, abasto.traslado_recepcion, abasto.traslado_linea, abasto.traslado, "
     "abasto.resultado_traslado, abasto.comprometido, abasto.producto_equivalencia, abasto.politica_asignada, "
     "abasto.configuracion_motor, abasto.reunion, abasto.suscripcion_push, abasto.cobro, "
-    "abasto.onboarding, abasto.orden_compra_linea, abasto.orden_compra, abasto.ajuste_manual, abasto.resultado_motor, "
+    "abasto.onboarding, abasto.orden_compra_pregunta_recepcion, abasto.compra_calzada, abasto.solicitud_sucursal, "
+    "abasto.orden_compra_linea, abasto.orden_compra, abasto.ajuste_manual, abasto.resultado_motor, "
     "abasto.corrida_motor, abasto.foto_stock, abasto.venta, abasto.producto_proveedor, abasto.producto, abasto.proveedor, "
     "abasto.envio_correo, abasto.clave_idempotencia, abasto.notificacion, abasto.auditoria, "
     "abasto.alerta_plataforma, abasto.acceso_soporte, abasto.plan_asignado, abasto.solicitud_plan_pago, "

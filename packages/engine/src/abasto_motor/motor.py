@@ -15,8 +15,10 @@ from datetime import date, timedelta
 from typing import Any
 
 from abasto_motor.arbol import (
+    ALCANCES_DE_PRODUCTO,
     CONTRA_PEDIDO,
     MOTIVO_FUERA_DEL_PLAN,
+    NO_COMPRAR,
     Asignada,
     Configuracion,
     EntradaFila,
@@ -83,6 +85,8 @@ class Item:
     transito: float = 0.0
     comprometido: float = 0.0
     comprometido_informado: bool = False
+    comprometido_calzado: float = 0.0
+    """Compras calzadas enviadas y no entregadas (bloque 4): reservadas para un cliente, no se cuentan como disponibles."""
     proveedor_id: str | None = None
     factor: float | None = None
     multiplo: float | None = None
@@ -125,6 +129,20 @@ class Entrada:
     nombres_sucursal: Mapping[str, str] = field(default_factory=dict)
     fechas_especiales: Sequence[FechaEspecial] = FECHAS_ESPECIALES_CHILE
     """El calendario de fechas especiales de la empresa (el de Chile si no lo editó)."""
+
+
+def _no_reponer_en_la_empresa(item: Item) -> bool:
+    """La persona marcó el producto «No reponer» para toda la empresa (bloque 4): no cuenta para la clase de valor.
+
+    Una regla más específica de esta sucursal (`producto_sucursal`) que fija otro modo lo vuelve a comprar aquí: ahí sigue
+    pesando en la red, para no perder su clase de valor justo donde sí se compra.
+    """
+    if any(a.alcance == ALCANCES_DE_PRODUCTO[1] and a.modo is not None and a.modo != NO_COMPRAR for a in item.asignadas):
+        return False
+    return any(
+        a.alcance == ALCANCES_DE_PRODUCTO[0] and a.modo == NO_COMPRAR and a.motivo != MOTIVO_FUERA_DEL_PLAN
+        for a in item.asignadas
+    )
 
 
 def _ultima_venta(historia: HistoriaDia) -> date | None:
@@ -175,7 +193,7 @@ def preparar(
     codigos: dict[str, str] = {}
     for p in previos:
         item = p["item"]
-        if item.estado_ciclo_vida != "activo" or item.es_kit_virtual:
+        if item.estado_ciclo_vida != "activo" or item.es_kit_virtual or _no_reponer_en_la_empresa(item):
             continue
         codigos[item.producto_id] = item.codigo
         pesos[item.producto_id] = pesos.get(item.producto_id, 0.0) + (item.costo or 0.0) * sum(m.d for m in p["meses12"])
@@ -280,6 +298,7 @@ def preparar(
             h_anio=h_anio,
             comprometido=item.comprometido,
             comprometido_informado=item.comprometido_informado,
+            comprometido_calzado=item.comprometido_calzado,
             tiene_proveedor=prov is not None,
             costo=item.costo,
             precio_venta=item.precio_venta,
@@ -372,7 +391,7 @@ def aplicar_monto_minimo(filas: list[dict[str, Any]], entrada: Entrada) -> None:
                 f["clase_frecuencia"] in ("F-A", "F-B") and f["patron_demanda"] == PATRON_REGULAR
                 and f["paso_arbol"] in (7, 8) and f["modo"] != CONTRA_PEDIDO and "MOQ_EXCESIVO" not in f["banderas"]
                 and f["stock"] is not None and not f.get("es_referencial")
-                and f["motivo"] != MOTIVO_FUERA_DEL_PLAN
+                and f["motivo"] != MOTIVO_FUERA_DEL_PLAN and f["modo"] != NO_COMPRAR
             )  # fmt: skip
             lineas.append(
                 LineaProveedor(

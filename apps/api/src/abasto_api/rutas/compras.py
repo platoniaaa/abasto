@@ -9,24 +9,40 @@ empresa sale siempre de la sesión. TODO(definitiva): las rutas de 07 son `/orde
 from dataclasses import asdict
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from abasto_api import planes
+from abasto_api.auditoria.acciones import Accion as AccionAuditada
+from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
+from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.bd.adaptador import RolContexto
-from abasto_api.compras import ahorro, ahorro_medido, hilos, indicadores, lector, ordenes, servicio, simulacion
+from abasto_api.compras import (
+    ahorro,
+    ahorro_medido,
+    formato_sistema,
+    hilos,
+    indicadores,
+    lector,
+    ordenes,
+    recepcion_insistente,
+    servicio,
+    simulacion,
+)
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
+from abasto_api.compras.no_reponer import NoReponerMarca, marca_de
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
-from abasto_api.permisos import Accion
+from abasto_api.ip_cliente import ip_del_cliente
+from abasto_api.permisos import Accion, actor_de, permitido
 from abasto_api.revision_fila import exigir_if_match
 from abasto_api.rutas.comprador import encolar_correo_oc
 from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
@@ -124,6 +140,8 @@ class Sugerencia(BaseModel):
     producto_id: UUID | None = None
     modelo_elegido_por_ti: bool = False
     """El modo viene de una regla que guardó la persona (`politica_asignada.origen = 'usuario'`, confianza T4)."""
+    no_reponer: NoReponerMarca | None = None
+    """La marca «No reponer» que rige para el producto en esa sucursal (la de la sucursal o la de toda la empresa)."""
 
 
 class Formula(BaseModel):
@@ -193,7 +211,8 @@ class SugerenciasSalida(BaseModel):
 
 class AjusteEntrada(ModeloEntrada):
     cantidad: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=4)]
-    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+    motivo: Annotated[str | None, Field(max_length=300)] = None
+    """Opcional (bloque 4): comprar más o menos que lo sugerido no pide justificarse."""
 
 
 class OrdenResumen(BaseModel):
@@ -230,6 +249,22 @@ class OrdenResumen(BaseModel):
     portal_cargada_en: datetime | None = None
 
 
+class CalzadaEnLinea(BaseModel):
+    id: UUID
+    referencia_cliente: str
+    necesita_para: date
+    cantidad: float
+    estado: str
+
+
+class PedidoEnLinea(BaseModel):
+    id: UUID
+    revision: int
+    motivo: str
+    cantidad: float
+    estado: str
+
+
 class OrdenLinea(BaseModel):
     id: UUID
     revision: int
@@ -245,6 +280,11 @@ class OrdenLinea(BaseModel):
     saldo: float
     fecha_esperada: date | None
     es_atrasada: bool
+    tipo_linea: Literal["reposicion", "calzada", "pedido_sucursal"] = "reposicion"
+    calzadas: list[CalzadaEnLinea] = []
+    """En una línea calzada: los pedidos de clientes que cubre (la referencia nunca va al proveedor)."""
+    pedidos: list[PedidoEnLinea] = []
+    """En una línea de pedido de sucursal: el pedido del Encargado, para aceptarlo o rechazarlo."""
 
 
 class RecepcionResumen(BaseModel):
@@ -323,6 +363,80 @@ class RecepcionEntrada(ModeloEntrada):
 class RecepcionRegistrada(BaseModel):
     estado: str
     estado_texto: str
+
+
+class LineaPorLlegar(BaseModel):
+    linea_id: UUID
+    codigo: str
+    descripcion: str
+    unidad: str
+    saldo: float
+    tipo_linea: Literal["reposicion", "calzada", "pedido_sucursal"] = "reposicion"
+
+
+class PreguntaRecepcionSalida(BaseModel):
+    """«¿Llegó el pedido?» de una OC en camino cuya fecha esperada ya llegó (04 RF-COM-035)."""
+
+    orden_id: UUID
+    numero: int
+    revision: int
+    proveedor: str
+    sucursal_id: UUID
+    sucursal: str
+    tipo: Literal["pregunta", "confirmar_inferida"]
+    texto: str
+    fecha_esperada: date
+    dias_sin_confirmar: int
+    """Días corridos desde la primera pregunta sin respuesta (0 si todavía no se avisó)."""
+    alerta_fija: bool
+    """Ya se avisó los 5 días hábiles: queda la alerta «Pedido sin confirmar hace N días» hasta que alguien responda."""
+    lineas: list[LineaPorLlegar]
+
+
+class PreguntasRecepcion(BaseModel):
+    preguntas: list[PreguntaRecepcionSalida]
+
+
+class RespuestaRecepcionEntrada(ModeloEntrada):
+    """La respuesta de la persona: `lineas` solo con «Llegó parcial» y `fecha_nueva` solo con «No ha llegado».
+
+    «Llegó parcial» sin cantidades no se rechaza aquí: lo rechaza el servicio con su texto para la persona (el de Pydantic se
+    cambia por uno genérico)."""
+
+    respuesta: Literal["completo", "parcial", "no_llego"]
+    fecha_recepcion: date | None = None
+    """Por defecto, hoy."""
+    numero_documento: Annotated[str | None, Field(max_length=60)] = None
+    lineas: Annotated[list[LineaRecibidaEntrada] | None, Field(max_length=2000)] = None
+    fecha_nueva: date | None = None
+    """«No ha llegado»: desde cuándo volver a preguntar. Sin ella, se pregunta el próximo día hábil."""
+    canal: Literal["panel", "chat"] = "panel"
+
+    @model_validator(mode="after")
+    def _coherente(self) -> Self:
+        if self.respuesta != "parcial" and self.lineas is not None:
+            raise ValueError("Las cantidades solo van con «Llegó parcial».")
+        if self.respuesta != "no_llego" and self.fecha_nueva is not None:
+            raise ValueError("La fecha nueva solo va con «No ha llegado».")
+        return self
+
+    def a_respuesta(self, dia: date) -> recepcion_insistente.Respuesta:
+        documento = (self.numero_documento or "").strip() or None
+        fecha = self.fecha_recepcion or dia
+        if self.respuesta == "completo":
+            return recepcion_insistente.Completo(fecha, documento)
+        if self.respuesta == "parcial":
+            lineas = tuple(ordenes.LineaRecibida(x.linea_id, x.cantidad) for x in self.lineas or ())
+            return recepcion_insistente.Parcial(fecha, lineas, documento)
+        return recepcion_insistente.NoLlego(self.fecha_nueva)
+
+
+class RespuestaRecepcionSalida(BaseModel):
+    estado_texto: str
+    mensaje: str
+    seguimiento_disponible: bool
+    """Con «No ha llegado» en una OC atrasada y si la persona puede enviar: el borrador de seguimiento al proveedor está listo
+    en la bandeja de Abasto. Nunca se envía solo."""
 
 
 def _identidad(solicitud: Request) -> ContextoSolicitud:
@@ -412,6 +526,10 @@ async def calcular(solicitud: Request, cuerpo: CalculoEntrada) -> CalculoSalida:
         return CalculoSalida(corrida_id=await servicio.correr_calculo(sesion, parametros))
 
 
+def _sugerencia(fila: Any) -> Sugerencia:
+    return Sugerencia(**fila._mapping, motivo_texto=TEXTO_MOTIVO[fila.motivo], no_reponer=marca_de(fila))
+
+
 @enrutador.get("/sugerencias", response_model=SugerenciasSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
 async def ver_sugerencias(solicitud: Request) -> SugerenciasSalida:
     """Las sugerencias de la corrida vigente."""
@@ -422,7 +540,7 @@ async def ver_sugerencias(solicitud: Request) -> SugerenciasSalida:
         filas = await servicio.sugerencias(sesion, corrida.id)
     return SugerenciasSalida(
         corrida=Corrida(**corrida._mapping),
-        sugerencias=[Sugerencia(**f._mapping, motivo_texto=TEXTO_MOTIVO[f.motivo]) for f in filas],
+        sugerencias=[_sugerencia(f) for f in filas],
     )
 
 
@@ -446,7 +564,7 @@ async def ver_sugerencia(solicitud: Request, sugerencia_id: UUID) -> SugerenciaD
             motivo=fila.motivo_politica, fecha=fila.politica_actualizada_en.astimezone(ZONA_SANTIAGO).date()
         )
     return SugerenciaDetalle(
-        sugerencia=Sugerencia(**fila._mapping, motivo_texto=TEXTO_MOTIVO[fila.motivo]),
+        sugerencia=_sugerencia(fila),
         ventas=[VentaMes(**v) for v in ventas],
         explicacion_pasos=[PasoExplicacion(**{k: p[k] for k in ("codigo_paso", "titulo", "texto")}) for p in pasos],
         formula=Formula(**formula) if formula else None,
@@ -469,9 +587,9 @@ async def ver_tablero(solicitud: Request) -> dict[str, Any]:
     "/sugerencias/{sugerencia_id}/ajuste", status_code=204, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR)
 )
 async def ajustar(solicitud: Request, sugerencia_id: UUID, cuerpo: AjusteEntrada) -> None:
-    """Cambia la cantidad de una sugerencia, con su motivo."""
+    """Cambia la cantidad de una sugerencia; el motivo es opcional. Más del doble de lo sugerido se avisa en la pantalla."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        await servicio.ajustar(sesion, sugerencia_id, cuerpo.cantidad, cuerpo.motivo.strip())
+        await servicio.ajustar(sesion, sugerencia_id, cuerpo.cantidad, cuerpo.motivo)
 
 
 @enrutador.post("/ordenes", response_model=OrdenesArmadas, dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_EDITAR))
@@ -494,6 +612,107 @@ async def listar(solicitud: Request) -> list[OrdenResumen]:
     """Las órdenes de la empresa (el Encargado ve solo las de sus sucursales)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         return [_resumen(f) for f in await servicio.listar_ordenes(sesion, await planes.desde_historial(sesion))]
+
+
+# OC en formato para tu sistema (bloque 5): CSV, Excel o JSON con una fila por línea, para el sistema de compras o contabilidad.
+
+_ARCHIVOS_SISTEMA: dict[int | str, dict[str, Any]] = {
+    200: {
+        "content": {tipo: {} for tipo in formato_sistema.TIPO_DE_CONTENIDO.values()},
+        "description": "El archivo: CSV, Excel o JSON",
+    }
+}
+
+
+def _archivo_privado(contenido: bytes, formato: formato_sistema.FormatoArchivo, nombre: str) -> Response:
+    return Response(
+        contenido,
+        media_type=formato_sistema.TIPO_DE_CONTENIDO[formato],
+        headers={"Content-Disposition": f'attachment; filename="{nombre}.{formato}"', "Cache-Control": "no-store"},
+    )
+
+
+async def _auditar_descarga(
+    solicitud: Request,
+    sesion: Any,
+    orden_id: UUID | None,
+    formato: str,
+    filas: list[formato_sistema.FilaSistema],
+    configuracion: formato_sistema.FormatoOC,
+    filtros: dict[str, str | None] | None = None,
+) -> None:
+    """Cada descarga queda en la auditoría (`exportacion.generada`, con la IP), en la misma transacción."""
+    detalle: dict[str, object] = {
+        "tipo": "oc_para_sistema",
+        "formato": formato,
+        "ordenes": formato_sistema.cuantas_ordenes(filas),
+        "lineas": len(filas),
+        "avisos": formato_sistema.cuantas_con_aviso(filas, formato, configuracion),
+    }
+    if filtros is not None:
+        detalle["filtros"] = filtros
+    await registrar_auditoria(
+        sesion,
+        AccionAuditada.EXPORTACION_GENERADA,
+        "orden_compra",
+        orden_id,
+        None,
+        None,
+        detalle,
+        ip_origen=ip_del_cliente(solicitud),
+    )
+
+
+# Solo Administrador, Comprador y Encargado (el soporte no se lleva los datos); cada archivo, de una OC o de varias, cuenta contra
+# `tasa_exportaciones_por_hora` (06 RF-SEG-016.CA7).
+_DESCARGAR_SISTEMA = [
+    *dependencias_de_empresa(Accion.ORDENES_COMPRA_DESCARGAR_SISTEMA),
+    Depends(exigir_tasa("tasa_exportaciones_por_hora")),
+]
+
+
+@enrutador.get(
+    "/ordenes/sistema",
+    response_class=Response,
+    responses=_ARCHIVOS_SISTEMA,
+    dependencies=_DESCARGAR_SISTEMA,
+)
+async def descargar_lote_sistema(
+    solicitud: Request,
+    desde: date,
+    hasta: date,
+    formato: formato_sistema.FormatoArchivo = "csv",
+    sucursal_id: UUID | None = None,
+    proveedor_id: UUID | None = None,
+) -> Response:
+    """Todas las OC aprobadas o enviadas (y las ya recibidas o cerradas) de un rango de hasta 3 meses, en un solo archivo.
+
+    No incluye las anuladas ni las importadas desde el sistema del cliente. El Encargado solo ve las de sus sucursales.
+    """
+    identidad = _identidad(solicitud)
+    formato_sistema.validar_rango(desde, hasta)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        filas = await formato_sistema.filas_de_lote(
+            sesion, desde, hasta, sucursal_id, proveedor_id, await planes.desde_historial(sesion)
+        )
+        if not filas:
+            mensaje, motivo = formato_sistema.TEXTO_SIN_ORDENES, "sin_ordenes"
+            if identidad.contexto.rol == RolContexto.ENCARGADO_SUCURSAL:
+                mensaje = mensaje.removesuffix(".") + formato_sistema.TEXTO_SIN_ORDENES_ENCARGADO + "."
+                motivo = "sin_ordenes_sucursales"
+            # `detalle.motivo` es lo que la web traduce a su texto (no muestra textos que vengan en la dirección).
+            raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=mensaje, detalle={"motivo": motivo})
+        configuracion = await formato_sistema.leer_formato(sesion)
+        filtros = {
+            "desde": desde.isoformat(),
+            "hasta": hasta.isoformat(),
+            "sucursal_id": None if sucursal_id is None else str(sucursal_id),
+            "proveedor_id": None if proveedor_id is None else str(proveedor_id),
+        }
+        # El archivo se arma antes de auditar: si fallara, la transacción se deshace y no queda una descarga que no ocurrió.
+        contenido = formato_sistema.archivo(filas, formato, configuracion)
+        await _auditar_descarga(solicitud, sesion, None, formato, filas, configuracion, filtros)
+    return _archivo_privado(contenido, formato, f"ordenes_compra_{desde.isoformat()}_{hasta.isoformat()}")
 
 
 @enrutador.get("/ordenes/{orden_id}", response_model=OrdenDetalle, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
@@ -522,7 +741,7 @@ async def cambiar_linea(
     cuerpo: LineaEntrada,
     revision: Annotated[int, Depends(exigir_if_match)],
 ) -> None:
-    """Cambia la cantidad de una línea; si se aparta de lo sugerido pide motivo. Una OC aprobada vuelve a borrador."""
+    """Cambia la cantidad de una línea; el motivo de apartarse de lo sugerido es opcional. Una OC aprobada vuelve a borrador."""
     motivo = cuerpo.motivo.strip() if cuerpo.motivo else None
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         await ordenes.cambiar_linea(sesion, orden_id, linea_id, revision, cuerpo.cantidad, motivo or None)
@@ -633,6 +852,82 @@ async def registrar_recepcion(
     return RecepcionRegistrada(estado=estado, estado_texto=servicio.TEXTO_ESTADO_ORDEN[estado])
 
 
+@enrutador.get(
+    "/recepciones/preguntas",
+    response_model=PreguntasRecepcion,
+    dependencies=dependencias_de_empresa(Accion.RECEPCIONES_REGISTRAR),
+)
+async def ver_preguntas_recepcion(solicitud: Request, orden_id: UUID | None = None) -> PreguntasRecepcion:
+    """Las preguntas «¿Llegó el pedido?» de hoy (04 RF-COM-035), en todos los planes. El Encargado ve las de sus sucursales."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        lista = await recepcion_insistente.pendientes(sesion, orden_id=orden_id)
+    return PreguntasRecepcion(
+        preguntas=[
+            PreguntaRecepcionSalida(
+                orden_id=p.orden_id,
+                numero=p.numero,
+                revision=p.revision,
+                proveedor=p.proveedor,
+                sucursal_id=p.sucursal_id,
+                sucursal=p.sucursal,
+                tipo=p.tipo,
+                texto=p.texto,
+                fecha_esperada=p.fecha_esperada,
+                dias_sin_confirmar=p.dias_sin_confirmar,
+                alerta_fija=p.alerta_fija,
+                lineas=[
+                    LineaPorLlegar(
+                        linea_id=x.linea_id,
+                        codigo=x.codigo,
+                        descripcion=x.descripcion,
+                        unidad=x.unidad,
+                        saldo=float(x.saldo),
+                        tipo_linea=cast("Literal['reposicion', 'calzada', 'pedido_sucursal']", x.tipo_linea),
+                    )
+                    for x in p.lineas
+                ],
+            )
+            for p in lista
+        ]
+    )
+
+
+_control_pregunta = con_idempotencia(contexto_de_empresa)
+
+
+@enrutador.post(
+    "/ordenes/{orden_id}/pregunta-recepcion",
+    response_model=RespuestaRecepcionSalida,
+    dependencies=dependencias_de_empresa(Accion.RECEPCIONES_REGISTRAR),
+)
+async def responder_pregunta_recepcion(
+    solicitud: Request,
+    orden_id: UUID,
+    cuerpo: RespuestaRecepcionEntrada,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_control_pregunta)],
+) -> RespuestaRecepcionSalida:
+    """Responde «¿Llegó el pedido?» (04 RF-COM-035): llegó completo o parcial (registra la recepción) o no ha llegado (con
+    fecha nueva opcional). Queda auditado quién respondió, cuándo y qué."""
+    identidad = _identidad(solicitud)
+    puede_enviar = permitido(Accion.ORDENES_COMPRA_ENVIAR, actor_de(identidad.contexto))
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        resultado = await recepcion_insistente.responder(
+            sesion,
+            orden_id,
+            revision,
+            cuerpo.a_respuesta(servicio.hoy()),
+            identidad.usuario_id,
+            cuerpo.canal,
+            puede_enviar=puede_enviar,
+        )
+    return RespuestaRecepcionSalida(
+        estado_texto=resultado.estado_texto,
+        mensaje=resultado.mensaje,
+        seguimiento_disponible=resultado.seguimiento_disponible,
+    )
+
+
 @enrutador.get("/ordenes/{orden_id}/excel", dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
 async def descargar_excel(solicitud: Request, orden_id: UUID) -> Response:
     """La orden en Excel."""
@@ -647,6 +942,22 @@ async def descargar_pdf(solicitud: Request, orden_id: UUID) -> Response:
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         orden = await servicio.orden_para_documento(sesion, orden_id)
     return _adjunto(orden_a_pdf(orden), "application/pdf", f"orden_compra_{orden.numero}.pdf")
+
+
+@enrutador.get(
+    "/ordenes/{orden_id}/sistema",
+    response_class=Response,
+    responses=_ARCHIVOS_SISTEMA,
+    dependencies=_DESCARGAR_SISTEMA,
+)
+async def descargar_sistema(solicitud: Request, orden_id: UUID, formato: formato_sistema.FormatoArchivo = "csv") -> Response:
+    """La orden en formato para tu sistema: una fila por línea, con las columnas que configuró el Administrador."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        orden = await formato_sistema.filas_de_orden(sesion, orden_id)
+        configuracion = await formato_sistema.leer_formato(sesion)
+        contenido = formato_sistema.archivo(orden.filas, formato, configuracion)
+        await _auditar_descarga(solicitud, sesion, orden_id, formato, orden.filas, configuracion)
+    return _archivo_privado(contenido, formato, f"oc_{orden.numero}_para_tu_sistema")
 
 
 # Prueba con el pasado (confianza T5)

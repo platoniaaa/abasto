@@ -108,9 +108,12 @@ def _admin(mundo: Mundo, consulta: str, *parametros: object) -> list[Any]:
 
 
 def _ids_de(mundo: Mundo, tabla: str, empresa: UUID) -> list[Any]:
-    clave = {"integracion_plan_pago": "empresa_id", "resumen_empresa": "empresa_id", "membresia_sucursal": "membresia_id"}.get(
-        tabla, "id"
-    )
+    clave = {
+        "integracion_plan_pago": "empresa_id",
+        "resumen_empresa": "empresa_id",
+        "membresia_sucursal": "membresia_id",
+        "matutino_persona": "usuario_id",  # PK (empresa_id, usuario_id, dia): sin columna id
+    }.get(tabla, "id")
     return _admin(mundo, f"SELECT {clave} FROM abasto.{tabla} WHERE {_columna(tabla)} = %s", empresa)  # noqa: S608
 
 
@@ -272,6 +275,7 @@ _TABLAS_ENCARGADO = (
     "foto_stock",
     "membresia_sucursal",
     "orden_compra",
+    "orden_compra_pregunta_recepcion",
     "politica_asignada",
     "recepcion",
     "resultado_motor",

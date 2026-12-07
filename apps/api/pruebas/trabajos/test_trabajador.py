@@ -157,6 +157,28 @@ def test_trabajador_en_proceso_registra_lo_programado(monkeypatch, config_prueba
     assert {
         "abastin.revision_diaria",
         "agenda.recordatorios",
+        "compras.recepcion_insistente",
         "correo.diario",
         "mantencion.respaldo_ausente",
     } <= periodicas
+
+
+def test_la_pregunta_de_recepcion_avisa_desde_las_nueve(config_pruebas: Configuracion) -> None:
+    """04 RF-COM-035: la tarea queda registrada, su cron calza con el catálogo y antes de las 9:00 de Santiago no avisa."""
+    import asyncio  # noqa: PLC0415
+    from datetime import datetime  # noqa: PLC0415
+
+    from abasto_api.esquemas.tipos import ZONA_SANTIAGO  # noqa: PLC0415
+    from abasto_api.trabajos import catalogo, recepcion  # noqa: PLC0415
+
+    config = config_pruebas.model_copy(update={"ambiente": "ci"})
+    motor = create_async_engine("postgresql+psycopg://abasto_worker@127.0.0.1:1/abasto")  # no conecta al registrar
+    app = crear_app_procrastinate(config, ClavesPlataforma.por_defecto(), motor)
+    (tarea,) = [p for p in app.periodic_registry.periodic_tasks.values() if p.task.name == recepcion.NOMBRE_TRABAJO]
+    assert catalogo.periodo_de(tarea) == catalogo.POR_NOMBRE[recepcion.NOMBRE_TRABAJO].periodo
+    assert tarea.task.queue == recepcion.COLA_COMPRAS
+    temprano = datetime(2026, 12, 7, 8, 59, tzinfo=ZONA_SANTIAGO)
+    assert not recepcion.es_hora_de_avisar(temprano)
+    assert recepcion.es_hora_de_avisar(datetime(2026, 12, 7, 9, 0, tzinfo=ZONA_SANTIAGO))
+    # Antes de la hora ni siquiera abre la base (el motor apunta a un puerto cerrado).
+    assert asyncio.run(recepcion.avisar_empresas(motor, "t", temprano)) == {"avisos": 0, "fallidas": 0}

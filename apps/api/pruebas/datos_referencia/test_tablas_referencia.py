@@ -100,6 +100,8 @@ def test_tablas_sin_empresa_figuran_en_tablas_plataforma() -> None:
 @pytest.mark.criterio("RF-BD-001.CA2")
 def test_modelos_declaran_su_modulo() -> None:
     assert {t.name: t.info for t in Base.metadata.tables.values()} == {
+        "compra_calzada": {"modulo": "compras"},
+        "solicitud_sucursal": {"modulo": "compras"},
         "plan": {"modulo": "plataforma"},
         "configuracion_plataforma": {"modulo": "plataforma"},
         "feriado": {"modulo": "maestros"},
@@ -143,6 +145,7 @@ def test_modelos_declaran_su_modulo() -> None:
         "venta": {"modulo": "cargas"},
         "orden_compra": {"modulo": "compras"},
         "orden_compra_linea": {"modulo": "compras"},
+        "orden_compra_pregunta_recepcion": {"modulo": "compras"},
         "recepcion": {"modulo": "compras"},
         "recepcion_linea": {"modulo": "compras"},
         "producto": {"modulo": "maestros"},
@@ -160,6 +163,9 @@ def test_modelos_declaran_su_modulo() -> None:
         "dispositivo_conocido": {"modulo": "plataforma"},
         "suscripcion_push": {"modulo": "plataforma"},
         "aviso_canal": {"modulo": "abastin"},
+        "canal_preferido": {"modulo": "abastin"},
+        "pregunta_compra": {"modulo": "abastin"},
+        "matutino_persona": {"modulo": "abastin"},
         "respaldo_ejecucion": {"modulo": "operacion"},
         "mapeo_columna": {"modulo": "cargas"},
         "conector": {"modulo": "cargas"},

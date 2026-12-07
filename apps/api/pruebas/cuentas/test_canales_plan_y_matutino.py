@@ -201,11 +201,15 @@ def test_mensaje_matutino_por_whatsapp_a_su_hora(cuentas: Any, whatsapp: WhatsAp
     matutinos = [m for m in whatsapp.leer(empresa) if "Buenos días" in m["texto"]]
     assert len(matutinos) == 1
     (mensaje,) = matutinos
-    assert "Hoy conviene pedir 2 órdenes" in mensaje["texto"] and mensaje["enlace"].endswith("/abastin")
+    # Abasto como compañero (05 RF-ABA-152): pregunta por cada orden en vez de solo informar.
+    assert "Tengo 2 órdenes listas para tu respuesta" in mensaje["texto"] and mensaje["enlace"].endswith("/abastin")
     tarjeta = cuentas.cliente.get("/api/v1/abastin/matutino", headers=cab).json()
-    assert tarjeta["texto"].replace("Buenos días, soy Abasto.", "") in mensaje["texto"].replace(
-        f"Buenos días {mensaje['nombre']}, soy Abasto.", ""
-    )
+    assert len(tarjeta["preguntas"]) == 2 and all(p["puede_aprobar"] for p in tarjeta["preguntas"])
+    assert all(p["texto"] in mensaje["texto"] for p in tarjeta["preguntas"])
+    # Un solo mensaje de la mañana (05 RF-ABA-153): las preguntas no salen además sueltas con botones; cada una dice cómo
+    # responderla por escrito con el número de la OC.
+    assert [m for m in whatsapp.leer(empresa) if "Si respondes «dale»" in m["texto"]] == []
+    assert all(f"Responde «dale {p['numero']}»" in mensaje["texto"] for p in tarjeta["preguntas"])
     # Nada se aprobó ni salió al proveedor con el mensaje.
     assert (
         cuentas.valor("SELECT count(*) FROM abasto.orden_compra WHERE empresa_id = %(e)s AND estado = 'enviada'", e=empresa) == 0

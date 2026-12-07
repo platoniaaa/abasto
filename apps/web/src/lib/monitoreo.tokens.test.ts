@@ -10,6 +10,8 @@ describe("RF-OPS-003.CA2 · los enlaces con token salen sin el token", () => {
   test.each([
     [`/invitacion/${T}`, "/invitacion/[token]"],
     [`/aprobar/${T}`, "/aprobar/[token]"],
+    [`/ahora-no/${T}`, "/ahora-no/[token]"],
+    [`/ajustar/${T}`, "/ajustar/[token]"],
     [`/proveedor/${T}`, "/proveedor/[token]"],
     [`/api/auth/reset-password/${T}`, "/api/auth/reset-password/[token]"],
     [`GET /invitacion/${T}`, "GET /invitacion/[token]"],

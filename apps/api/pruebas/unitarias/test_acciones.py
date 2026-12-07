@@ -31,9 +31,16 @@ ACCIONES_DE_04 = frozenset(
         "proveedor.correo_cambiado",
         "abastin.revision_hecha",
         "recepcion.registrada",
+        # Pregunta diaria de recepción (04 RF-COM-035, decisión del fundador del 05-12-2026).
+        "orden_compra.recepcion_respondida",
         # Aprobación por canal y precios visibles (05 §3.15.2 y 01 §6.4, decisiones del fundador del 18-11-2026).
         "abastin.aprobacion_configurada",
         "abastin.aprobacion_por_canal",
+        # Abasto como compañero (05 RF-ABA-150 a 153, decisión del fundador del 05-12-2026).
+        "empresa.encargado_compras_cambiado",
+        "abastin.canal_preferido_cambiado",
+        "orden_compra.pospuesta",
+        "abastin.pregunta_respondida",
         "empresa.condiciones_cambiadas",
         "precios_planes.cambiados",
         # Canal de pedido y confirmación del proveedor (04 RF-COM-011, 05 RF-ABA-147, decisión del fundador del 18-11-2026).
@@ -103,6 +110,14 @@ ACCIONES_DE_04 = frozenset(
         "empresa.fechas_especiales_cambiadas",
         # Quitar el ejemplo de la empresa (paquete «Ejemplo y datos», rama cliente/alta-ejemplo).
         "empresa.ejemplo_quitado",
+        # Flexibilidad de compras (decisión del fundador del bloque 4, revisión `a7c9e1f3b5d8`).
+        "no_reponer.marcado",
+        "no_reponer.deshecho",
+        "sugerencia.ajustada",
+        "compra_calzada.creada",
+        "compra_calzada.cambiada",
+        "solicitud_sucursal.creada",
+        "solicitud_sucursal.resuelta",
     }
 )
 

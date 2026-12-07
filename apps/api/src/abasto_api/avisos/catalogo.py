@@ -1,6 +1,6 @@
 """El catálogo de eventos de aviso: 01 §7.2 (entrega por defecto) y 00 §10.3 (a quién avisa cada uno) (Tarea 7 de B1, T7-h).
 
-Son los 42 eventos de dominio. De cada uno están los destinos, si el correo sale por defecto y si es obligatorio (el correo no se
+Son los 45 eventos de dominio. De cada uno están los destinos, si el correo sale por defecto y si es obligatorio (el correo no se
 puede apagar). `correo.enviar` necesita saber si un evento es obligatorio: con la empresa suspendida o por eliminar, esos avisos
 siguen saliendo a los Administradores (01 RF-PLAT-113.CA3). Una prueba compara las dos columnas con el texto de 01 y los nombres
 con la tabla de 00.
@@ -78,9 +78,12 @@ _FILAS: tuple[tuple[str, tuple[Destino, ...], bool, bool], ...] = (
     ("oc.envio_fallido", (_P,), True, True),
     ("oc.correo_pausado", (_A, _S), True, True),
     ("oc.recepcion_registrada", (_P,), False, False),
+    ("oc.recepcion_por_confirmar", (_E, _P), False, False),
     ("traslado.enviado", (_E,), True, False),
     ("traslado.con_diferencia", (_A, _C), True, False),
     ("traslado.atrasado", (_A, _C, _E), True, False),
+    ("solicitud.creada", (_A, _C), True, False),
+    ("solicitud.resuelta", (_E,), True, False),
     ("linea_base.lista_para_congelar", (_A,), True, False),
     ("propuesta.creada", (_P,), False, False),
     ("proveedor.plazo_mayor", (_A, _C), False, False),
@@ -107,7 +110,11 @@ _FILAS: tuple[tuple[str, tuple[Destino, ...], bool, bool], ...] = (
 )
 
 CATALOGO: Mapping[str, EventoAviso] = {fila[0]: EventoAviso(*fila) for fila in _FILAS}
-"""Los 42 eventos de 01 §7.2, por nombre."""
+"""Los 45 eventos de 01 §7.2, por nombre."""
+
+SOLO_BANDEJA: frozenset[str] = frozenset({"oc.recepcion_por_confirmar"})
+"""Eventos que solo quedan en la bandeja del panel: nunca piden correo (ni se ofrecen en las preferencias de correo), aunque el
+plan mande avisos por correo. La pregunta de recepción no sale por correo ni WhatsApp (04 RF-COM-035.CA4)."""
 
 
 def verificar_destinos(evento: str) -> EventoAviso:

@@ -8,11 +8,19 @@ import { Abastin } from "../../componentes/abastin/Abastin";
 import { GloboAbastin } from "../../componentes/abastin/GloboAbastin";
 import { textoBotonAprobar } from "../../lib/planes";
 import { LineaPremium } from "./abastin/LineaPremium";
+import type { TarjetaRecepcion } from "../../lib/recepcion";
 import { type PropuestaProveedor, TarjetaPropuestaProveedor } from "./proveedores/TarjetaPropuestaProveedor";
+import { TarjetaPreguntaRecepcion } from "./TarjetaPreguntaRecepcion";
 
 /** La tarjeta que dejó la herramienta `preparar_aprobacion`: aprobar es este botón, nunca el modelo (05 RF-ABA-145). */
 type Aprobacion = { orden_id: string; numero_oc: number; proveedor: string; monto_total_clp_sin_iva: number; proveedor_tiene_correo: boolean };
-type Mensaje = { autor: "persona" | "abastin"; texto: string; aprobaciones?: Aprobacion[]; propuestas?: PropuestaProveedor[] };
+type Mensaje = {
+  autor: "persona" | "abastin";
+  texto: string;
+  aprobaciones?: Aprobacion[];
+  propuestas?: PropuestaProveedor[];
+  recepciones?: TarjetaRecepcion[];
+};
 type PropuestaCorta = { id: string; numero: number; estado: string; proveedor: string; monto_total_clp: number; correo_pedidos: string | null };
 type BandejaCorta = { resumen: string; propuestas: PropuestaCorta[]; seguimiento: { id: string; numero: number; tipo: string; proveedor: string }[] };
 /** Lo que la persona está mirando: un producto (detalle de sugerencia) o un proveedor que completa con ayuda (confianza T3). */
@@ -31,6 +39,8 @@ type Respuesta = {
   uso?: Uso | null;
   aprobaciones?: Aprobacion[];
   propuestas_proveedor?: PropuestaProveedor[];
+  /** Las tarjetas «¿Llegó el pedido?» (04 RF-COM-035): responde la persona con sus botones. */
+  preguntas_recepcion?: TarjetaRecepcion[];
   error?: { mensaje?: string };
 };
 
@@ -56,7 +66,7 @@ async function pedir(cuerpo: object, seEspera: () => boolean): Promise<Respuesta
 }
 
 const EVENTO = "abrir-abastin";
-const SUGERIDAS = ["¿Qué me propones comprar hoy?", "¿Qué productos están en riesgo de quiebre?", "¿Hay órdenes atrasadas?"];
+const SUGERIDAS = ["¿Qué me propones comprar hoy?", "¿Qué productos están en riesgo de quiebre?", "¿Hay órdenes atrasadas?", "¿Llegaron mis pedidos?"];
 const SUGERIDAS_PRODUCTO = ["¿Por qué este número?", "¿Qué es el nivel objetivo?"];
 const SUGERIDAS_PROVEEDOR = ["Ayúdame a completar sus datos", "¿Qué datos le faltan?"];
 
@@ -296,6 +306,7 @@ export function PanelAbastin({
             texto: datos.texto ?? datos.error?.mensaje ?? "No pude responder.",
             aprobaciones: datos.aprobaciones,
             propuestas: datos.propuestas_proveedor,
+            recepciones: datos.preguntas_recepcion,
           },
         ]);
       }
@@ -416,6 +427,9 @@ export function PanelAbastin({
                       {i === conPremium && <LineaPremium />}
                       {m.propuestas?.map((p) => (
                         <TarjetaPropuestaProveedor key={`${p.proveedor_id}-${p.revision}-${i}`} p={p} />
+                      ))}
+                      {m.recepciones?.map((p) => (
+                        <TarjetaPreguntaRecepcion key={`${p.orden_id}-${p.revision}-${i}`} p={p} />
                       ))}
                     </GloboAbastin>
                   </div>

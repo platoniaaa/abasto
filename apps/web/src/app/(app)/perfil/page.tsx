@@ -9,6 +9,7 @@ import { metodoDeBaja, tieneContrasena } from "../../../lib/auth/cuenta_propia";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { CORREO_PRIVACIDAD } from "../../../legal/modelo";
 import { CambiarContrasena, CambiarNombre, EliminarCuenta } from "./FormulariosCuenta";
+import { MiCanal } from "./MiCanal";
 import { NotificacionesPush } from "./NotificacionesPush";
 import { SegundaClave } from "./SegundaClave";
 
@@ -28,8 +29,8 @@ async function guardar(datos: FormData) {
   redirect(r.ok ? "/perfil?ok=1" : "/perfil?error=correos");
 }
 
-export default async function Perfil({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; segunda_clave?: string }> }) {
-  const { ok, error, segunda_clave: segundaClaveUrl } = await searchParams;
+export default async function Perfil({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; segunda_clave?: string; canal?: string; canal_error?: string }> }) {
+  const { ok, error, segunda_clave: segundaClaveUrl, canal, canal_error: canalError } = await searchParams;
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   const [cuenta, metodo, conContrasena, r, push] = await Promise.all([
@@ -59,6 +60,7 @@ export default async function Perfil({ searchParams }: { searchParams: Promise<{
       </section>
       {conContrasena && <CambiarContrasena largoMinimo={CLAVES_AUTH.contrasena_largo_min} segundaClave={sesion.segundaClave} />}
       <SegundaClave activa={sesion.segundaClave} conContrasena={conContrasena} />
+      <MiCanal ok={canal} error={canalError} />
       <section className="tarjeta mt" aria-labelledby="t-avisos">
         <h2 id="t-avisos">Avisos</h2>
         <ul className="perfil__enlaces">

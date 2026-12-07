@@ -30,3 +30,13 @@ test("RF-PLAT-020 · tipos generados de la sucursal", () => {
   expectTypeOf<components["schemas"]["SucursalSalida"]["rol"]>().toEqualTypeOf<"sucursal" | "bodega_central">();
   expectTypeOf<components["schemas"]["RespuestaSucursales"]["uso_sucursales"]>().toEqualTypeOf<number | null>();
 });
+
+test("RF-COM-035 · la pregunta de recepción y su respuesta", () => {
+  type Pregunta = components["schemas"]["PreguntaRecepcionSalida"];
+  expectTypeOf<Pregunta["tipo"]>().toEqualTypeOf<"pregunta" | "confirmar_inferida">();
+  expectTypeOf<Pregunta["lineas"][number]["saldo"]>().toEqualTypeOf<number>();
+  type Entrada = components["schemas"]["RespuestaRecepcionEntrada"];
+  expectTypeOf<Entrada["respuesta"]>().toEqualTypeOf<"completo" | "parcial" | "no_llego">();
+  expectTypeOf<components["schemas"]["RespuestaRecepcionSalida"]["seguimiento_disponible"]>().toEqualTypeOf<boolean>();
+  expectTypeOf<NonNullable<components["schemas"]["RespuestaAbastin"]["preguntas_recepcion"]>>().toEqualTypeOf<components["schemas"]["PreguntaRecepcionTarjeta"][]>();
+});

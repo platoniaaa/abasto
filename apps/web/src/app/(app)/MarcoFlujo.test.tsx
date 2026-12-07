@@ -54,7 +54,7 @@ describe("menú en grupos", () => {
       ),
     );
     expect(Array.from(d.querySelectorAll("#lateral .grupo-titulo")).map((t) => t.textContent)).toEqual(["Comprar", "Tus datos", "Ver"]);
-    expect(enlacesDe(grupo(d, "Comprar"))).toEqual(["Inicio", "Sugerencias", "Órdenes por aprobar", "Órdenes de compra"]);
+    expect(enlacesDe(grupo(d, "Comprar"))).toEqual(["Inicio", "Sugerencias", "Órdenes por aprobar", "Órdenes de compra", "Pedidos"]);
     expect(enlacesDe(grupo(d, "Tus datos"))).toEqual(["Cargas", "Productos", "Proveedores"]);
     expect(enlacesDe(d.querySelector("#lateral .grupo--pie") ?? undefined)).toEqual(["Configuración", "Plan y soporte"]);
   });

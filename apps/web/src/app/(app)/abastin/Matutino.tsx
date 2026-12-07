@@ -1,11 +1,16 @@
 // El mensaje matutino de Abasto en la app (decisión del fundador del 18-11-2026): lo que conviene pedir hoy, con el porqué en
 // números del motor. Por correo, WhatsApp o Teams llega el mismo texto a la hora de revisión, si el plan lo permite.
+// Desde «Abasto como compañero» (05 RF-ABA-152) pregunta por cada orden lista al encargado de compras, con tres respuestas.
 import "./mensajes.css";
 
 import Link from "next/link";
 
 import { llamarApi } from "../../../lib/api";
 import { num } from "../../../lib/flujo";
+
+import { responderPregunta } from "./acciones";
+import type { Pregunta } from "./companero";
+import { ListaPreguntas } from "./Preguntas";
 
 export type Matutino = {
   ordenes: number;
@@ -26,19 +31,34 @@ export type Matutino = {
   canal: "app" | "correo" | "whatsapp" | "teams";
   hora: number | null;
   revisado_en: string | null;
+  /** Las preguntas que esperan la respuesta de esta persona (vacía si no es el encargado de compras ni su reemplazo). */
+  preguntas?: Pregunta[];
+  /** «La orden a X espera tu respuesta hace N días». */
+  esperas?: string[];
 };
 
 const CANAL: Record<Matutino["canal"], string> = { app: "la app", correo: "correo", whatsapp: "WhatsApp", teams: "Teams" };
 
 export async function MensajeMatutino() {
   const r = await llamarApi<Matutino>("/api/v1/abastin/matutino");
-  if (!r.ok || r.datos.ordenes === 0) return null;
+  if (!r.ok) return null;
   const m = r.datos;
+  const preguntas = m.preguntas ?? [];
+  const esperas = m.esperas ?? [];
+  if (m.ordenes === 0 && preguntas.length === 0 && esperas.length === 0) return null;
   return (
     <section className="tarjeta mb mensaje-abastin" aria-labelledby="t-matutino">
       <h2 id="t-matutino">Tu mensaje de Abasto de hoy</h2>
-      <p className="mensaje-abastin__texto">{m.texto}</p>
-      {m.destacados.length > 0 && (
+      {preguntas.length > 0 || esperas.length > 0 ? (
+        <ListaPreguntas
+          preguntas={preguntas}
+          esperas={esperas}
+          accion={(orden, respuesta) => responderPregunta.bind(null, orden, respuesta, "/inicio")}
+        />
+      ) : (
+        <p className="mensaje-abastin__texto">{m.texto}</p>
+      )}
+      {preguntas.length === 0 && m.destacados.length > 0 && (
         <ul className="lista-limpia mensaje-abastin__lista">
           {m.destacados.map((d) => (
             <li className="mensaje-abastin__item" key={`${d.codigo}-${d.proveedor}`}>
@@ -58,7 +78,7 @@ export async function MensajeMatutino() {
       <p className="sec mensaje-abastin__texto">
         {m.hora === null ? "Sin revisión automática." : `Abasto revisa a las ${String(m.hora).padStart(2, "0")}:00 y te avisa por ${CANAL[m.canal]}.`}
       </p>
-      <Link className="btn" href="/abastin">Revisar y aprobar</Link>
+      {preguntas.length === 0 && <Link className="btn" href="/abastin">Revisar y aprobar</Link>}
     </section>
   );
 }

@@ -44,6 +44,7 @@ from abasto_api.rutas import (
     canales_webhook,
     cargas,
     cobro,
+    companero,
     comprador,
     compras,
     conectores,
@@ -51,12 +52,14 @@ from abasto_api.rutas import (
     datos_empresa,
     empresa,
     fechas_especiales,
+    formato_oc,
     invitaciones,
     membresias,
     motor,
     onboarding,
     ordenes,
     panel_fundador,
+    pedidos,
     plan_y_soporte,
     precios,
     productos,
@@ -297,8 +300,11 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(ordenes.enrutador)
     enrutador.include_router(proveedores.enrutador)
     enrutador.include_router(productos.enrutador)
+    enrutador.include_router(pedidos.enrutador)
     enrutador.include_router(fechas_especiales.enrutador)
+    enrutador.include_router(formato_oc.enrutador)
     enrutador.include_router(aprobacion_canal.enrutador)
+    enrutador.include_router(companero.enrutador)
     enrutador.include_router(proveedor_publico.enrutador)
     enrutador.include_router(precios.enrutador)
     enrutador.include_router(onboarding.enrutador)

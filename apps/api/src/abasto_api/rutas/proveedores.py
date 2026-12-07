@@ -84,6 +84,8 @@ class FichaProveedor(ModeloEditable):
     id: UUID
     codigo: str
     nombre: str
+    rut: str | None = None
+    """Opcional; sale en las OC «para tu sistema»."""
     contacto_nombre: str | None
     contacto_telefono: str | None
     correo_pedidos: str | None
@@ -136,6 +138,7 @@ async def armar_ficha(sesion: AsyncSession, proveedor_id: UUID, aviso: str | Non
         revision=p["revision"],
         codigo=p["codigo"],
         nombre=p["nombre"],
+        rut=p["rut"],
         contacto_nombre=p["contacto_nombre"],
         contacto_telefono=p["contacto_telefono"],
         correo_pedidos=p["correo_pedidos"],

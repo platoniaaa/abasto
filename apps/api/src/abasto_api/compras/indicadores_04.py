@@ -14,6 +14,8 @@ from typing import Any, Final, Literal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from abasto_api.compras.servicio import hoy
+
 COSTO_MANTENER_ANUAL: Final = 0.25
 """`costo_mantener_anual` por defecto (00 §8.2). TODO(definitiva): el valor de la empresa, que todavía no se configura."""
 SENSIBILIDAD_COSTO_MANTENER: Final = (0.15, 0.35)
@@ -286,14 +288,81 @@ async def calcular(sesion: AsyncSession, corrida: Any, en_cero: int) -> list[dic
             )
         )
 
-    salida.append(
-        _faltan(
-            "adherencia",
-            "Adherencia a las sugerencias",
-            "¿Me sirve Abasto?",
-            "Todavía no hay episodios de sugerencia cerrados: se abren con cada cálculo y se cierran cuando pasa un ciclo de"
-            " revisión, comparando lo sugerido con lo que enviaste en tus OC.",
-            "De lo sugerido, cuánto compraste (±20%), cuánto compraste de más y cuánto fuera de sugerencia, y qué pasó después.",
-        )
-    )
+    # «Este mes» de la adherencia es el mes de hoy en Chile, no el de la última carga: las OC se envían hoy aunque los
+    # datos lleguen con días o semanas de retraso.
+    hoy_ = hoy()
+    mes_de_hoy = {"desde": hoy_.replace(day=1), "hasta": hoy_}
+    lineas = [LineaEnviada(**f._mapping) for f in await sesion.execute(_LINEAS_ENVIADAS, mes_de_hoy)]
+    salida.append(adherencia(lineas))
     return [asdict(x) for x in salida]
+
+
+_LINEAS_ENVIADAS = text(
+    """
+    SELECT l.tipo_linea, l.cantidad, l.cantidad_sugerida AS sugerida, l.costo_unitario_clp AS costo
+      FROM abasto.orden_compra_linea l JOIN abasto.orden_compra o ON o.id = l.orden_compra_id
+     WHERE o.fecha_envio BETWEEN :desde AND :hasta AND o.estado <> 'anulada' AND o.origen <> 'externa'
+    """
+)
+TOLERANCIA_ADHERENCIA: Final = 0.20
+_COMO_ADHERENCIA: Final = (
+    "Con las líneas de las OC enviadas este mes: una línea sigue la sugerencia si la cantidad queda a ±20% de lo sugerido."
+    " Compraste de más: lo que pasó de lo sugerido, en pesos. Fuera de sugerencia: líneas sin sugerencia (incluye pedidos de"
+    " sucursal). Las compras para clientes (calzadas) se informan aparte y no cuentan."
+)
+
+
+@dataclass(frozen=True)
+class LineaEnviada:
+    tipo_linea: str
+    cantidad: Any
+    sugerida: Any
+    costo: Any
+
+
+def adherencia(lineas: list[LineaEnviada]) -> Indicador:
+    """RF-IND-008 en su versión simple (bloque 4): sobre las líneas de las OC enviadas del mes, sin episodios todavía.
+
+    Comprar más o menos que lo sugerido no se traba; aquí se mide para aprender de las compras. Las líneas calzadas son
+    compras para clientes: se informan aparte y no castigan la adherencia.
+    """
+    titulo, grupo = "Adherencia a las sugerencias", "¿Me sirve Abasto?"
+    propias = [x for x in lineas if x.tipo_linea != "calzada"]
+    con_sugerida = [x for x in propias if x.sugerida is not None and float(x.sugerida) > 0]
+    if not con_sugerida:
+        return _faltan(
+            "adherencia",
+            titulo,
+            grupo,
+            "Todavía no enviaste OC este mes con productos que Abasto haya sugerido.",
+            _COMO_ADHERENCIA,
+        )
+    seguidas = sum(
+        1 for x in con_sugerida if abs(float(x.cantidad) - float(x.sugerida)) <= TOLERANCIA_ADHERENCIA * float(x.sugerida)
+    )
+    pct = 100 * seguidas / len(con_sugerida)
+    de_mas = sum(max(0.0, float(x.cantidad) - float(x.sugerida)) * float(x.costo) for x in con_sugerida)
+    sugerido_valor = sum(float(x.sugerida) * float(x.costo) for x in con_sugerida)
+    total = sum(float(x.cantidad) * float(x.costo) for x in propias)
+    fuera = sum(float(x.cantidad) * float(x.costo) for x in propias if x.sugerida is None or float(x.sugerida) <= 0)
+    calzadas = sum(float(x.cantidad) * float(x.costo) for x in lineas if x.tipo_linea == "calzada")
+    return Indicador(
+        "adherencia",
+        titulo,
+        grupo,
+        "calculado",
+        round(pct, 1),
+        "%",
+        f"De lo que Abasto sugirió, compraste lo sugerido (±20%) en {_cl(pct)}% de las líneas. Compraste de más ${_cl(de_mas)}"
+        f" y fuera de sugerencia ${_cl(fuera)}.",
+        como_se_calcula=_COMO_ADHERENCIA,
+        detalle={
+            "lineas_con_sugerencia": len(con_sugerida),
+            "lineas_seguidas": seguidas,
+            "sobrecompra_clp": round(de_mas),
+            "sobrecompra_fraccion": round(de_mas / sugerido_valor, 4) if sugerido_valor else None,
+            "fuera_de_sugerencia_clp": round(fuera),
+            "fuera_de_sugerencia_fraccion": round(fuera / total, 4) if total else None,
+            "compra_para_clientes_clp": round(calzadas),
+        },
+    )

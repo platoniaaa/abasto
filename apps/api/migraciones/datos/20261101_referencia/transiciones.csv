@@ -134,3 +134,14 @@ carga_previa,confirmando,rechazada
 carga_previa,confirmando,lista
 carga_previa,rechazada,analizando
 carga_previa,rechazada,descartada
+compra_calzada,_nueva,en_orden
+compra_calzada,_nueva,pendiente
+compra_calzada,en_orden,anulada
+compra_calzada,en_orden,entregada
+compra_calzada,en_orden,pendiente
+compra_calzada,pendiente,anulada
+compra_calzada,pendiente,en_orden
+solicitud_sucursal,_nueva,pendiente
+solicitud_sucursal,aceptada,pendiente
+solicitud_sucursal,pendiente,aceptada
+solicitud_sucursal,pendiente,rechazada

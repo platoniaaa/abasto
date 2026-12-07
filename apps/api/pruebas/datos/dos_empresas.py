@@ -202,7 +202,7 @@ def _motor(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
 
 
 def _compras(con: Con, e: EmpresaDelConjunto, n: int) -> None:
-    """Una OC enviada por sucursal, con su línea, su recepción y la línea de la recepción."""
+    """Una OC enviada por sucursal, con su línea, su recepción, la línea de la recepción y su pregunta de recepción."""
     producto, proveedor = _producto(con, e), _proveedor(con, e)
     for i, sucursal in enumerate(e.sucursales, start=1):
         oc = _uno(
@@ -234,6 +234,34 @@ def _compras(con: Con, e: EmpresaDelConjunto, n: int) -> None:
             "INSERT INTO abasto.recepcion_linea (empresa_id, recepcion_id, orden_compra_linea_id, producto_id, cantidad) "
             "VALUES (%s, %s, %s, %s, 4)",
             (e.id, recepcion, linea, producto),
+        )
+        con.execute(
+            "INSERT INTO abasto.orden_compra_pregunta_recepcion (empresa_id, orden_compra_id, sucursal_id, primera_pregunta_dia, "
+            "ultimo_aviso_dia, avisos_enviados) VALUES (%s, %s, %s, current_date, current_date, 1)",
+            (e.id, oc, sucursal),
+        )
+
+
+def _pedidos(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
+    """Por sucursal, una compra calzada en la línea de su OC y un pedido de sucursal fuera del catálogo (bloque 4)."""
+    producto = _producto(con, e)
+    for sucursal in e.sucursales:
+        linea = _uno(
+            con,
+            "SELECT l.id FROM abasto.orden_compra_linea l JOIN abasto.orden_compra o ON o.id = l.orden_compra_id "
+            "WHERE o.empresa_id = %s AND o.sucursal_destino_id = %s ORDER BY o.numero DESC LIMIT 1",
+            e.id,
+            sucursal,
+        )
+        con.execute(
+            "INSERT INTO abasto.compra_calzada (empresa_id, sucursal_id, producto_id, cantidad, referencia_cliente, "
+            "necesita_para, estado, orden_compra_linea_id) VALUES (%s, %s, %s, 2, 'COT-1', current_date + 7, 'en_orden', %s)",
+            (e.id, sucursal, producto, linea),
+        )
+        con.execute(
+            "INSERT INTO abasto.solicitud_sucursal (empresa_id, sucursal_id, texto_producto, cantidad, motivo) "
+            "VALUES (%s, %s, 'Guante de nitrilo talla M', 5, 'Lo piden los clientes del barrio')",
+            (e.id, sucursal),
         )
 
 
@@ -315,6 +343,23 @@ def _canales(con: Con, e: EmpresaDelConjunto, n: int) -> None:
         "INSERT INTO abasto.aviso_canal (empresa_id, usuario_id, orden_compra_id, canal, destino_hash, referencia_hash, "
         "vence_en) VALUES (%s, %s, %s, 'whatsapp', %s, %s, now() + interval '1 day')",
         (e.id, e.administrador, oc, destino, f"ref-{destino}"),
+    )
+
+
+def _companero(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """Abasto como compañero: el canal preferido del Administrador, una pregunta por una de sus OC y su mensaje de la mañana."""
+    con.execute(
+        "INSERT INTO abasto.canal_preferido (empresa_id, usuario_id, canal) VALUES (%s, %s, 'correo')", (e.id, e.administrador)
+    )
+    oc = _uno(con, "SELECT id FROM abasto.orden_compra WHERE empresa_id = %s ORDER BY numero LIMIT 1", e.id)
+    con.execute(
+        "INSERT INTO abasto.pregunta_compra (empresa_id, orden_compra_id, usuario_id, dia, monto_clp, productos, canal, "
+        "referencia_hash, vence_en) VALUES (%s, %s, %s, current_date, 10000, 1, 'correo', %s, now() + interval '1 day')",
+        (e.id, oc, e.administrador, f"ahora-no-{n}-{e.id.hex[:8]}"),
+    )
+    con.execute(
+        "INSERT INTO abasto.matutino_persona (empresa_id, usuario_id, dia, canal) VALUES (%s, %s, current_date, 'correo')",
+        (e.id, e.administrador),
     )
 
 
@@ -433,6 +478,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _motor,
     _entradas_motor,
     _compras,
+    _pedidos,
     _traslados,
     _cargas_previas,
     _conectores,
@@ -441,6 +487,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _cobro,
     _conversaciones,
     _canales,
+    _companero,
     _auditoria,
     _notificacion,
     _envio_correo,
@@ -468,12 +515,16 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("venta", "foto_stock"), _movimientos),
     **dict.fromkeys(("corrida_motor", "resultado_motor", "ajuste_manual", "resultado_traslado"), _motor),
     **dict.fromkeys(("comprometido", "producto_equivalencia", "politica_asignada", "configuracion_motor"), _entradas_motor),
-    **dict.fromkeys(("orden_compra", "orden_compra_linea", "recepcion", "recepcion_linea"), _compras),
+    **dict.fromkeys(
+        ("orden_compra", "orden_compra_linea", "recepcion", "recepcion_linea", "orden_compra_pregunta_recepcion"), _compras
+    ),
+    **dict.fromkeys(("compra_calzada", "solicitud_sucursal"), _pedidos),
     **dict.fromkeys(("conversacion", "mensaje", "consumo_ia", "reserva_ia"), _conversaciones),
     **dict.fromkeys(("traslado", "traslado_linea", "traslado_recepcion"), _traslados),
     **dict.fromkeys(("carga_previa", "carga_parte", "mapeo_columna"), _cargas_previas),
     **dict.fromkeys(("conector", "conector_ejecucion"), _conectores),
     **dict.fromkeys(("canal_persona", "aviso_canal"), _canales),
+    **dict.fromkeys(("canal_preferido", "pregunta_compra", "matutino_persona"), _companero),
     "reunion": _reunion,
     "suscripcion_push": _suscripcion_push,
     "cobro": _cobro,

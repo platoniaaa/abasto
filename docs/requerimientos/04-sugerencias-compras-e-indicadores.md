@@ -287,7 +287,7 @@ Ruta web: `/sugerencias`. Es la pantalla principal del Comprador.
 - **Descripción:** el Administrador y el Comprador ven todo y actúan; el Encargado solo mira sus sucursales; el super-admin solo entra con acceso de soporte. En el plan Gratis no aparece nada de la red.
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Abasto debe permitir a Administradores y Compradores ver todas las sucursales, ajustar, recalcular y crear borradores de OC desde la pantalla de sugerencias, y [E4] priorizar con un tope de compra (RF-SUG-016).
-  2. **CA2 (por estado).** Mientras el usuario sea Encargado de sucursal, Abasto debe mostrar solo los pares de sus sucursales, sin las acciones "Ajustar", "Agregar a una OC", "Crear borradores de OC" ni "Recalcular" ([E4] ni "Tengo un tope de compra"), y la API debe rechazar esas acciones con el mensaje de permisos de §3.0.
+  2. **CA2 (por estado).** Mientras el usuario sea Encargado de sucursal, Abasto debe mostrar solo los pares de sus sucursales, sin las acciones "Ajustar", "Agregar a una OC", "Crear borradores de OC" ni "Recalcular" ([E4] ni "Tengo un tope de compra"), y la API debe rechazar esas acciones con el mensaje de permisos de §3.0. El Encargado no ajusta ni aprueba, pero sí pide productos para su sucursal (RF-COM-036).
   3. **CA3 (por estado).** Mientras el super-admin tenga un acceso de soporte `autorizado` para la empresa, Abasto debe mostrarle la pantalla en solo lectura; sin acceso vigente, la API debe rechazar la consulta.
   4. **CA4 (opcional).** Donde la empresa no tenga la función `red_multisucursal`, Abasto debe ocultar el filtro de sucursal, la vista "Traslados" y todo texto sobre la bodega central.
   5. **CA5 (opcional).** Donde la empresa tenga la función `red_multisucursal`, Abasto debe ofrecer dos vistas: "Compras", con los pares de `fuente_abastecimiento` `directa` o `contra_pedido` (incluida la fila de la bodega central), y "Traslados" (RF-TRA-001).
@@ -304,7 +304,7 @@ Ruta web de la lista de ajustes y reglas: `/ajustes`. El ajuste nunca cambia el 
 - **Descripción:** el Comprador o el Administrador cambia lo que se compra de un par completando una frase (no combinando casillas) y eligiendo un motivo con un clic. Antes de guardar ve cuánto se compra hoy con el ajuste y para cuántos días alcanza.
 - **Criterios de aceptación:**
   1. **CA1 (por evento).** Cuando un Administrador o un Comprador pulsa "Ajustar" en un par, Abasto debe ofrecer tres frases: (a) "Quiero {N} unidades más, una sola vez" (`modo` = `unidades`, N entero distinto de 0; si N es negativo el texto dice "{|N|} unidades menos"); (b) "Quiero que nunca haya menos de {N} unidades" (`nivel_objetivo`, N > 0); (c) "Quiero que siempre alcance para {N} días hábiles de venta" (`dias_cobertura`, N entero > 0).
-  2. **CA2 (ubicuo).** La API debe exigir un `motivo_codigo` del catálogo de §3.0 y, si es `OTRO`, un `motivo_texto` no vacío; sin motivo debe rechazar el ajuste con "Elige un motivo: así después podemos medir si el cambio te ayudó."
+  2. **CA2 (ubicuo).** El motivo es opcional (decisión del fundador, bloque 4): comprar más o menos que lo sugerido no pide justificarse. Si la cantidad pasa del doble de lo sugerido, Abasto debe mostrar el aviso suave "Estás pidiendo más del doble de lo que sugiere Abasto. Es tu decisión; si nos cuentas por qué, aprendemos de tus compras." sin impedir guardar. El ajuste se audita con su valor anterior y nuevo (`sugerencia.ajustada`) y cuenta para la adherencia (RF-IND-008).
   3. **CA3 (ubicuo).** Abasto debe mostrar antes de guardar la línea "{a} para vender · {T} en camino · Abasto ya pide {sugerido} · vendes {DD} por día hábil" y el resultado "Con este ajuste compras {Q} u hoy, que te alcanzan para {(IP + Q)/DD} días hábiles.", calculado con la regla de RF-SUG-011.
   4. **CA4 (no deseado).** Si la frase es `dias_cobertura` y el par tiene DD = 0 o sin dato, entonces Abasto debe impedir guardar con "Este producto no tiene venta registrada: no puedo pasar días a unidades. Usa 'que nunca haya menos de N unidades'."
   5. **CA5 (por estado).** Mientras la frase sea `nivel_objetivo` y hoy no agregue nada, Abasto debe permitir guardarla y mostrar "Hoy no agrega nada: ya tienes {IP} u. Queda vigente hasta el {vence_en} y pedirá cuando bajes de {N} u."
@@ -459,7 +459,7 @@ Ruta web: `/ordenes-compra` (lista) y `/ordenes-compra/{numero}` (detalle). Una 
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** si en la OC alguien cambia lo que sugirió Abasto, elige un motivo con un clic. Eso permite medir después si los cambios humanos ayudaron (RF-IND-008) y muestra al Administrador por qué la OC difiere de la sugerencia.
 - **Criterios de aceptación:**
-  1. **CA1 (no deseado).** Si un usuario deja en una línea con `cantidad_sugerida` una `cantidad` distinta de la cantidad con que se creó la línea, entonces Abasto debe exigir un `motivo_cambio` del catálogo de §3.0 (y `motivo_cambio_texto` si es `OTRO`) antes de guardar.
+  1. **CA1 (ubicuo).** Si un usuario deja en una línea con `cantidad_sugerida` una `cantidad` distinta, Abasto debe ofrecer el `motivo_cambio` del catálogo de §3.0 como opcional («Motivo (opcional)»; con `OTRO`, `motivo_cambio_texto`) y, sobre el doble de lo sugerido, el mismo aviso suave de RF-SUG-010.CA2, sin impedir guardar (decisión del fundador, bloque 4).
   2. **CA2 (no deseado).** Si un usuario quita de un borrador una línea con `cantidad_sugerida`, entonces Abasto debe pedir un motivo del catálogo y registrarlo en la auditoría con la línea quitada.
   3. **CA3 (ubicuo).** Abasto no debe exigir motivo en las líneas agregadas a mano sin `cantidad_sugerida`, que se cuentan como compra fuera de sugerencia (RF-IND-008.CA3).
   4. **CA4 (ubicuo).** Abasto debe mostrar al Administrador, al aprobar, las líneas cambiadas resaltadas con "Abasto sugería {cantidad_sugerida} · se pide {cantidad} · motivo: {texto}".
@@ -546,7 +546,7 @@ El PDF, el Excel y el correo muestran los mismos datos de la OC en el momento de
   3. **CA3 (no deseado).** Si la OC no está en esos estados, entonces la API debe rechazar la descarga como en RF-COM-009.CA2; y si la generación falla, Abasto debe mostrar "No pude generar el Excel. Intenta de nuevo." sin cambiar el estado.
   4. **CA4 (ubicuo).** Abasto debe generar la planilla con las reglas de 06 RF-SEG-016: todo texto escrito como texto (`write_string`), sin fórmulas ni URL; y en una exportación a CSV, todo texto que empiece con `=`, `+`, `-` o `@` precedido de un apóstrofo.
 - **Fuentes:** [ESP Recorrido 6]; [EXP §9.2] (Excel borra los ceros a la izquierda de los códigos); 06 RF-SEG-016.
-- **Relacionados:** RNF-COM-001.
+- **Relacionados:** RNF-COM-001; RF-COM-038 (la misma OC en el formato del sistema de la pyme, no del proveedor).
 
 #### RF-COM-011 · Envío de la OC por correo al proveedor
 
@@ -676,6 +676,8 @@ El pie es fijo y nadie lo edita. `correo_contacto_plataforma` es la dirección d
 - **Fuentes:** [ESP Recorrido 6] ("recepción total o parcial que alimenta los plazos"); [ESP Motor] ("recepciones marcadas o inferidas"); 00 §6.1 y §9 (el Encargado registra recepciones de sus sucursales, 00 §11 punto 8); [EXP §7.1] (preguntar si el resto queda pendiente o se cierra); [EXP §9.9] (recepciones el mismo día de la OC dejan plazos en 0).
 - **Relacionados:** `recepcion`, `recepcion_linea`; evento nuevo `oc.recepcion_registrada`; RF-COM-023.
 
+> **Nota del 05-12-2026.** TODO: el prototipo aún no emite `oc.recepcion_registrada` (CA3); la recepción solo se audita. Queda pendiente para otro bloque.
+
 #### RF-COM-015 · Cierre automático por recepción completa o dentro de la tolerancia
 
 - **Etapa:** 1 · **Plan:** Ambos
@@ -714,6 +716,25 @@ El pie es fijo y nadie lo edita. `correo_contacto_plataforma` es la dirección d
   8. **CA8 (por estado).** Mientras la propuesta siga `pendiente` al cumplir `propuesta_vigencia_dias_corridos` (7) días corridos, Abasto debe pasarla a `vencida`.
 - **Fuentes:** [ESP Motor] ("recepciones marcadas o inferidas"); [EXP §7.3 punto 2] (R̂(d) = máx(0, S_cierre(d) − S_cierre(d−1) + V(d)), cruzado con las OC abiertas); [EXP §9.3 punto 4] ("¿llegó la OC N°…?"); 00 §1.2 (recepción inferida: detección en 03, confirmación y efecto en la OC en 04); 00 §6.8 (`propuesta`).
 - **Relacionados:** `propuesta` (tipo `recepcion.confirmar_inferida`, §6.2) y su aplicación o edición en formulario (05 RF-ABA-051, RF-ABA-052.CA2); campo `recepcion.propuesta_id` (00 §5.3).
+
+#### RF-COM-035 · Pregunta diaria de recepción («recepción insistente»)
+
+- **Etapa:** 1 · **Plan:** Todos (Gratis para siempre, Premium y Corporativo)
+- **Descripción:** muchas pymes no registran cuándo llega la mercadería, y sin eso lo "en camino" queda inflado y el plazo del proveedor no se mide. Por eso Abasto pregunta, por cada OC en camino cuya fecha esperada ya llegó, "¿Llegó el pedido?", y sigue preguntando cada día hábil hasta que alguien responda. La respuesta usa el registro de recepciones de siempre (RF-COM-014); la IA solo muestra la pregunta.
+- **Criterios de aceptación:**
+  1. **CA1 (por estado).** Mientras una OC esté `enviada` o `recepcion_parcial`, tenga alguna línea con saldo > 0 y su fecha esperada efectiva sea hoy o anterior, Abasto debe mostrar una sola pregunta por OC: "¿Llegó el pedido N.º {numero} de {proveedor} a {sucursal}?". La fecha esperada es la de RF-COM-020: la fecha confirmada por el proveedor o, si no hay, la fecha esperada más próxima de sus líneas con saldo (RF-COM-020.CA1, días hábiles de la sucursal de destino); si ninguna existe, se calcula con la fecha de envío y el plazo vigente. La fecha guardada por una respuesta o una recepción anterior (`preguntar_desde`, CA2) solo la corre hacia adelante: se pregunta desde la mayor de las dos. Cuando el proveedor confirma una fecha por su enlace después de esa respuesta o recepción, manda la del proveedor aunque sea anterior: la fecha guardada se borra y la serie de avisos (CA6) parte de cero.
+  2. **CA2 (por evento).** Cuando la persona responde, Abasto debe: con "Llegó completo", registrar la recepción del saldo de todas las líneas, leído en el servidor, con `origen` = `marcada` (RF-COM-014.CA3 y RF-COM-015); con "Llegó parcial", pedir la cantidad que llegó por línea y registrar esa recepción; si queda saldo, la OC sigue en tránsito y la pregunta vuelve el día hábil siguiente; con "Llegó completo" y "Llegó parcial", la recepción queda con la fecha en que llegó, que la persona indica (por defecto hoy), para no inflar el plazo medido del proveedor; con "No ha llegado", aceptar una fecha nueva opcional posterior a hoy: con fecha, no preguntar de nuevo hasta esa fecha, y la fecha esperada pasa a esa (las líneas con saldo quedan con esa fecha esperada y la OC deja de figurar atrasada hasta que esa fecha más la gracia pase; si después el proveedor confirma otra fecha, manda la del proveedor); sin fecha, preguntar el día hábil siguiente. Registrar una recepción con el formulario de siempre (RF-COM-014) también cuenta como respuesta: la serie de avisos parte de nuevo y, si queda saldo, se pregunta el día hábil siguiente. Una cantidad en una línea que ya no tiene saldo se rechaza con "Uno de los productos ya llegó completo o no es de este pedido. Revisa las cantidades." "Llegó parcial" sin ninguna cantidad se rechaza con "Indica al menos una cantidad recibida o elige "No ha llegado"."; una cantidad mayor que el saldo, con "En {código} llegaron más unidades de las que faltaban ({saldo}). Revisa la cantidad."; una fecha nueva que no es posterior a hoy, con "La fecha nueva debe ser posterior a hoy."
+  3. **CA3 (por estado).** Mientras haya una recepción inferida pendiente para la OC (RF-COM-017), la pregunta debe ser "¿Confirmas que llegó el pedido N.º {numero} de {proveedor} a {sucursal}?" con el botón "Sí, llegó", y la respuesta debe confirmar la inferida con el flujo de RF-COM-017.CA3. TODO(RF-COM-017): la recepción inferida no está construida; el tipo `confirmar_inferida` queda listo y hoy nunca se activa.
+  4. **CA4 (ubicuo).** Abasto debe mostrar la pregunta en el panel (tarjeta "¿Llegaron tus pedidos?" en Inicio y sección en el detalle de la OC) y en el chat del asistente Abasto, que la consulta con la herramienta `ver_preguntas_recepcion` (todas o la de una OC por su número) y deja la tarjeta, donde la persona responde sin salir del chat: "Llegó completo" con su fecha, "Llegó parcial" escribiendo cuánto llegó de cada producto y "No ha llegado" con fecha nueva opcional. El asistente no registra recepciones ni decide cantidades. En Órdenes, las OC con la pregunta de hoy van en el grupo "Confirma si llegaron". En esta versión no se pregunta por correo ni por WhatsApp: el aviso `oc.recepcion_por_confirmar` es solo de la bandeja.
+  5. **CA5 (por evento).** Cuando la pregunta de una OC queda sin respuesta, Abasto debe avisar con `oc.recepcion_por_confirmar` a los Encargados de la sucursal de destino y, desde el 3.er día hábil sin respuesta, también al encargado de compras y a su reemplazo, si hay uno (05 RF-ABA-150; si nadie eligió al encargado de compras, es quien creó la empresa o el Administrador activo más antiguo). Si la sucursal no tiene un Encargado activo, avisa desde el primer día al encargado de compras y a su reemplazo. Cada persona recibe un solo aviso por OC y día, aunque cumpla más de un papel; los demás Compradores y Administradores no reciben el aviso, pero ven la pregunta en Inicio y en Órdenes (decisión del fundador del 05-12-2026).
+  6. **CA6 (por estado).** Mientras la pregunta siga sin respuesta, Abasto debe avisar una sola vez por OC y día hábil (desde las 9:00 de Santiago), durante 5 días hábiles desde la primera pregunta. Después deja de avisar y queda en el panel la alerta fija "Pedido sin confirmar hace {N} días" (N en días corridos desde la primera pregunta) hasta que alguien responda. Si la fecha esperada se corre a una posterior al inicio de la serie (por ejemplo, el proveedor confirma otra fecha), esa serie no cuenta: al llegar la fecha nueva la pregunta parte como el día 1. Un aviso nunca sale por una OC que alguien respondió o recibió después de que el trabajo la leyó.
+  7. **CA7 (por estado).** Mientras el usuario sea Comprador, Administrador o Encargado de la sucursal de destino, Abasto debe permitirle responder; la API debe respetar la empresa y las sucursales (RLS) y rechazar la OC de otra sucursal como no encontrada, con `If-Match` e idempotencia.
+  8. **CA8 (por evento).** Cuando alguien responde, Abasto debe auditar `orden_compra.recepcion_respondida` con quién, cuándo, la respuesta, la fecha nueva, el canal (`panel` o `chat`) y el día de insistencia; la recepción además audita su registro.
+  9. **CA9 (no deseado).** Si la OC es de origen `externa`, está `cerrada`, `cerrada_con_faltante` o `anulada`, o ya no tiene saldo, entonces Abasto no debe preguntar ni avisar, y la alerta desaparece sola.
+- **Fuentes:** decisión del fundador del 05-12-2026 (bloque 3, "recepción insistente"); [ESP Recorrido 6] ("recepción total o parcial que alimenta los plazos"); [EXP §9.3 punto 4] ("¿llegó la OC N°…?").
+- **Relacionados:** RF-COM-014, RF-COM-015, RF-COM-017, RF-COM-020; tabla `orden_compra_pregunta_recepcion` (07); evento `oc.recepcion_por_confirmar` (00 §10.3); acción `orden_compra.recepcion_respondida`; trabajo `compras.recepcion_insistente` (cada 30 minutos); seguimiento al proveedor de 05 RF-ABA-143 (borrador, nunca se envía solo).
+
+> **Decisión del fundador del 05-12-2026 ("recepción insistente").** Funciona en todos los planes porque no envía nada fuera de Abasto. Con "No ha llegado", si la OC ya está atrasada y la persona puede enviar OC, Abasto ofrece el correo de seguimiento al proveedor que ya existe (05 RF-ABA-143), como borrador que la persona revisa y envía; al Encargado le sugiere avisar al Comprador o al Administrador. La tarjeta reemplaza en Inicio el aviso "Hoy debería llegar…".
 
 #### RF-COM-018 · Cerrar una OC con faltante
 
@@ -757,6 +778,8 @@ El pie es fijo y nadie lo edita. `correo_contacto_plataforma` es la dirección d
 - **Fuentes:** [ESP Motor] ("órdenes atrasadas avisan"); [EXP Convenciones] (umbral "OC atrasada"); [EXP §7.1]; [EXP §7.2]; [EXP §13.2 punto 12]; [PMC §4] (`transito_nacional_dias` y `transito_importado_dias`: ventanas fijas del prototipo).
 - **Relacionados:** máquina de estados de la OC (§6.1); claves `oc_gracia_min_dias_habiles` y `oc_gracia_fraccion_plazo` (§8.1); entidades `orden_compra_linea` y `propuesta` (§5); evento `oc.atrasada` (§10.3). El uso de una línea atrasada como observación censurada al medir el plazo lo define 03.
 
+> **Aclaración del 05-12-2026 (RF-COM-035, decisión del fundador punto 2c).** La fecha nueva que la persona da al responder "No ha llegado" (`orden_compra_pregunta_recepcion.fecha_nueva`) pasa a ser la fecha esperada: las líneas con saldo quedan con esa fecha y el atraso se mide desde ella (con la misma gracia de CA2), aunque el proveedor hubiera confirmado antes otra fecha. No es una fecha confirmada por el proveedor: si el proveedor confirma una fecha después de la respuesta, manda la del proveedor.
+
 #### RF-COM-021 · Lista y detalle de las órdenes de compra
 
 - **Etapa:** 1 · **Plan:** Ambos
@@ -768,8 +791,26 @@ El pie es fijo y nadie lo edita. `correo_contacto_plataforma` es la dirección d
   4. **CA4 (ubicuo).** Abasto debe mostrar en el detalle solo las acciones que la máquina de estados (00 §6.1) y el rol del usuario permiten en ese momento.
   5. **CA5 (por estado).** Mientras el usuario sea Encargado, Abasto debe mostrarle solo las OC cuya sucursal de destino sea una de las suyas, en solo lectura salvo "Registrar recepción" y la respuesta a recepciones inferidas.
   6. **CA6 (por evento).** Cuando el usuario pulsa "Exportar a Excel" en la lista, Abasto debe generar con `documentos.exportar` y las reglas de 06 RF-SEG-016 un .xlsx con todas las OC filtradas y una fila por línea.
+  7. **CA7 (por evento).** Cuando el usuario pulsa "Descargar varias OC" en la lista, Abasto debe llevarlo al formulario de RF-COM-038.CA3; esa descarga es para el sistema de la pyme y no reemplaza la exportación de CA6.
 - **Fuentes:** 00 §6.1 y §9; [EXP §7.2] (cada línea con estado, saldo y fecha esperada).
-- **Relacionados:** RF-COM-020.
+- **Relacionados:** RF-COM-020, RF-COM-038.
+
+#### RF-COM-038 · OC en formato para tu sistema
+
+- **Etapa:** 1 · **Plan:** Todos (Gratis para siempre, Premium y Corporativo)
+- **Descripción:** el encargado de compras aprueba la OC en Abasto y la tiene que registrar también en su sistema de compras o contabilidad. Abasto le entrega la OC, o varias, en un archivo plano con las columnas que su sistema espera, para que no la vuelva a tipear. No supone un sistema en particular: el formato lo elige la pyme.
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando un Administrador, un Comprador o un Encargado (de sus sucursales) pide "Para tu sistema" en una OC `aprobada`, `enviada`, `recepcion_parcial`, `cerrada` o `cerrada_con_faltante`, Abasto debe entregar un archivo CSV, Excel o JSON con una fila por línea de la OC y las columnas del formato de la empresa (CA4). Un producto que va en la OC para reposición y para un cliente o una sucursal (RF-COM-036, RF-COM-037) sale en dos filas; la columna opcional "Tipo de línea" dice "Reposición", "Para cliente" o "Pedido de sucursal" (en el JSON, `tipo_linea`), sin la referencia del cliente ni motivos internos. Las OC hechas fuera de Abasto (RF-COM-022) también se pueden bajar una por una.
+  2. **CA2 (no deseado).** Si la OC está en `borrador` o `por_aprobar`, entonces la API debe responder 409 con "Esta OC todavía no está aprobada."; si está `anulada`, con "Esta OC está anulada.".
+  3. **CA3 (por evento).** Cuando el usuario pide "Descargar varias OC" con un rango de fechas (a lo más 92 días) y, si quiere, una sucursal y un proveedor, Abasto debe entregar en un solo archivo las OC descargables de CA1 de ese rango que el usuario puede ver, sin las hechas fuera de Abasto (ya están en su sistema), cada línea una sola vez y respetando el historial visible del plan.
+  4. **CA4 (ubicuo).** El formato de la empresa debe tener: plantilla (`chile`: punto y coma, `dd-mm-aaaa`, coma decimal; `generica`: coma, `aaaa-mm-dd`, punto decimal), columnas elegidas y ordenadas de entre 18 (número de OC, fecha, sucursal, RUT, código y nombre del proveedor, código propio, código en el proveedor, descripción, unidad, cantidad, precio unitario neto, total neto, fecha esperada, tipo de línea, observación y aviso) con su nombre en el archivo, y si va la fila de encabezado. Número de OC, código del producto, cantidad y aviso siempre van (el aviso es la única forma de que el CSV diga qué le falta a una línea; se puede renombrar y mover). En la plantilla de Chile, el código del proveedor se llama "Código proveedor" y el código del producto en el proveedor, "Código del producto en el proveedor". La pantalla muestra qué dato lleva cada columna y una vista previa del CSV con una línea de ejemplo. Sin formato guardado se usa la plantilla de Chile; un formato guardado sin la columna Aviso la recibe al final.
+  5. **CA5 (no deseado).** Si el formato repite una columna, le pone el mismo nombre a dos columnas, quita una obligatoria o separa columnas y decimales con coma, entonces la API debe rechazarlo con un texto que diga qué corregir ("Si separas las columnas con coma, los decimales deben ir con punto."); si otra persona lo cambió entretanto, con "Otra persona cambió este formato recién. Revisa y vuelve a guardar.".
+  6. **CA6 (ubicuo).** El CSV debe salir en UTF-8 con BOM y fin de línea CRLF; los códigos y textos deben salir como texto (sin perder ceros a la izquierda) y con las reglas de 06 RF-SEG-016 contra fórmulas; las cantidades y montos, como números con el separador decimal del formato; el Excel debe traer una hoja "Órdenes" y, si hay, una hoja "Avisos".
+  7. **CA7 (ubicuo).** Cuando a una línea le falta el RUT del proveedor o el código del producto en el proveedor, Abasto debe entregarla igual, con el aviso en la columna Aviso ("Falta el RUT del proveedor", "Falta el código del proveedor para este producto"), y nunca omitirla. Si al armar el archivo se cambió un texto (apóstrofo de RF-SEG-016 en el CSV, caracteres invisibles quitados), también va un aviso. La hoja "Avisos" del Excel trae un resumen por tipo y el detalle, primero lo que cambió en el archivo y después los datos que faltan.
+  8. **CA8 (no deseado).** Si el lote pasa de 20.000 líneas, entonces la API debe responder 422 con "Son demasiadas órdenes para un solo archivo. Elige un rango de fechas más corto." y no entregar un archivo cortado; si no hay órdenes, 404 con "No hay órdenes aprobadas en ese rango." (al Encargado, con "(solo se buscan las de tus sucursales)").
+  9. **CA9 (por evento).** Cuando el Administrador cambia el formato en Configuración → "Formato de órdenes para tu sistema", Abasto debe guardarlo con revisión, auditarlo y usarlo desde la descarga siguiente; "Volver a la plantilla de Chile" borra el formato guardado.
+- **Fuentes:** decisión del fundador (Abasto como comprador digital que trabaja con el encargado de compras: la OC aprobada tiene que llegar a su sistema sin tipearla de nuevo); [EXP §9.2] (ceros a la izquierda); 06 RF-SEG-016.
+- **Relacionados:** RF-COM-010, RF-COM-021.CA7, RNF-COM-001; 02 RF-DAT-013.CA9 y RF-DAT-014.CA8; 07 RF-API-017.CA6.
 
 #### RF-COM-022 · OC hechas fuera de Abasto
 
@@ -1037,6 +1078,7 @@ Ruta web: `/indicadores`. Los indicadores responden tres preguntas: ¿me está f
   6. **CA6 (por estado).** Mientras alguno de los grupos "seguido" o "ajustado" tenga menos de `adherencia_min_episodios` (30) episodios con ventana terminada, Abasto debe mostrar en lugar de CA5 "Todavía hay pocos casos para comparar ({n})."
   7. **CA7 (ubicuo).** Abasto debe acompañar la comparación con el texto "Esto compara lo que pasó; no prueba que el cambio haya sido la causa."
   8. **CA8 (por estado).** Mientras la empresa esté en modo sombra, el trabajador no debe abrir episodios.
+  9. **CA9 (ubicuo).** Mientras no existan los episodios de CA1 a CA3, Abasto debe calcular una versión simple con las líneas de las OC enviadas en el mes: seguida si |cantidad − sugerida| ≤ 0,20 × sugerida; adherencia = seguidas / líneas con sugerida; sobrecompra y fuera de sugerencia en valor como en CA3. Las líneas `calzada` se informan aparte («compra para clientes») y no cuentan. Texto: "De lo que Abasto sugirió, compraste lo sugerido (±20%) en {x}% de las líneas. Compraste de más ${s} y fuera de sugerencia ${f}." (bloque 4).
 - **Fuentes:** [EXP §8.9] (emparejar de s a s + R con ±20%; cobertura en valor; sobrecompra; compra fuera de sugerencia; cruzar con el resultado); [EXP §8.12 punto 6] (atribución); [EXP §8.15 indicador 7]; [EXP §12 brecha 23]; [PIF §2.3.2] (A:services/oc_service.py:1-8: sin OC registradas no había adherencia, comprobado).
 - **Relacionados:** entidad nueva `episodio_sugerencia`; claves `adherencia_tolerancia_fraccion` y nueva `adherencia_min_episodios`.
 
@@ -1181,6 +1223,7 @@ Los tiempos, volúmenes y la disponibilidad los fija solo 06.
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Abasto debe mostrar, para una misma OC y estado, las mismas líneas, cantidades, precios por unidad de compra, subtotales y totales en el PDF, el Excel, el correo y la pantalla. Se verifica con una prueba automática que los compara campo a campo.
   2. **CA2 (ubicuo).** Abasto debe calcular los totales con los montos sin redondear y redondear solo al mostrar, de modo que total neto + IVA = total con IVA al peso en las cuatro salidas.
+  3. **CA3 (ubicuo).** El archivo para el sistema de la pyme (RF-COM-038) debe traer las mismas cantidades y precios netos por unidad de compra que el Excel de la OC; el total neto de cada línea es cantidad × precio sin redondear. El Excel para el proveedor suma por producto las líneas de reposición, calzadas y de pedidos de sucursal (RF-COM-037.CA4); el archivo para el sistema deja una fila por línea, y sus filas de un producto suman lo mismo que la fila del Excel.
 - **Fuentes:** 00 §3.3.
 
 #### RNF-IND-001 · Indicadores reproducibles y línea base inmutable
@@ -1371,11 +1414,13 @@ Además de toda transición de estado hecha por una persona (00 §6), quedan en 
 | `regla_recurrente` | Crear, editar, pausar, reactivar, eliminar |
 | `orden_compra` y `orden_compra_linea` | Crear, agregar o quitar línea (con motivo), cambiar cantidad (con motivo), confirmar línea referencial, marcar excepción del proveedor, cambiar proveedor, destino o `notas`, pedir aprobación, retirar, aprobar, rechazar (con motivo), descargar PDF o Excel para el proveedor, enviar por correo (destinatario y copias), reenviar, envío rechazado por el límite de una empresa nueva (RF-COM-024.CA3), marcar enviada (medio y fecha), corregir fecha de envío, registrar fecha confirmada, cancelar saldo, cerrar con faltante, anular |
 | `recepcion` | Registrar, corregir (con motivo), confirmar o rechazar una recepción inferida |
+| `orden_compra` (pregunta de recepción) | Responder "¿Llegó el pedido?" (`orden_compra.recepcion_respondida`: respuesta, fecha nueva, canal y día de insistencia; RF-COM-035.CA8) |
 | `traslado` y `traslado_linea` | Crear, cambiar cantidad (con motivo), enviar, recibir, anular |
 | `linea_base` | Iniciar modo sombra, congelar (con las definiciones confirmadas), descartar, crear desde historia |
 | `proveedor` | Guardar el correo de pedidos desde el envío (RF-COM-011.CA4); cambiar el canal de pedido (`proveedor.canal_cambiado`, sin guardar el número ni la dirección; RF-COM-025) |
 | `orden_compra` (proveedor y portal) | Confirmación y despacho del proveedor por su enlace (`orden_compra.confirmada_por_proveedor`, `orden_compra.despachada_por_proveedor`; RF-COM-026) y "Ya lo cargué" en el portal (`orden_compra.cargada_en_portal`; RF-COM-025.CA3) |
-| `empresa` | Pausar el envío de OC por correo (sistema, RF-COM-024.CA4) y reanudarlo (super-admin, 01) |
+| `empresa` | Pausar el envío de OC por correo (sistema, RF-COM-024.CA4) y reanudarlo (super-admin, 01); cambiar o borrar el formato de OC para su sistema (`empresa.datos_actualizados`, RF-COM-038.CA9) |
+| `orden_compra` (para tu sistema) | Descargar una o varias OC para el sistema de la pyme (`exportacion.generada` con tipo, formato, órdenes, líneas, avisos, filtros e IP; RF-COM-038) |
 
 Las acciones del super-admin con acceso de soporte quedan con su `acceso_soporte_id` (00 §6.6).
 
@@ -1389,6 +1434,7 @@ Las acciones del super-admin con acceso de soporte quedan con su `acceso_soporte
 | `oc.envio_fallido` (nuevo) | El correo de una OC rebotó | Quien la envió | RF-COM-011 |
 | `oc.correo_pausado` (nuevo) | Se pausó el envío de OC por correo de la empresa por rebotes o quejas | Administradores; super-admin (alerta de plataforma) | RF-COM-024 |
 | `oc.recepcion_registrada` (nuevo) | Se registra una recepción | Quien creó la OC | RF-COM-014 |
+| `oc.recepcion_por_confirmar` (nuevo) | Una OC en camino llegó a su fecha esperada y nadie confirmó si llegó: uno por OC y día hábil, hasta 5; solo en la bandeja | Encargados del destino; desde el 3.er día hábil, también el encargado de compras y su reemplazo (05 RF-ABA-150); sin Encargado en el destino, el encargado de compras desde el primer día | RF-COM-035 |
 | `traslado.enviado` | Traslado pasa a `enviado` | Encargados del destino | RF-TRA-003 |
 | `traslado.con_diferencia` | Traslado recibido con diferencias | Comprador que lo creó, Administradores | RF-TRA-004 |
 | `traslado.atrasado` (nuevo) | Traslado pasa a atrasado | Compradores, Administradores, Encargados del origen y del destino | RF-TRA-006 |
@@ -1436,7 +1482,8 @@ Los puntos 1 a 6 quedaron cerrados por el editor jefe el 01-11-2026 en 00 versi�
 | OC por proveedor con mínimos y múltiplos [ESP Recorrido 6] | RF-COM-001 a RF-COM-004 |
 | Aprobación del Administrador [ESP Recorrido 6] | RF-COM-006 a RF-COM-008 |
 | PDF, Excel o correo [ESP Recorrido 6] | RF-COM-009 a RF-COM-012, RF-COM-024, RNF-COM-001 |
-| Recepción total o parcial que alimenta los plazos [ESP Recorrido 6] | RF-COM-014 a RF-COM-017, RF-COM-023 |
+| Recepción total o parcial que alimenta los plazos [ESP Recorrido 6] | RF-COM-014 a RF-COM-017, RF-COM-023, RF-COM-035 |
+| Recepción insistente: preguntar cada día hábil si llegó el pedido (decisión del fundador del 05-12-2026) | RF-COM-035 |
 | Traslados con documento propio [ESP Recorrido 7] | RF-TRA-002 a RF-TRA-007 |
 | Tránsito por saldo, atrasadas avisan, recepciones marcadas o inferidas [ESP Motor] | RF-COM-017, RF-COM-020, RF-COM-023, RF-TRA-006 |
 | Política explícita y su porqué [ESP Motor] | RF-SUG-005 |
@@ -1450,6 +1497,43 @@ Los puntos 1 a 6 quedaron cerrados por el editor jefe el 01-11-2026 en 00 versi�
 ## 10. Etapas posteriores
 
 Requisitos cortos; se detallan al planificar su etapa.
+
+#### RF-SUG-035 · «No reponer» un producto
+
+- **Etapa:** 1 · **Plan:** Ambos
+- **Descripción:** el Administrador o el Comprador marca un producto para que Abasto deje de sugerirlo, en toda la empresa o en una sucursal, con un motivo y una fecha. No borra su historia y se deshace cuando quiera (decisión del fundador, bloque 4).
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando un Administrador o un Comprador marca «No reponer» con «¿Dónde?» (Toda la empresa o una sucursal), «¿Por qué?» (Descontinuado por el proveedor, Sale de la línea u Otro con texto) y «Desde» (hoy por defecto), Abasto debe guardar una `politica_asignada` `no_comprar` de alcance producto con `motivo_codigo` y `vigente_desde`, y auditarla (`no_reponer.marcado`).
+  2. **CA2 (no deseado).** Si en ese alcance ya hay otra regla del producto, entonces la API debe responder 409 con "Este producto ya tiene una regla en esa sucursal. Revísala en Configuración > Reglas antes de marcarlo como No reponer."
+  3. **CA3 (por evento).** Cuando la persona pulsa «Volver a reponer», Abasto debe borrar lógicamente la regla, auditarla (`no_reponer.deshecho`) y decir "Listo, Abasto lo vuelve a considerar en el próximo cálculo."
+  4. **CA4 (ubicuo).** Las listas de sugerencias y de productos deben mostrar la etiqueta neutra «No reponer»; el Encargado la ve pero no la cambia.
+- **Relacionados:** 03 RF-MOT-075.CA6 y CA7; `GET|POST /api/v1/productos/{id}/no-reponer`, `POST /api/v1/no-reponer/{politica_id}/deshacer`.
+
+#### RF-COM-037 · Compra calzada para el pedido de un cliente
+
+- **Etapa:** 1 · **Plan:** Ambos
+- **Descripción:** el Comprador o el Administrador compra algo para un pedido confirmado de un cliente. La compra va a la orden del proveedor como línea «Calzada», queda reservada para el cliente y su venta no ensucia el pronóstico (decisión del fundador, bloque 4).
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando se guarda una compra calzada (producto, sucursal, cantidad, referencia del cliente sin datos personales, fecha en que la necesita y nota), Abasto debe sumarla a la línea `calzada` del borrador `origen = 'abasto'` del proveedor principal × sucursal (o crear el borrador) y dejarla «En orden».
+  2. **CA2 (no deseado).** Si el producto no tiene proveedor principal, entonces Abasto debe guardarla «Por agregar» y decir "Guardé el pedido, pero este producto no tiene proveedor principal. Elige uno en la ficha del producto y lo agrego a la orden." Al elegir el proveedor principal (en la ficha del producto o en la del proveedor), Abasto debe agregarla sola al borrador.
+  3. **CA3 (ubicuo).** «Armar órdenes» y la revisión de Abasto no deben borrar ni cambiar las líneas calzadas; quitar la línea o anular la OC deja la calzada «Por agregar».
+  4. **CA4 (ubicuo).** El PDF, el Excel y el correo para el proveedor deben sumar las líneas por producto y no deben llevar la referencia del cliente ni motivos internos.
+  5. **CA5 (por evento).** Cuando se marca entregada o se anula una calzada cuya orden aún se edita, Abasto debe restar su cantidad de la línea (y borrarla si queda en 0).
+- **Relacionados:** 03 RF-MOT-075.CA8 y CA9; tabla `compra_calzada`; ruta web `/pedidos`.
+
+#### RF-COM-036 · Pedido de sucursal (Encargado ↔ Comprador)
+
+- **Etapa:** 1 · **Plan:** Ambos
+- **Descripción:** el Encargado pide un producto que falta en su sucursal; el Comprador decide y la sucursal se entera. Así Abasto trabaja mano a mano con quien compra y con quien atiende el mesón (decisión del fundador, bloque 4).
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando el Encargado pide un producto para una de sus sucursales (del catálogo o «No está en el catálogo: descríbelo»), con cantidad y «¿Para qué lo necesitas?», Abasto debe guardarlo «Esperando al comprador», agregarlo como línea `pedido_sucursal` al borrador del proveedor principal × sucursal si ese borrador ya existe, emitir `solicitud.creada` a Administradores y Compradores y decir "Listo, le avisamos al comprador. Te contaremos qué decide."
+  2. **CA2 (no deseado).** Si el Encargado pide para una sucursal que no es suya, entonces la API debe rechazarlo (la RLS también).
+  3. **CA3 (por evento).** Cuando el Comprador acepta (puede ajustar la cantidad) o rechaza con respuesta obligatoria, Abasto debe emitir `solicitud.resuelta` a los Encargados de esa sucursal con la decisión.
+  4. **CA4 (no deseado).** Si una OC tiene líneas de pedidos de sucursal sin revisar, entonces Abasto no debe mandarla a aprobar, aprobarla ni marcarla enviada, y debe decir "Esta orden tiene pedidos de sucursal sin revisar. Acéptalos o recházalos antes de seguir."
+  5. **CA5 (no deseado).** Si no hay borrador para el pedido de un Encargado, entonces Abasto no debe crearlo con la identidad del Encargado (el número de OC es correlativo en la empresa y la RLS solo le deja ver las OC de su sucursal): el pedido espera y entra al borrador cuando el Comprador arma las órdenes, elige el proveedor principal del producto o lo acepta.
+  6. **CA6 (por evento).** Cuando un pedido sale de su orden (se quita la línea, queda en 0 o se anula la orden), Abasto debe dejarlo «Esperando al comprador», ponerlo en el próximo borrador al armar las órdenes y, si ya estaba aceptado, avisar a la sucursal "Tu pedido de N de X salió de la orden y vuelve a esperar al comprador…".
+  7. **CA7 (por evento).** Cuando el Comprador acepta sin otra cantidad un pedido que es la única fuente de su línea, lo aceptado es la cantidad de la línea (pudo ajustarla en la orden); al rechazarlo, la línea sale entera. Con otra cantidad, Abasto ajusta la línea.
+- **Relacionados:** tabla `solicitud_sucursal`; 00 §10.3; ruta web `/pedidos`. La IA no decide nada aquí.
 
 #### RF-COM-030 · OC y recepciones desde los conectores
 

@@ -13,7 +13,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Final, NamedTuple
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -162,6 +162,7 @@ async def leer_entrada(
             valor = getattr(v, campo)
             if valor:
                 ventas[clave][campo][v.fecha] = float(valor)
+    separar_ventas_calzadas(ventas, await _calzadas_entregadas(sesion, desde, fecha_datos))
     fotos: dict[tuple[str, str], dict[date, float]] = defaultdict(dict)
     for f in await sesion.execute(
         text("SELECT producto_id, sucursal_id, fecha_datos, stock_fisico FROM abasto.foto_stock WHERE fecha_datos >= :desde"),
@@ -199,7 +200,10 @@ async def leer_entrada(
         )
     }
     comprometidos = await _comprometidos(sesion, fecha_datos)
-    asignadas = await _politicas(sesion)
+    calzados = await _comprometidos_calzados(sesion)
+    from abasto_api.compras.servicio import hoy  # noqa: PLC0415 -- servicio importa este módulo
+
+    asignadas = await _politicas(sesion, fecha_de_vigencia(fecha_datos, hoy()))
     nombres = {str(s.id): s.nombre for s in await sesion.execute(text("SELECT id, nombre FROM abasto.sucursal"))}
     codigos = {str(p.id): p.codigo for p in await sesion.execute(text("SELECT id, codigo FROM abasto.producto"))}
     items = []
@@ -252,6 +256,7 @@ async def leer_entrada(
                 vida_util_dias_corridos=p.vida_util_dias_corridos if p else None,
                 comprometido=comprometidos.get(clave, 0.0),
                 comprometido_informado=clave in comprometidos,
+                comprometido_calzado=calzados.get(clave, 0.0),
                 asignadas=_asignadas_del_item(asignadas, clave[0], clave[1], fila.proveedor_id),
             )
         )
@@ -295,6 +300,99 @@ async def _comprometidos(sesion: AsyncSession, fecha_datos: date) -> dict[tuple[
     return {(str(f.producto_id), str(f.sucursal_id)): float(f.cantidad) for f in filas}
 
 
+ESTADOS_OC_CALZADA_COMPROMETIDA = ("enviada", "recepcion_parcial", "cerrada", "cerrada_con_faltante")
+"""La calzada suma al comprometido desde que su orden se envía (y su línea suma al tránsito) hasta que se marca entregada."""
+
+
+async def _comprometidos_calzados(sesion: AsyncSession) -> dict[tuple[str, str], float]:
+    """Lo reservado para compras calzadas en órdenes ya enviadas y aún no entregadas al cliente, por producto × sucursal."""
+    filas = await sesion.execute(
+        text(
+            "SELECT cc.producto_id, cc.sucursal_id, sum(cc.cantidad) AS cantidad FROM abasto.compra_calzada cc "
+            "JOIN abasto.orden_compra_linea l ON l.id = cc.orden_compra_linea_id "
+            "JOIN abasto.orden_compra o ON o.id = l.orden_compra_id "
+            "WHERE cc.estado = 'en_orden' AND o.estado = ANY(:estados) GROUP BY 1, 2"
+        ),
+        {"estados": list(ESTADOS_OC_CALZADA_COMPROMETIDA)},
+    )
+    return {(str(f.producto_id), str(f.sucursal_id)): float(f.cantidad) for f in filas}
+
+
+DIAS_ANTES_DE_LA_ENTREGA: Final = 60
+"""Hasta cuántos días antes de la entrega se busca la venta de una calzada (nunca antes de registrarla)."""
+DIAS_DESPUES_DE_LA_ENTREGA: Final = 3
+"""La boleta o la factura puede quedar registrada unos días después de que el cliente retiró."""
+
+
+class EntregaCalzada(NamedTuple):
+    clave: tuple[str, str]
+    fecha_entrega: date
+    cantidad: float
+    registrada_en: date
+    """El día en que se registró la calzada: el pedido del cliente ya estaba confirmado, así que la venta no es anterior."""
+
+    def ventana(self) -> tuple[date, date]:
+        desde = max(self.registrada_en, self.fecha_entrega - timedelta(days=DIAS_ANTES_DE_LA_ENTREGA))
+        return min(desde, self.fecha_entrega), self.fecha_entrega + timedelta(days=DIAS_DESPUES_DE_LA_ENTREGA)
+
+
+async def _calzadas_entregadas(sesion: AsyncSession, desde: date, hasta: date) -> list[EntregaCalzada]:
+    filas = await sesion.execute(
+        text(
+            "SELECT producto_id, sucursal_id, fecha_entrega, cantidad, "
+            "CAST(creado_en AT TIME ZONE 'America/Santiago' AS date) AS registrada_en FROM abasto.compra_calzada "
+            "WHERE estado = 'entregada' AND fecha_entrega BETWEEN :desde AND :hasta ORDER BY fecha_entrega, id"
+        ),
+        # Una entrega marcada después de los últimos datos cuenta igual: su venta puede estar en días ya cargados.
+        {
+            "desde": desde - timedelta(days=DIAS_DESPUES_DE_LA_ENTREGA),
+            "hasta": hasta + timedelta(days=DIAS_ANTES_DE_LA_ENTREGA),
+        },
+    )
+    return [
+        EntregaCalzada((str(f.producto_id), str(f.sucursal_id)), f.fecha_entrega, float(f.cantidad), f.registrada_en)
+        for f in filas
+    ]
+
+
+def separar_ventas_calzadas(
+    ventas: Mapping[tuple[str, str], dict[str, dict[date, float]]], entregas: Sequence[EntregaCalzada]
+) -> None:
+    """La venta de una compra calzada es del cliente que la encargó, no demanda normal: pasa a ventas especiales.
+
+    La venta no siempre cae el día en que se marcó la entrega (el cliente paga al confirmar, o la entrega se marca días
+    después; con ventas mensuales llega repartida en el mes). Se busca en la ventana de la entrega (desde que se registró la
+    calzada, hasta 60 días antes, y hasta 3 días después) y se mueven en total mín(cantidad entregada, venta base de la
+    ventana), primero de los días con más venta base (el pedido del cliente es el pico) y, a igual venta, del más cercano a
+    la entrega. Se calcula al leer, así sobrevive a una recarga de ventas.
+    """
+    for entrega in entregas:
+        par = ventas.get(entrega.clave)
+        if par is None:
+            continue
+        base = par.get("base", {})
+        desde, hasta = entrega.ventana()
+        dias = sorted(
+            (d for d in base if desde <= d <= hasta and base[d] > 0),
+            key=lambda d: (-base[d], abs((d - entrega.fecha_entrega).days), d),
+        )
+        falta = entrega.cantidad
+        especiales = par.setdefault("especial", {})
+        for dia in dias:
+            if falta <= 0:
+                break
+            mover = min(falta, base[dia])
+            falta -= mover
+            resto = base[dia] - mover
+            if resto > 0:
+                base[dia] = resto
+            else:
+                del base[dia]
+            especiales[dia] = especiales.get(dia, 0.0) + mover
+        if not especiales:
+            del par["especial"]
+
+
 async def _equivalencias(sesion: AsyncSession) -> list[Equivalencia]:
     filas = await sesion.execute(
         text("SELECT producto_antiguo_id, producto_nuevo_id, factor FROM abasto.producto_equivalencia WHERE eliminado_en IS NULL")
@@ -302,15 +400,38 @@ async def _equivalencias(sesion: AsyncSession) -> list[Equivalencia]:
     return [Equivalencia(str(f.producto_antiguo_id), str(f.producto_nuevo_id), float(f.factor)) for f in filas]
 
 
-async def _politicas(sesion: AsyncSession) -> list[Any]:
-    return list(
-        await sesion.execute(
-            text(
-                "SELECT alcance, sucursal_id, segmento_codigo, proveedor_id, producto_id, modo, csl_objetivo, minimo_fijo, "
-                "piso, motivo FROM abasto.politica_asignada WHERE eliminado_en IS NULL ORDER BY creado_en, id"
-            )
+async def _politicas(sesion: AsyncSession, fecha_datos: date) -> list[Any]:
+    filas = await sesion.execute(
+        text(
+            "SELECT alcance, sucursal_id, segmento_codigo, proveedor_id, producto_id, modo, csl_objetivo, minimo_fijo, "
+            "piso, motivo, motivo_codigo, vigente_desde FROM abasto.politica_asignada WHERE eliminado_en IS NULL "
+            "ORDER BY creado_en, id"
         )
     )
+    return politicas_vigentes(list(filas), fecha_datos)
+
+
+def fecha_de_vigencia(fecha_datos: date, hoy: date) -> date:
+    """La fecha contra la que se mira `vigente_desde`: el día en que se decide la compra, no el de los últimos datos.
+
+    Los datos casi siempre son de ayer o antes (la carga es diaria, semanal o mensual). Una marca «No reponer» hecha hoy con la
+    fecha propuesta (hoy) debe regir en el cálculo de hoy; si se comparara con la fecha de los datos, el producto se seguiría
+    sugiriendo hasta la próxima carga.
+    """
+    return max(fecha_datos, hoy)
+
+
+def politicas_vigentes(politicas: Sequence[Any], fecha_datos: date) -> list[Any]:
+    """Una regla con `vigente_desde` posterior a la fecha de los datos aún no rige en esa corrida («No reponer desde…»).
+
+    `politica_asignada` no es una tabla versionada (cada alcance tiene una sola regla vigente): la fecha solo pospone la regla.
+    """
+
+    def rige(p: Any) -> bool:
+        desde: date | None = getattr(p, "vigente_desde", None)
+        return desde is None or fecha_datos >= desde
+
+    return [p for p in politicas if rige(p)]
 
 
 def _asignadas_del_item(politicas: list[Any], producto_id: str, sucursal_id: str, proveedor_id: Any) -> tuple[Asignada, ...]:
@@ -339,6 +460,8 @@ def _asignadas_del_item(politicas: list[Any], producto_id: str, sucursal_id: str
                 minimo_fijo=_f(p.minimo_fijo),
                 motivo=p.motivo,
                 segmento_codigo=p.segmento_codigo,
+                motivo_codigo=getattr(p, "motivo_codigo", None),
+                vigente_desde=getattr(p, "vigente_desde", None),
             )
         )
     return tuple(salida)
