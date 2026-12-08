@@ -97,7 +97,7 @@ def test_flujo_completo_con_numeros_a_mano(cuentas: Any) -> None:
     assert cuentas.cliente.post(f"/api/v1/ordenes/{orden_id}/aprobar", headers=cab).status_code == 204
     assert cuentas.cliente.post(f"/api/v1/ordenes/{orden_id}/marcar_enviada", headers=cab).status_code == 204
     assert cuentas.cliente.post(f"/api/v1/ordenes/{orden_id}/marcar_enviada", headers=cab).status_code == 409
-    # Lo enviado queda en tránsito: 30 + 60 ya supera el punto de reorden y no se vuelve a sugerir.
+    # Lo enviado queda en tránsito: 30 + 60 ya supera el punto de pedido y no se vuelve a sugerir.
     _calcular(cuentas, cab)
     fila = cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"][0]
     assert (fila["transito"], fila["sugerido"]) == (60, 0)
