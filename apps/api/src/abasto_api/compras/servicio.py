@@ -151,7 +151,7 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
             """
             INSERT INTO abasto.proveedor (codigo, nombre, plazo_declarado_dias_corridos, moq_defecto, multiplo_defecto,
                                           correo_pedidos, canal_pedido, whatsapp_pedidos, portal_url)
-            SELECT c, n, p, mi, mu, co, coalesce(ca, 'correo'), w, po
+            SELECT c, n, p, coalesce(mi, 0), coalesce(mu, 1), co, coalesce(ca, 'correo'), w, po
               FROM unnest(CAST(:codigos AS text[]), CAST(:nombres AS text[]), CAST(:plazos AS integer[]),
                           CAST(:minimos AS numeric[]), CAST(:multiplos AS numeric[]), CAST(:correos AS text[]),
                           CAST(:canales AS text[]), CAST(:whatsapps AS text[]), CAST(:portales AS text[]))
@@ -159,8 +159,12 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
             ON CONFLICT (empresa_id, codigo) WHERE eliminado_en IS NULL DO UPDATE SET
                 nombre = EXCLUDED.nombre,
                 plazo_declarado_dias_corridos = EXCLUDED.plazo_declarado_dias_corridos,
-                moq_defecto = EXCLUDED.moq_defecto,
-                multiplo_defecto = EXCLUDED.multiplo_defecto,
+                -- Sin la columna o con la celda vacía, el mínimo y el múltiplo quedan como estaban: 0 y 1 son del nuevo.
+                moq_defecto = coalesce((CAST(:minimos AS numeric[]))[
+                                           array_position(CAST(:codigos AS text[]), EXCLUDED.codigo)], proveedor.moq_defecto),
+                multiplo_defecto = coalesce((CAST(:multiplos AS numeric[]))[
+                                                array_position(CAST(:codigos AS text[]), EXCLUDED.codigo)],
+                                            proveedor.multiplo_defecto),
                 -- Una planilla sin la columna no borra el correo que la persona escribió en pantalla.
                 correo_pedidos = coalesce(EXCLUDED.correo_pedidos, proveedor.correo_pedidos),
                 canal_pedido = CASE WHEN (CAST(:con_canal AS boolean[]))[
@@ -174,8 +178,8 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
             "codigos": [_codigo(f["codigo"]) for f in filas],
             "nombres": [f["nombre"] for f in filas],
             "plazos": [f["plazo"] for f in filas],
-            "minimos": [f.get("minimo") or Decimal(0) for f in filas],
-            "multiplos": [f.get("multiplo") or Decimal(1) for f in filas],
+            "minimos": [f.get("minimo") for f in filas],
+            "multiplos": [f.get("multiplo") for f in filas],
             "correos": [f.get("correo") for f in filas],
             "canales": [f.get("canal") for f in filas],
             "con_canal": [f.get("canal") is not None for f in filas],
