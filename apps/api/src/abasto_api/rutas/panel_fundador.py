@@ -388,6 +388,7 @@ async def pedir_acceso(
 ) -> dict[str, UUID]:
     """01 RF-ADM-040: pide el acceso; lo autoriza un Administrador de la empresa."""
     identidad = _identidad(solicitud)
+    await panel.vencer_accesos_como_sistema(solicitud.app.state.motores.api, cuerpo.empresa_id, identidad.contexto.solicitud_id)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         nuevo = await panel.pedir_acceso(
             sesion,

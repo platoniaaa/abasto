@@ -18,10 +18,11 @@ from typing import Any, Final
 from uuid import UUID
 
 from sqlalchemy import RowMapping, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
+from abasto_api.bd.adaptador import sesion_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.planes import (
     FILA_PLAN_ASIGNADO,
@@ -37,6 +38,7 @@ from abasto_api.planes import (
 )
 from abasto_api.plataforma import agenda, precios
 from abasto_api.revision_fila import comprobar_revision
+from abasto_api.trabajos.contexto import contexto_de_trabajo
 from abasto_api.trabajos.correos_ciclo import monto_primer_pago, puesta_en_marcha_a_pagar
 
 ABIERTAS: Final = ("solicitada", "llamada_agendada", "integrando")
@@ -487,6 +489,13 @@ VENCER_ACCESOS_SOPORTE = text(
 `:e` (o, si es nulo, la del contexto)."""
 
 
+async def vencer_accesos_como_sistema(motor: AsyncEngine, empresa_id: UUID, traza: str) -> None:
+    """Vence los pedidos y accesos de soporte cuyo plazo pasó, con el contexto `sistema` de la empresa (como
+    `eliminacion.ajustar_como_sistema`): la única política UPDATE de la plataforma solo deja revocar (revisión 12-12-2026 #2)."""
+    async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, traza, None)) as sesion:
+        await sesion.execute(VENCER_ACCESOS_SOPORTE, {"e": None})
+
+
 async def pedir_acceso(
     sesion: AsyncSession, empresa_id: UUID, usuario_id: UUID, *, alcance: str, duracion_horas: int, motivo: str
 ) -> UUID:
@@ -500,8 +509,8 @@ async def pedir_acceso(
             CodigoError.TRANSICION_NO_PERMITIDA,
             mensaje=f"No se puede pedir acceso de soporte mientras la empresa esté {estado.replace('_', ' ')}.",
         )
-    # Revisión 12-12-2026 #32: un pedido sin respuesta vence en `solicitud_vence_en`; antes bloqueaba para siempre.
-    await sesion.execute(VENCER_ACCESOS_SOPORTE, {"e": empresa_id})
+    # Revisión 12-12-2026 #32: un pedido sin respuesta vence en `solicitud_vence_en`; antes bloqueaba para siempre. Lo vence
+    # `vencer_accesos_como_sistema`, que la ruta corre antes de esta transacción: la RLS no deja a la plataforma vencerlo.
     abierto = await sesion.execute(
         text("SELECT 1 FROM abasto.acceso_soporte WHERE empresa_id = :id AND estado IN ('solicitado', 'autorizado')"),
         {"id": empresa_id},
