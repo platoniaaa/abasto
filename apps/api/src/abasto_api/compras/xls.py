@@ -227,10 +227,13 @@ def _compuesto(datos: bytes, tope: int) -> _Compuesto:
 
 
 def _registros(flujo: bytes | bytearray, desde: int = 0) -> Any:
+    """Cada registro como `bytes`. Un trozo de `bytearray` es otro `bytearray` de 64 B aunque esté vacío; un `bytes` vacío es
+    siempre el mismo objeto (cuarta vuelta: 3 M de CONTINUE vacíos pasaron de +66 MB a +232 MB al cambiar el flujo)."""
+    vista = memoryview(flujo)
     pos = desde
     while pos + 4 <= len(flujo):
         tipo, largo = struct.unpack_from("<HH", flujo, pos)
-        yield tipo, flujo[pos + 4 : pos + 4 + largo], pos
+        yield tipo, bytes(vista[pos + 4 : pos + 4 + largo]), pos
         pos += 4 + largo
 
 
@@ -256,17 +259,22 @@ class _Trozos:
         return self.trozos[self.i]
 
     def bytes_(self, n: int) -> bytes:
-        salida = b""
+        partes: list[bytes] = []
         while n > 0:
             trozo = self._actual()
             parte = trozo[self.pos : self.pos + n]
-            salida += parte
+            partes.append(parte)
             self.pos += len(parte)
             n -= len(parte)
-        return salida
+        return b"".join(partes)
 
     def saltar(self, n: int) -> None:
-        self.bytes_(n)
+        """Avanza sin copiar: con `extra` = 0xFFFFFFFF y CONTINUE de 1 byte, juntar lo saltado crecía con el cuadrado."""
+        while n > 0:
+            trozo = self._actual()
+            paso = min(n, len(trozo) - self.pos)
+            self.pos += paso
+            n -= paso
 
     def cadena(self) -> str:
         largo = struct.unpack("<H", self.bytes_(2))[0]
@@ -339,9 +347,14 @@ def _globales(flujo: bytes | bytearray, max_peso: int | None = None) -> _Globale
     if primero is None or primero[0] != 0x0809 or len(primero[1]) < 4 or struct.unpack_from("<H", primero[1])[0] != 0x0600:
         raise XlsInvalido("TIPO_ARCHIVO_NO_PERMITIDO", "Este .xls es de una versión de Excel muy antigua. Guárdalo como .xlsx.")
     sst_trozos: list[bytes] | None = None
+    peso_trozos = 0
     for tipo, datos, _ in registros:
         if sst_trozos is not None and tipo == 0x003C:
             sst_trozos.append(datos)
+            # Cada CONTINUE ocupa memoria aunque venga vacío: cuenta mientras se arma la SST (cuarta vuelta, 12-12-2026).
+            peso_trozos += PESO_PUNTERO + sys.getsizeof(datos)
+            if max_peso is not None and g.peso_sst + peso_trozos > max_peso:
+                raise demasiados_datos()
             continue
         if sst_trozos is not None:
             lector = _Trozos(sst_trozos)
@@ -352,9 +365,10 @@ def _globales(flujo: bytes | bytearray, max_peso: int | None = None) -> _Globale
                 texto = lector.cadena()
                 g.sst.append(texto)
                 g.peso_sst += PESO_PUNTERO + sys.getsizeof(texto)
-                if max_peso is not None and g.peso_sst > max_peso:
+                if max_peso is not None and g.peso_sst + peso_trozos > max_peso:
                     raise demasiados_datos()
             del lector
+            peso_trozos = 0  # los trozos se sueltan: queda solo la tabla
         if tipo == 0x002F:
             raise XlsInvalido("TIPO_ARCHIVO_NO_PERMITIDO", "El libro tiene contraseña. Quítala en Excel y súbelo de nuevo.")
         if tipo == 0x0022 and len(datos) >= 2:
@@ -369,6 +383,7 @@ def _globales(flujo: bytes | bytearray, max_peso: int | None = None) -> _Globale
                 g.hojas.append((_cadena_simple(datos, 6, largo_16=False), posicion, visibilidad == 0))
         elif tipo == 0x00FC:
             sst_trozos = [datos]
+            peso_trozos = PESO_PUNTERO + sys.getsizeof(datos)
         elif tipo == 0x000A:
             break
     g.xf_fecha = [f in _FECHAS_INTERNAS or _es_formato_fecha(formatos.get(f, "")) for f in xf_formato]

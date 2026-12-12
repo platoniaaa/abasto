@@ -286,3 +286,43 @@ def test_el_peso_de_una_fila_cuenta_lo_largo_de_sus_textos() -> None:
     corto, largo, emoji = xls.peso_fila(("a",)), xls.peso_fila(("a" * 1000,)), xls.peso_fila(("😀" * 1000,))
     assert corto < largo < emoji
     assert xls.peso_fila(()) == xls.PESO_PUNTERO
+
+
+def _globales_con_continue(continues: bytes, sst: bytes = struct.pack("<II", 0, 0)) -> bytearray:
+    return bytearray(_bof(0x05) + _reg(0x00FC, sst) + continues + _reg(0x000A, b""))
+
+
+def test_los_continue_vacios_no_pesan_64_bytes_y_cuentan_en_el_peso() -> None:
+    """Cuarta vuelta: con el flujo en un bytearray, cada CONTINUE vacío era un bytearray propio de 64 B y no contaba en el
+    peso (3 M en un .xls de 12 MB subían +232 MB). Ahora es el mismo `bytes` vacío y suma al peso de la SST."""
+    import tracemalloc  # noqa: PLC0415
+
+    n = 200_000
+    flujo = _globales_con_continue(_reg(0x003C, b"") * n)
+    tracemalloc.start()
+    try:
+        xls._globales(flujo, 100 * 1024 * 1024)  # noqa: SLF001
+        _, pico = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert pico / n < 20, f"{pico / n:.0f} B por CONTINUE"
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls._globales(flujo, 1024 * 1024)  # noqa: SLF001 -- 200.000 × 41 B pasan 1 MB
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+
+
+def test_saltar_lo_que_sobra_de_un_texto_no_copia_los_trozos() -> None:
+    """`extra` = 0xFFFFFFFF con CONTINUE de 1 byte: juntar lo saltado con `+=` crecía con el cuadrado."""
+    import time  # noqa: PLC0415
+
+    texto = struct.pack("<HB", 0, 0x04) + struct.pack("<I", 0xFFFFFFFF)
+
+    def tarda(m: int) -> float:
+        flujo = _globales_con_continue(_reg(0x003C, b"x") * m, struct.pack("<II", 1, 1) + texto)
+        inicio = time.perf_counter()
+        with pytest.raises(xls.XlsInvalido):
+            xls._globales(flujo, 100 * 1024 * 1024)  # noqa: SLF001
+        return time.perf_counter() - inicio
+
+    tarda(1_000)
+    assert tarda(160_000) < 6 * max(tarda(40_000), 0.01)  # cuatro veces más trozos, no dieciséis veces más tiempo
