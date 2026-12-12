@@ -206,6 +206,36 @@ def test_cerrar_con_faltante_saca_el_saldo_del_transito(cuentas: Any) -> None:
 
 
 @pytest.mark.bd
+@pytest.mark.parametrize("estado", ["por_aprobar", "aprobada"])
+def test_armar_no_vuelve_a_pedir_lo_que_ya_esta_en_una_orden_que_no_sale(cuentas: Any, estado: str) -> None:
+    """Una OC por aprobar o aprobada todavía no es tránsito: el cálculo vuelve a sugerir A1, pero armar órdenes no la pide
+    otra vez (04 RF-COM-001.CA3, RF-SUG-008.CA1). Lo demás se arma como siempre."""
+    empresa, cab = _empresa(cuentas, f"Ya en orden {estado}", f"ya.en.orden.{estado}@abasto.test")
+    (orden_id,) = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [_sugerencias(cuentas, cab)["A1"]["id"]]}).json()["ordenes"]
+    accion = "pedir_aprobacion" if estado == "por_aprobar" else "aprobar"
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/{accion}").status_code == 204
+    antes = _orden(cuentas, cab, orden_id)
+    assert antes["orden"]["estado"] == estado
+    _calcular(cuentas, cab)
+    sug = _sugerencias(cuentas, cab)
+    assert sug["A1"]["transito"] == 0 and sug["A1"]["cantidad_final"] > 0  # no salió: el motor la vuelve a sugerir
+
+    r = _post(cuentas, cab, "ordenes")
+    assert r.status_code == 200, r.text
+    (nueva,) = r.json()["ordenes"]
+    assert [x["codigo"] for x in _orden(cuentas, cab, nueva)["detalle"]] == ["B1"]
+    # Ni eligiéndola: la respuesta dice en qué OC ya está.
+    r = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sug["A1"]["id"]]})
+    assert r.status_code == 422 and f"OC N° {antes['orden']['numero']}" in r.text, r.text
+    lineas_a1 = (
+        "SELECT count(*) FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id "
+        "WHERE p.codigo = 'A1' AND l.empresa_id = %(e)s"
+    )
+    assert cuentas.valor(lineas_a1, e=empresa) == 1
+    assert _orden(cuentas, cab, orden_id) == antes
+
+
+@pytest.mark.bd
 def test_el_encargado_recibe_solo_en_sus_sucursales(cuentas: Any) -> None:
     empresa, cab = _empresa(cuentas, "Encargados", "encargados@abasto.test")
     orden_id = _post(cuentas, cab, "ordenes").json()["ordenes"][0]

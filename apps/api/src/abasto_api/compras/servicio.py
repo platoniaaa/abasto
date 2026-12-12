@@ -1305,9 +1305,18 @@ def sobre_el_doble(cantidad: Decimal | float, sugerido: Decimal | float | None) 
 _LINEAS_A_ORDENAR = text(
     """
     SELECT r.id, r.producto_id, r.sucursal_id, r.proveedor_id, r.sugerido, coalesce(r.costo_unitario_clp, 0) AS costo,
-           coalesce(a.cantidad, r.sugerido) AS cantidad, a.motivo, r.es_referencial
+           coalesce(a.cantidad, r.sugerido) AS cantidad, a.motivo, r.es_referencial, oc.numero AS en_otra_orden
       FROM abasto.resultado_motor r
       LEFT JOIN abasto.ajuste_manual a ON a.resultado_motor_id = r.id
+      -- La OC que ya tiene el producto × sucursal sin haber salido (el motor solo cuenta lo enviado como tránsito). El
+      -- borrador del mismo origen no cuenta: es el que se rehace. El mismo criterio que `comprador._RESERVADOS`.
+      LEFT JOIN (
+          SELECT l.producto_id, o.sucursal_destino_id, min(o.numero) AS numero
+            FROM abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
+           WHERE l.tipo_linea = 'reposicion' AND o.estado = ANY(CAST(:reservan AS text[]))
+             AND NOT (o.origen = :origen AND o.estado = 'borrador')
+           GROUP BY l.producto_id, o.sucursal_destino_id
+      ) oc ON oc.producto_id = r.producto_id AND oc.sucursal_destino_id = r.sucursal_id
      WHERE r.corrida_id = :corrida AND r.proveedor_id IS NOT NULL AND coalesce(a.cantidad, r.sugerido) > 0
        AND (CAST(:ids AS uuid[]) IS NULL OR r.id = ANY(CAST(:ids AS uuid[])))
     """
@@ -1324,6 +1333,14 @@ _PROVISIONALES_CONFIRMADAS = text(
 _ORIGEN_ABASTIN: Final = "abastin"
 """El de `comprador.ORIGEN_ABASTIN` (sin importarlo: comprador importa este módulo)."""
 MENSAJE_FALTA_PROVISIONAL: Final = "Marca «Entiendo que es provisional» para pedir este producto."
+
+
+def _mensaje_ya_en_otra_orden(numeros: Sequence[int]) -> str:
+    """Lo elegido ya estaba en otra OC y no se agregó (04 RF-COM-001.CA3), con el número de la OC (RF-SUG-008.CA1)."""
+    lista = ", ".join(f"N° {n}" for n in sorted(set(numeros)))
+    if len(numeros) == 1:
+        return f"Ese producto ya estaba en la OC {lista} y no se agregó."
+    return f"Esos {len(numeros)} productos ya estaban en otra OC ({lista}) y no se agregaron."
 
 
 @dataclass(frozen=True)
@@ -1353,15 +1370,29 @@ async def armar_ordenes(
     `seleccion` (ids de sugerencias), solo agrega o actualiza esas líneas en el borrador del par y deja las demás como están.
     `origen` separa los borradores de una persona (`abasto`) de los que propone Abasto (`abastin`, 05 RF-ABA-140): cada uno
     rehace solo los suyos. Las cantidades y los costos salen siempre de `resultado_motor` y de `ajuste_manual`.
+
+    Un producto × sucursal que ya está en otra OC que todavía no sale (`comprador.ESTADOS_RESERVAN`: por aprobar, aprobada o
+    un borrador del otro origen) no se pide dos veces (04 RF-COM-001.CA3): el motor solo cuenta lo enviado como tránsito y lo
+    vuelve a sugerir. Si una persona elige solo productos así, la respuesta es un error de validación que nombra la OC.
     """
+    from abasto_api.compras.comprador import ESTADOS_RESERVAN  # noqa: PLC0415 -- comprador importa este módulo
+
     corrida = await corrida_vigente(sesion)
     if corrida is None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Calcula las sugerencias antes de armar órdenes.")
+    # El candado de empresa antes de leer: las OC que ya tienen el producto se ven como las dejó quien lo tenía (la revisión
+    # de Abasto u otro armado), no como estaban antes de esperarlo.
+    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext(CAST(app.empresa_actual() AS text)))"))
     grupos: dict[tuple[UUID, UUID], list[Any]] = {}
     ids = None if seleccion is None else [str(x) for x in seleccion]
-    filas = (await sesion.execute(_LINEAS_A_ORDENAR, {"corrida": corrida.id, "ids": ids})).all()
+    parametros = {"corrida": corrida.id, "ids": ids, "reservan": list(ESTADOS_RESERVAN), "origen": origen}
+    filas = (await sesion.execute(_LINEAS_A_ORDENAR, parametros)).all()
     if seleccion is not None and not filas:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige al menos un producto con cantidad a comprar y proveedor.")
+    en_otra_orden = [x.en_otra_orden for x in filas if x.en_otra_orden is not None]
+    filas = [x for x in filas if x.en_otra_orden is None]
+    if seleccion is not None and not filas and origen != _ORIGEN_ABASTIN:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje=_mensaje_ya_en_otra_orden(en_otra_orden))
     entendidas = set() if origen == _ORIGEN_ABASTIN else set(provisionales_entendidas)
     if seleccion is None and origen != _ORIGEN_ABASTIN:
         # Rehacer el borrador no borra una provisional que la persona ya confirmó con «Entiendo que es provisional».
@@ -1373,7 +1404,6 @@ async def armar_ordenes(
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje=MENSAJE_FALTA_PROVISIONAL)
     for linea in filas:
         grupos.setdefault((linea.proveedor_id, linea.sucursal_id), []).append(linea)
-    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext(CAST(app.empresa_actual() AS text)))"))
     creadas = []
     for (proveedor, sucursal), lineas in grupos.items():
         orden_id = (

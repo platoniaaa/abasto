@@ -16,13 +16,14 @@ from uuid import UUID, uuid4
 
 import pytest
 from cuentas.test_abastin import _falso
-from cuentas.test_ciclo_orden import _empresa, _orden, _patch, _post
+from cuentas.test_ciclo_orden import HOY, _empresa, _orden, _patch, _post
 from cuentas.test_flujo_compra import _subir, _xlsx
 from utiles_correo import REMITENTE, EncoladorFalso
 
 from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import crear_motores
 from abasto_api.claves import ClavesPlataforma
+from abasto_api.compras.comprador import MOTIVO_SIN_COMPRA
 from abasto_api.correo.buzon import BuzonArchivos
 from abasto_api.correo.opciones import OpcionesCorreo
 from abasto_api.trabajos import abastin as trabajo_abastin
@@ -151,19 +152,31 @@ def test_la_revision_arma_propuestas_con_los_numeros_del_motor(cuentas: Any) -> 
     assert {p["id"] for p in _bandeja(cuentas, cab)["propuestas"]} == antes
     assert cuentas.valor("SELECT count(*) FROM abasto.orden_compra WHERE empresa_id = %(e)s", e=empresa) == 2
 
-    # Lo que una persona ya puso en su propia OC no se vuelve a proponer.
+    # Lo que ya está en una propuesta de Abasto no entra a otra OC al armar, ni eligiéndolo (04 RF-COM-001.CA3).
     sugerencias = {s["codigo"]: s for s in cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"]}
+    dos = propuestas["Proveedor Dos"]
+    r = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sugerencias["B1"]["id"]]})
+    assert r.status_code == 422 and f"OC N° {dos['numero']}" in r.text, r.text
+    assert _post(cuentas, cab, "ordenes").json()["ordenes"] == []
+
+    # Lo que una persona ya puso en su propia OC no se vuelve a proponer: descarta la propuesta y arma la suya.
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{dos['id']}/rechazar", json={"motivo": "La armo yo"}, headers=cab)
+    assert r.status_code == 204, r.text
     assert _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sugerencias["B1"]["id"]]}).status_code == 200
     _revisar(cuentas, cab)
     assert set(_por_proveedor(_bandeja(cuentas, cab))) == {"Proveedor Uno"}
-    assert (
-        cuentas.valor(
-            "SELECT estado FROM abasto.orden_compra o JOIN abasto.proveedor p ON p.id = o.proveedor_id "
-            "WHERE o.origen = 'abastin' AND p.codigo = 'PV2' AND o.empresa_id = %(e)s",
-            e=empresa,
-        )
-        == "anulada"
+    de_abasto = (
+        "SELECT o.estado, o.motivo_rechazo FROM abasto.orden_compra o JOIN abasto.proveedor p ON p.id = o.proveedor_id "
+        "WHERE o.origen = 'abastin' AND p.codigo = %(p)s AND o.empresa_id = %(e)s"
     )
+    assert cuentas.filas(de_abasto, p="PV2", e=empresa) == [("anulada", "La armo yo")]  # no propone otra
+
+    # Si el cálculo de hoy ya no pide comprar, Abasto anula su borrador con el motivo.
+    stock = [["A1", 1000, HOY], ["B1", 0, HOY]]
+    assert _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], stock))["aceptada"]
+    _revisar(cuentas, cab)
+    assert _bandeja(cuentas, cab)["propuestas"] == []
+    assert cuentas.filas(de_abasto, p="PV1", e=empresa) == [("anulada", MOTIVO_SIN_COMPRA)]
     assert any(f.accion == "abastin.revision_hecha" for f in cuentas.auditoria(empresa))
 
 
