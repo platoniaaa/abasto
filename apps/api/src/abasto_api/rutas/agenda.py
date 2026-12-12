@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa, contexto_de_plataforma
+from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.controles import dependencias_de_empresa, dependencias_de_plataforma
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -114,6 +115,10 @@ async def _revision_reunion(sesion: AsyncSession, reunion_id: UUID, pedida: int)
 
 
 _DEL_CLIENTE = dependencias_de_empresa(Accion.SOLICITUD_PLAN_GESTIONAR)
+_CAMBIAR_REUNION = [*_DEL_CLIENTE, Depends(exigir_tasa("tasa_invitaciones_por_dia", ambito="reunion"))]
+"""Agendar, reprogramar y cancelar mandan invitaciones por correo: cuentan en el límite diario de invitaciones de la empresa,
+con su propio contador (revisión 12-12-2026 #17). El de solicitudes de plan (3) no alcanza: agendar, las 3 reprogramaciones que
+se permiten y cancelar ya son 5."""
 _DEL_FUNDADOR = dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR)
 
 
@@ -136,7 +141,7 @@ async def horarios(solicitud: Request) -> dict[str, Any]:
     return _horarios(libres, conf)
 
 
-@enrutador.post("", status_code=201, dependencies=_DEL_CLIENTE)
+@enrutador.post("", status_code=201, dependencies=_CAMBIAR_REUNION)
 async def agendar(solicitud: Request, cuerpo: Agendar, _clave: Annotated[ClaveRegistrada, Depends(_idem)]) -> dict[str, Any]:
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
@@ -152,7 +157,7 @@ async def agendar(solicitud: Request, cuerpo: Agendar, _clave: Annotated[ClaveRe
     return dict(estado["reunion"])
 
 
-@enrutador.post("/{reunion_id}/reprogramar", dependencies=_DEL_CLIENTE)
+@enrutador.post("/{reunion_id}/reprogramar", dependencies=_CAMBIAR_REUNION)
 async def reprogramar(
     solicitud: Request,
     reunion_id: UUID,
@@ -169,7 +174,7 @@ async def reprogramar(
     return dict(estado["reunion"])
 
 
-@enrutador.post("/{reunion_id}/cancelar", status_code=204, dependencies=_DEL_CLIENTE)
+@enrutador.post("/{reunion_id}/cancelar", status_code=204, dependencies=_CAMBIAR_REUNION)
 async def cancelar(
     solicitud: Request,
     reunion_id: UUID,

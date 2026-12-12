@@ -196,8 +196,10 @@ class CacheClavesSolicitud:
         return self._claves
 
 
-def exigir_tasa(clave: str) -> Callable[[Request], Awaitable[None]]:
-    """Dependencia de FastAPI: cuenta un consumo de `clave` para su sujeto (persona, empresa u origen) o responde 429."""
+def exigir_tasa(clave: str, ambito: str = "") -> Callable[[Request], Awaitable[None]]:
+    """Dependencia de FastAPI: cuenta un consumo de `clave` para su sujeto (persona, empresa u origen) o responde 429.
+
+    Con `ambito`, el mismo límite se cuenta aparte (otro contador para el mismo sujeto)."""
     if clave not in SUJETO_POR_CLAVE:
         raise ValueError(f"La clave {clave!r} no es un límite de tasa de la API")
 
@@ -210,6 +212,6 @@ def exigir_tasa(clave: str) -> Callable[[Request], Awaitable[None]]:
         else:  # por origen sirve también en rutas públicas, sin sesión
             sujeto = ip_del_cliente(solicitud)
         claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
-        solicitud.app.state.limitador.consumir(claves.limite(clave), sujeto)
+        solicitud.app.state.limitador.consumir(claves.limite(clave), f"{ambito}:{sujeto}" if ambito else sujeto)
 
     return dependencia

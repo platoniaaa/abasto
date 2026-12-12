@@ -216,3 +216,42 @@ def test_permisos_plazo_tope_y_recordatorio(cuentas: Any) -> None:
     )
     assert r.status_code == 204, r.text
     assert cuentas.valor("SELECT recordatorio_enviado_en FROM abasto.reunion WHERE id = %(i)s", i=reunion["id"]) is None
+
+
+@pytest.mark.bd
+def test_la_invitacion_va_solo_a_un_administrador_de_la_empresa(cuentas: Any) -> None:
+    """Revisión #17: el correo de la invitación lo escribía el cliente; se mandaban invitaciones con la marca a cualquiera."""
+    fundador = cuentas.persona("fundador.invita@abasto.test", "Fundador", super_admin=True)
+    ana = cuentas.persona("ana.invita@abasto.test", "Ana")
+    a = cuentas.empresa(ana, "Ferretería Invita", plan="prueba")
+    _configurar(cuentas, fundador)
+    _contratar(cuentas, ana, a)
+    inicio = _libres(cuentas, ana, a)[0]
+    r = cuentas.cliente.post(
+        "/api/v1/reunion_puesta_en_marcha",
+        json={"inicia_en": inicio, "persona_nombre": "Ana", "persona_correo": "victima@otra.test"},
+        headers=cuentas.cabeceras(ana, a),
+    )
+    assert (r.status_code, r.json()["error"]["codigo"]) == (422, "VALIDACION"), r.text
+    r = cuentas.cliente.post(
+        "/api/v1/reunion_puesta_en_marcha",
+        json={"inicia_en": inicio, "persona_nombre": "Ana", "persona_correo": ana.correo.upper()},
+        headers=cuentas.cabeceras(ana, a),
+    )
+    assert r.status_code == 201, r.text
+    assert cuentas.valor("SELECT persona_correo FROM abasto.reunion WHERE id = %(i)s", i=r.json()["id"]) == ana.correo
+
+
+@pytest.mark.bd
+def test_cambiar_la_reunion_tiene_limite_de_tasa(cuentas: Any) -> None:
+    """Revisión #17: ninguna ruta de la reunión tenía límite, y cada una manda correos."""
+    from abasto_api.rutas import agenda as rutas_agenda  # noqa: PLC0415
+
+    dependencias = {
+        ruta.path: [d.call for d in ruta.dependant.dependencies]  # type: ignore[attr-defined]
+        for ruta in rutas_agenda.enrutador.routes
+        if "POST" in getattr(ruta, "methods", set())
+    }
+    assert len(dependencias) == 3
+    for llamadas in dependencias.values():
+        assert any(getattr(c, "__qualname__", "").startswith("exigir_tasa") for c in llamadas)

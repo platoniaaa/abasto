@@ -208,6 +208,34 @@ def _foto(fila: Mapping[str, Any]) -> dict[str, object]:
     return {"id": str(fila["id"]), "estado": fila["estado"], "inicia_en": fila["inicia_en"].isoformat()}
 
 
+_ADMINISTRADORES = text(
+    "SELECT u.id, u.correo FROM abasto.membresia m JOIN abasto.usuario u ON u.id = m.usuario_id "
+    "WHERE m.empresa_id = :e AND m.estado = 'activa' AND m.rol = 'administrador' AND u.eliminado_en IS NULL ORDER BY u.correo"
+)
+
+
+async def _correo_invitado(sesion: AsyncSession, empresa_id: UUID, usuario_id: UUID, pedido: str | None) -> str:
+    """A quién va la invitación: un Administrador activo de la empresa (revisión 12-12-2026 #17).
+
+    Antes iba al correo que se escribía en el formulario (o al de contacto, que también se escribe): cualquiera mandaba
+    invitaciones con la marca de Abasto a una dirección ajena. Sin correo pedido va a quien agenda, si es Administrador; si no,
+    al primero. Un invitado de fuera de la empresa lo agrega el fundador."""
+    administradores = (await sesion.execute(_ADMINISTRADORES, {"e": empresa_id})).all()
+    if pedido:
+        for fila in administradores:
+            if str(fila.correo).lower() == pedido.strip().lower():
+                return str(fila.correo)
+        raise ErrorAbasto(
+            CodigoError.VALIDACION,
+            mensaje="La invitación va al correo de un Administrador de tu empresa. Elige uno o déjalo en blanco.",
+        )
+    propio = next((f for f in administradores if f.id == usuario_id), None)
+    elegido = propio or (administradores[0] if administradores else None)
+    if elegido is None:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Tu empresa no tiene un Administrador activo a quien invitar.")
+    return str(elegido.correo)
+
+
 async def agendar(
     sesion: AsyncSession, usuario_id: UUID, *, inicia_en: datetime, persona_nombre: str, persona_correo: str | None
 ) -> UUID:
@@ -227,6 +255,7 @@ async def agendar(
     if int(canceladas) >= TOPE_CANCELACIONES:
         raise _limite("Ya cancelaste varias reuniones. Escríbenos y la agendamos contigo.")
     termina_en = await _exigir_libre(sesion, inicia_en, con_anticipacion=True, propia=None)
+    correo = await _correo_invitado(sesion, solicitud["empresa_id"], usuario_id, persona_correo)
     margen = int((await sesion.execute(text("SELECT margen_minutos FROM abasto.agenda_configuracion"))).scalar_one())
     reunion_id = await _con_exclusion(
         sesion,
@@ -239,7 +268,7 @@ async def agendar(
             "t": termina_en,
             "m": margen,
             "n": persona_nombre,
-            "c": persona_correo or str(solicitud["contacto_correo"]),
+            "c": correo,
         },
     )
     await _pasar_solicitud(sesion, solicitud, "llamada_agendada", inicia_en)
