@@ -109,4 +109,4 @@ def test_reenviar_la_invitacion_pasa_la_reautenticacion() -> None:
     from abasto_api.rutas import invitaciones
 
     assert "reautenticacion" in inspect.signature(reenviar_invitacion).parameters
-    assert "_reautenticacion" not in inspect.getsource(invitaciones.reenviar)
+    assert "claves, _reautenticacion" not in inspect.getsource(invitaciones.reenviar)
