@@ -12,8 +12,9 @@ beforeAll(async () => {
 afterEach(() => { simulado?.restaurar(); simulado = null; });
 afterAll(async () => { await borrarCuentas(con.pool, "t14-google-"); await con.pool.end(); await sin.pool.end(); });
 
-async function entrarConGoogle(correo: string, verificado = true) {
-  simulado = simularGoogle({ email: correo, email_verified: verificado });
+async function entrarConGoogle(correo: string, verificado = true, sub?: string) {
+  simulado?.restaurar();
+  simulado = simularGoogle({ email: correo, email_verified: verificado, ...(sub ? { sub } : {}) });
   const inicio = await pedir(con, "/sign-in/social", { metodo: "POST", cuerpo: { provider: "google", callbackURL: "/inicio" } });
   expect(inicio.status).toBe(200);
   const { url } = await inicio.json();
@@ -50,3 +51,36 @@ describe("RF-SEG-009.CA4 · ingreso con Google simulado (D17)", () => {
     expect(await huellaBetterAuth(sin.pool)).toEqual(antes);
   });
 });
+
+describe("revisión #1 y #3 · con la segunda clave, Google no deja una sesión sin el código", () => {
+  it("la vuelta de Google borra la sesión, abre el desafío del código y manda a escribirlo", async () => {
+    const correo = correoDePrueba("google-2fa");
+    const primera = await entrarConGoogle(correo, true, "2000000000001");
+    expect(primera.headers.get("location")).toBe("/inicio");
+    const [{ id }] = await consulta<{ id: string }>(con.pool, 'SELECT id FROM "user" WHERE email = $1', [correo]);
+    await consulta(con.pool, 'UPDATE "user" SET "twoFactorEnabled" = true WHERE id = $1', [id]);
+    await consulta(con.pool, 'DELETE FROM session WHERE "userId" = $1', [id]);
+    const r = await entrarConGoogle(correo, true, "2000000000001");
+    expect(r.status).toBe(302);
+    expect(new URL(r.headers.get("location") as string).pathname).toBe("/entrar/segunda-clave");
+    expect(r.headers.getSetCookie().some((c) => /two_factor=/.test(c))).toBe(true);
+    expect(await consulta(con.pool, 'SELECT 1 FROM session WHERE "userId" = $1 AND "expiresAt" > now()', [id])).toEqual([]);
+    // El desafío del plugin: su valor es la persona y vence en 10 minutos (con él rigen los 5 intentos y el bloqueo de la cuenta).
+    const desafios = await consulta(con.pool, `SELECT 1 FROM verification WHERE value = $1 AND "expiresAt" > now() + interval '9 minutes'`, [id]);
+    expect(desafios).toHaveLength(1);
+  });
+
+  it("una sesión abierta sin el código no puede sacar códigos de respaldo y sus códigos errados suman al bloqueo", async () => {
+    const correo = correoDePrueba("google-2fa-vieja");
+    const r = await entrarConGoogle(correo, true, "2000000000002");
+    const cookie = cookieDe(r);
+    const [{ id }] = await consulta<{ id: string }>(con.pool, 'SELECT id FROM "user" WHERE email = $1', [correo]);
+    await consulta(con.pool, 'UPDATE "user" SET "twoFactorEnabled" = true WHERE id = $1', [id]);
+    const respaldo = await pedir(con, "/two-factor/generate-backup-codes", { metodo: "POST", cookie, cuerpo: { password: "cualquiera" } });
+    expect([respaldo.status, await respaldo.text()]).toEqual([403, expect.stringContaining("segundo_factor_requerido")]);
+    const malo = await pedir(con, "/two-factor/verify-totp", { metodo: "POST", cookie, cuerpo: { code: "000000" } });
+    expect(malo.ok).toBe(false);
+    expect(await consulta(con.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toEqual([{ intentos: 1 }]);
+  });
+});
+

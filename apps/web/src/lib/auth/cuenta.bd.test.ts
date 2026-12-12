@@ -268,6 +268,8 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     const id = await registrarYVerificar(inst, correo, CLAVE);
     const cookie = (await entrar(inst, correo, CLAVE)).cookie;
     await consulta(inst.pool, 'UPDATE "user" SET "twoFactorEnabled" = true WHERE id = $1', [id]);
+    // Al activarla, el código marca la sesión (gancho `after`); sin esa marca, cambiar la contraseña se frena (revisión #3).
+    await consulta(inst.pool, 'UPDATE session SET segundo_factor_verificado_en = now() WHERE "userId" = $1', [id]);
     const r = await pedir(inst, "/change-password", { metodo: "POST", cookie, cuerpo: { currentPassword: CLAVE, newPassword: "contrasena-nueva-0002" } });  // gitleaks:allow (valor sintético de prueba)
     expect(r.status).toBe(200);
     expect(await consulta(inst.pool, 'SELECT 1 FROM session WHERE "userId" = $1 AND "expiresAt" > now()', [id])).toEqual([]);

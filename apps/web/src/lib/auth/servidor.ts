@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
+import { deleteSessionCookie } from "better-auth/cookies";
+import { generateRandomString } from "better-auth/crypto";
 import { nextCookies } from "better-auth/next-js";
 import { admin, genericOAuth, getJwtToken, jwt, type JwtOptions, organization, twoFactor } from "better-auth/plugins";
 import { Pool, types } from "pg";
@@ -23,6 +25,7 @@ import { type AdaptadorCorreoWeb, adaptadorCorreoDelEntorno, correoDeVerificacio
 import { CODIGO_PROVEEDOR_SIN_VERIFICAR } from "./errores";
 import { configuracionGenericaSimulada } from "./oauth_simulado";
 import { ALCANCES_OAUTH, correoMicrosoftVerificado } from "./proveedores";
+import { RUTA_CODIGO_AL_ENTRAR } from "./segunda_clave";
 import { puedeEnviarCorreoCuenta, REGLAS_TASA_BETTER_AUTH } from "./tasa";
 
 export type DependenciasAuth = { pool: Pool; correo: AdaptadorCorreoWeb };
@@ -37,6 +40,30 @@ const RUTA_CAMBIO_CONTRASENA = "/change-password";
 const RUTA_RESTABLECER = "/reset-password";
 /** Las rutas de Better Auth que verifican un código de la segunda clave (TOTP o de respaldo). */
 const RUTAS_CODIGO_SEGUNDA_CLAVE = new Set(["/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
+/**
+ * Revisión #3 (12-12-2026): lo que una sesión con la segunda clave activa no puede hacer mientras no escriba el código. Sin esto,
+ * `generate-backup-codes` (pide solo la contraseña) daba códigos de respaldo nuevos y con uno se saltaba el celular.
+ */
+export const RUTAS_QUE_PIDEN_EL_CODIGO = new Set([
+  "/two-factor/generate-backup-codes",
+  "/two-factor/view-backup-codes",
+  "/two-factor/get-totp-uri",
+  "/two-factor/enable",
+  "/two-factor/disable",
+  "/change-password",
+  "/change-email",
+  "/update-user",
+  "/delete-user",
+  "/link-social",
+  "/unlink-account",
+  "/list-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+]);
+/** La cookie firmada del desafío del plugin `two-factor` (`TWO_FACTOR_COOKIE_NAME`) y su duración por defecto (10 minutos). */
+const COOKIE_DESAFIO_SEGUNDA_CLAVE = "two_factor";
+const SEGUNDOS_DESAFIO_SEGUNDA_CLAVE = 600;
 /**
  * Las rutas que abren una sesión nueva (no las que solo la renuevan o cambian la empresa activa): anotan el dispositivo. Con la
  * segunda clave (B10) la sesión nace al verificar el código, así que esas dos también cuentan.
@@ -118,6 +145,20 @@ export function crearPoolAuth(config: ConfiguracionAuth): Pool {
 /** Un error de verdad; la redirección con que terminan Google y la verificación del correo también es un `APIError` (302). */
 export function esFalla(devuelto: unknown): boolean {
   return isAPIError(devuelto) && !(devuelto.statusCode >= 300 && devuelto.statusCode < 400);
+}
+
+/** Si la persona activó la segunda clave (`twoFactorEnabled` del plugin). */
+export function conSegundaClave(usuario: unknown): boolean {
+  return (usuario as { twoFactorEnabled?: unknown } | null)?.twoFactorEnabled === true;
+}
+
+/** La persona de una sesión con la segunda clave activa que todavía no escribió el código; `null` si no es el caso. */
+export function sinCodigo(
+  sesion: { user: { id: string; email: string }; session: unknown } | null,
+): { id: string; correo: string } | null {
+  if (!sesion || !conSegundaClave(sesion.user)) return null;
+  const verificada = (sesion.session as { segundo_factor_verificado_en?: unknown } | null)?.segundo_factor_verificado_en;
+  return verificada ? null : { id: sesion.user.id, correo: sesion.user.email };
 }
 
 function credencialesInvalidas(): APIError {
@@ -357,6 +398,16 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         const cuerpo = ctx.body as Cuerpo | undefined;
+        if (RUTAS_QUE_PIDEN_EL_CODIGO.has(ctx.path) || RUTAS_CODIGO_SEGUNDA_CLAVE.has(ctx.path)) {
+          const pendiente = sinCodigo(await getSessionFromCtx(ctx));
+          if (pendiente && RUTAS_QUE_PIDEN_EL_CODIGO.has(ctx.path)) {
+            throw new APIError("FORBIDDEN", { code: "SEGUNDO_FACTOR_REQUERIDO", message: "Primero escribe el código de tu segunda clave." });
+          }
+          // Revisión #1: con una sesión ya abierta el plugin no aplica su bloqueo; aquí rige el de la cuenta (14.8).
+          if (pendiente && (await cuentaBloqueada(dependencias.pool, pendiente.id))) {
+            throw new APIError("UNAUTHORIZED", { code: "INVALID_CODE", message: "Invalid code" });
+          }
+        }
         if (ctx.path === RUTA_INGRESO) {
           const correo = correoDelCuerpo(cuerpo);
           // RF-SEG-013.CA4: una contraseña sobre el tope es una contraseña errada más. Better Auth la rechaza con PASSWORD_TOO_LONG antes
@@ -409,6 +460,28 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
+        const recien = ctx.context.newSession;
+        if (recien && esEntradaConProveedor(ctx.path) && !esFalla(ctx.context.returned) && conSegundaClave(recien.user)) {
+          // Revisión #1 (12-12-2026): la vuelta de Google o Microsoft no deja una sesión abierta a quien tiene segunda clave. Se hace
+          // lo mismo que el plugin con `/sign-in/email`: se borra la sesión y se abre el desafío (cookie firmada `two_factor`), así
+          // rigen los 5 intentos por desafío y el bloqueo de la cuenta. La persona sigue en /entrar/segunda-clave.
+          deleteSessionCookie(ctx, true);
+          await ctx.context.internalAdapter.deleteSession(recien.session.token);
+          ctx.context.setNewSession(null);
+          const identificador = `2fa-${generateRandomString(20)}`;
+          const venceEn = new Date(Date.now() + SEGUNDOS_DESAFIO_SEGUNDA_CLAVE * 1000);
+          await ctx.context.internalAdapter.createVerificationValue({ value: recien.user.id, identifier: identificador, expiresAt: venceEn });
+          await ctx.context.internalAdapter.createVerificationValue({ value: "0", identifier: `2fa-attempts-${identificador}`, expiresAt: venceEn });
+          const cookie = ctx.context.createAuthCookie(COOKIE_DESAFIO_SEGUNDA_CLAVE, { maxAge: SEGUNDOS_DESAFIO_SEGUNDA_CLAVE });
+          await ctx.setSignedCookie(cookie.name, identificador, ctx.context.secret, cookie.attributes);
+          throw ctx.redirect(`${config.urlWeb}${RUTA_CODIGO_AL_ENTRAR}`);
+        }
+        if (RUTAS_CODIGO_SEGUNDA_CLAVE.has(ctx.path) && esFalla(ctx.context.returned)) {
+          // Revisión #1: un código errado con una sesión abierta sin código suma al bloqueo de la cuenta (14.8).
+          const devuelto = ctx.context.returned as APIError;
+          const pendiente = devuelto.statusCode === 401 || devuelto.statusCode === 400 ? sinCodigo(await getSessionFromCtx(ctx)) : null;
+          if (pendiente) await sumarIntentoFallido(pendiente.id, pendiente.correo);
+        }
         if (RUTAS_CODIGO_SEGUNDA_CLAVE.has(ctx.path)) {
           // B10 (06 RF-SEG-011.CA9 y RF-SEG-012): un código válido deja la marca en la sesión que lo verificó (al entrar, la nueva;
           // al activar, la que Better Auth crea; al reautenticar, la misma). Vale como segundo factor y como reautenticación.
