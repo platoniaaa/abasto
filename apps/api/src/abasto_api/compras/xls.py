@@ -390,9 +390,14 @@ def leer(
     max_bytes: int,
     max_filas: int,
     max_columnas: int,
+    max_celdas: int | None = None,
     progreso: Callable[[int], None] | None = None,
 ) -> list[HojaXls]:
-    """Las hojas visibles (o todas, si ninguna lo es) con sus filas y las celdas combinadas ya rellenadas."""
+    """Las hojas visibles (o todas, si ninguna lo es) con sus filas y las celdas combinadas ya rellenadas.
+
+    Filas × ancho, sumando las hojas, no pasa `max_celdas`, y dos hojas no pueden apuntar al mismo lugar del libro (varios
+    BOUNDSHEET hacia el mismo BOF multiplicaban la memoria sin costo; revisión 12-12-2026 #4). Las filas sin celdas comparten
+    una sola tupla vacía."""
     if len(contenido) > max_bytes:
         raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)  # neutro: `lector` pone el de su planilla
     try:
@@ -411,13 +416,20 @@ def leer(
         g = _globales(flujo)
         elegidas = [h for h in g.hojas if h[2]] or g.hojas
         hojas: list[HojaXls] = []
+        if len({h[1] for h in elegidas}) != len(elegidas):
+            raise _invalido()
+        total = 0
         for numero, (nombre, posicion, _) in enumerate(elegidas):
             if posicion + 4 > len(flujo):
                 raise _invalido()
             celdas, combinados = _hoja(flujo, posicion, g, max_filas, max_columnas)
             n_filas = max(celdas, default=-1) + 1
             ancho = max((max(f) + 1 for f in celdas.values() if f), default=0)
-            filas = [tuple(celdas.get(r, {}).get(c) for c in range(ancho)) for r in range(n_filas)]
+            total += n_filas * ancho
+            if max_celdas is not None and total > max_celdas:
+                raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)
+            vacia = (None,) * ancho
+            filas = [tuple(celdas[r].get(c) for c in range(ancho)) if celdas.get(r) else vacia for r in range(n_filas)]
             for primera_f, ultima_f, primera_c, ultima_c in combinados:
                 if primera_f >= n_filas or primera_c >= ancho:
                     continue
