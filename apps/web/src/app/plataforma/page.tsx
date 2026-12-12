@@ -107,7 +107,7 @@ const COLUMNAS: ColumnaTabla<EmpresaPanel>[] = [
 export default async function Empresas({ searchParams }: { searchParams: Promise<Filtros> }) {
   const filtros = await searchParams;
   // Revisión #49: el aviso viene de la cookie que dejó Abasto, nunca de la dirección.
-  const { error: aviso } = await tomarAviso("/plataforma");
+  const { error: aviso, ok: listo } = await tomarAviso("/plataforma");
   const q = new URLSearchParams();
   for (const clave of ["q", "plan_codigo", "estado", "con_solicitud_abierta", "sobre_limite"] as const) {
     const valor = filtros[clave];
@@ -149,6 +149,11 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
       {aviso && (
         <div className="aviso error" role="alert">
           <p>{aviso}</p>
+        </div>
+      )}
+      {listo && (
+        <div className="aviso exito" role="status">
+          <p>{listo}</p>
         </div>
       )}
       <form className="tarjeta mb" method="get" aria-label="Filtrar empresas">

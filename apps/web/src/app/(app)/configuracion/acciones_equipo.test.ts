@@ -52,6 +52,12 @@ describe("quitar a una persona de la empresa (RF-PLAT-034)", () => {
     expect(m.confirmar.mock.invocationCallOrder[0]).toBeLessThan(m.llamarApi.mock.invocationCallOrder[0]!);
   });
 
+  test("reenviar la invitación de un Administrador confirma antes que eres tú (revisión 12-12-2026 #5)", async () => {
+    m.confirmar.mockResolvedValue("La contraseña no es correcta.");
+    await expect(reenviarInvitacion("i1", 3, "dani@ejemplo.cl", formulario({ contrasena: "mala" }))).rejects.toThrow("?error=La contraseña no es correcta.");
+    expect(m.llamarApi).not.toHaveBeenCalled();
+  });
+
   test("CA4 · si la contraseña o el código no sirven, no llama a la API y muestra el motivo", async () => {
     m.confirmar.mockResolvedValue("La contraseña no es correcta.");
     await expect(devolverAcceso("m1", 3, "Ana", formulario({ contrasena: "mala" }))).rejects.toThrow("?error=La contraseña no es correcta.");
@@ -66,7 +72,7 @@ describe("quitar a una persona de la empresa (RF-PLAT-034)", () => {
 
 describe("invitaciones pendientes (RF-PLAT-032)", () => {
   test("CA2 · reenviar avisa que el enlace anterior ya no sirve", async () => {
-    await expect(reenviarInvitacion("i1", 3, "dani@ejemplo.cl")).rejects.toThrow(
+    await expect(reenviarInvitacion("i1", 3, "dani@ejemplo.cl", formulario())).rejects.toThrow(
       "?ok=Reenvié la invitación a dani@ejemplo.cl. El enlace anterior ya no sirve.",
     );
     expect(m.llamarApi).toHaveBeenCalledWith("/api/v1/invitaciones/i1/reenviar", CON_CLAVE);
@@ -81,7 +87,7 @@ describe("invitaciones pendientes (RF-PLAT-032)", () => {
 
   test("una revisión vieja muestra el mensaje de la API", async () => {
     m.llamarApi.mockResolvedValue({ ok: false, error: { codigo: "REVISION_DESACTUALIZADA", mensaje: "Alguien cambió esto." } });
-    await expect(reenviarInvitacion("i1", 1, "dani@ejemplo.cl")).rejects.toThrow("?error=Alguien cambió esto.");
+    await expect(reenviarInvitacion("i1", 1, "dani@ejemplo.cl", formulario())).rejects.toThrow("?error=Alguien cambió esto.");
   });
 });
 

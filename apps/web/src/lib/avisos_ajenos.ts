@@ -3,8 +3,17 @@
 // texto falso («Tu cuenta fue bloqueada, llama al…») que aparecería con el diseño de Abasto. Si la petición no viene del propio
 // sitio, se quitan esos parámetros, salvo un código corto y cerrado (`token_vencido`) que la página traduce a su propio texto.
 
-export const PARAMETROS_DE_AVISO = ["ok", "error", "mensaje"] as const;
+export const PARAMETROS_DE_AVISO = ["ok", "error", "mensaje", "canal_error"] as const;
 const CODIGO = /^[A-Za-z0-9_]{1,40}$/;
+
+/** Las páginas que traducen un código de `?error=` a su propio texto (revisión 12-12-2026 #6): un enlace de afuera puede traer un
+ * código solo a ellas (Better Auth vuelve a /entrar con `?error=`, el correo de baja a /correo…). Las demás muestran el
+ * parámetro tal cual, así que desde afuera no reciben ninguno. */
+export const RUTAS_QUE_TRADUCEN_CODIGOS = ["/entrar", "/restablecer", "/recuperar", "/recuperar-contrasena", "/verificar-correo", "/registro", "/aceptar-terminos", "/segunda-clave", "/invitacion", "/correo"] as const;
+
+function traduceCodigos(ruta: string): boolean {
+  return RUTAS_QUE_TRADUCEN_CODIGOS.some((r) => ruta === r || ruta.startsWith(`${r}/`));
+}
 
 /** `Sec-Fetch-Site` lo pone el navegador y una página no lo puede falsificar. Sin la cabecera (navegador antiguo) no se confía. */
 export function vieneDelMismoSitio(cabeceras: Headers): boolean {
@@ -19,7 +28,7 @@ export function sinAvisosAjenos(url: URL, cabeceras: Headers): URL | null {
   for (const nombre of PARAMETROS_DE_AVISO) {
     const valores = limpia.searchParams.getAll(nombre);
     if (valores.length === 0) continue;
-    if (valores.length === 1 && CODIGO.test(valores[0] ?? "")) continue;
+    if (valores.length === 1 && CODIGO.test(valores[0] ?? "") && nombre !== "canal_error" && traduceCodigos(limpia.pathname)) continue;
     limpia.searchParams.delete(nombre);
     cambio = true;
   }
