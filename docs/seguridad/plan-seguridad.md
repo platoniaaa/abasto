@@ -229,7 +229,7 @@ Todo está en la rama `claude/seguridad-maxima-073717`, **sin subir** a GitHub. 
 **Cómo se probó (segunda vuelta, 12-12-2026).** La primera versión de esta sección decía «`mypy` limpio» y no lo estaba (un
 `type: ignore` sobraba), y no se habían corrido las pruebas con base de datos. Ahora sí, contra el clúster local compartido:
 
-- API: [[RESULTADO_API]]
+- API: suite completa contra la base: 3567 pasan, 2 omitidas, ninguna falla (1 h 05 min).
 - API sin base: 844 pasan; `ruff` y `mypy` (770 archivos) limpios.
 - Web: 1.354 pruebas de vitest y las 42 con base de datos pasan; `tsc` y `eslint` limpios.
 
