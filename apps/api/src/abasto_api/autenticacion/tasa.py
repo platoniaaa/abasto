@@ -81,19 +81,54 @@ class LimiteTasa:
     ventana_segundos: int
 
 
-class LimitadorTasa:
-    """Contadores de ventana móvil en memoria, uno por clave y sujeto."""
+MAX_SUJETOS = 100_000
+"""Tope de pares (clave, sujeto) en memoria. Un sujeto lo puede elegir quien llama (la IP, el hash de un token inventado): sin
+tope, la tabla crecería hasta botar el proceso de 512 MB de Render Free. Al pasarlo se barren los vencidos y, si aún sobran,
+se olvidan los más antiguos (pierden su conteo, que es el mal menor frente a quedarse sin memoria)."""
+BARRIDO_CADA_SEGUNDOS = 60.0
+"""Cada cuánto se barren las colas cuya ventana ya pasó entera."""
 
-    def __init__(self, reloj: Callable[[], float] = time.monotonic) -> None:
+
+class LimitadorTasa:
+    """Contadores de ventana móvil en memoria, uno por clave y sujeto, con tope de memoria (`MAX_SUJETOS`)."""
+
+    def __init__(self, reloj: Callable[[], float] = time.monotonic, max_sujetos: int = MAX_SUJETOS) -> None:
         self._reloj = reloj
         self._instantes: dict[tuple[str, str], deque[float]] = {}
+        self._ventanas: dict[str, int] = {}
+        self._max_sujetos = max_sujetos
+        self._barrido_en = reloj()
+
+    def __len__(self) -> int:
+        return len(self._instantes)
+
+    def _barrer(self, ahora: float) -> None:
+        """Borra las colas vacías o cuya ventana ya pasó entera; si aún se pasa del tope, olvida las más antiguas."""
+        self._barrido_en = ahora
+        vencidas = [k for k, cola in self._instantes.items() if not cola or ahora - cola[-1] >= self._ventanas.get(k[0], 86400)]
+        for k in vencidas:
+            del self._instantes[k]
+        sobran = len(self._instantes) - self._max_sujetos
+        if sobran >= 0:
+            for k in list(self._instantes)[: sobran + 1]:
+                del self._instantes[k]
+
+    def _cola(self, limite: LimiteTasa, sujeto: str, ahora: float) -> deque[float]:
+        self._ventanas[limite.clave] = limite.ventana_segundos
+        llave = (limite.clave, sujeto)
+        cola = self._instantes.get(llave)
+        if cola is None:
+            if len(self._instantes) >= self._max_sujetos or ahora - self._barrido_en >= BARRIDO_CADA_SEGUNDOS:
+                self._barrer(ahora)
+            cola = self._instantes[llave] = deque()
+        while cola and ahora - cola[0] >= limite.ventana_segundos:
+            cola.popleft()
+        return cola
 
     def consumir(self, limite: LimiteTasa, sujeto: str) -> None:
         """Cuenta un consumo de `sujeto`; si ya se alcanzó el límite, 429 `DEMASIADAS_SOLICITUDES` con `Retry-After`."""
         ahora = self._reloj()
-        cola = self._instantes.setdefault((limite.clave, sujeto), deque())
-        while cola and ahora - cola[0] >= limite.ventana_segundos:
-            cola.popleft()
+        cola = self._cola(limite, sujeto, ahora)
         if len(cola) >= limite.limite:
             masantiguo = cola[0] if cola else ahora  # con límite 0 la cola está vacía: se espera la ventana entera
             espera = max(1, math.ceil(masantiguo + limite.ventana_segundos - ahora))
@@ -109,9 +144,7 @@ class LimitadorTasa:
         if cantidad <= 0:
             return
         ahora = self._reloj()
-        cola = self._instantes.setdefault((limite.clave, sujeto), deque())
-        while cola and ahora - cola[0] >= limite.ventana_segundos:
-            cola.popleft()
+        cola = self._cola(limite, sujeto, ahora)
         if len(cola) + cantidad > limite.limite:
             masantiguo = cola[0] if cola else ahora
             espera = max(1, math.ceil(masantiguo + limite.ventana_segundos - ahora))
