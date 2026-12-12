@@ -148,6 +148,33 @@ Hoy está apagada por tu decisión. Mi propuesta:
 
 Ver la sección 5.
 
+### 4.4 Decisiones pendientes de la tercera vuelta (no las hice)
+
+Cada una cambia algo que ya funciona, o borra datos en producción. Te las dejo para que elijas.
+
+1. **Sesiones de Google sin código ya abiertas.** Desde `039b2258` una sesión nueva de Google con segunda clave pide el código. Las
+   que se abrieron antes, sin código, siguen vivas hasta vencer (la API ya no las deja cambiar la cuenta ni la segunda clave). Al
+   publicar se pueden borrar con una consulta en Supabase. Cierra la sesión a esas personas: decide tú si vale la pena.
+2. **Reuniones ya agendadas con un correo de afuera.** Desde `1a021b1b` la invitación solo va a un Administrador, y desde
+   `90cf8829` reprogramar o cancelar la vuelve a elegir. Las reuniones que se agendaron antes con un correo ajeno siguen con ese
+   correo hasta que alguien las cambie. Revisarlas pide una consulta en producción (y quizás un UPDATE).
+3. **Sin ningún Administrador activo** (solo el fundador puede cambiar la reunión entonces): el cambio sigue yendo al correo de
+   antes. La otra opción es no mandarle nada al cliente.
+4. **Los 6 cálculos por hora (`/calculos`) se gastan también en los automáticos** (revisión N14). Separarlos cambia cuánto puede
+   pedir una empresa.
+5. **«Recordar este equipo» (`trustDevice`, C.6):** hoy no existe; cada ingreso pide el código. Activarlo es más cómodo y menos
+   seguro.
+6. **Una revisión central del código de sesión (C.7):** hoy cada ruta de Better Auth que pide el código está en una lista. Un
+   chequeo central (todo pide el código salvo una lista corta) es más seguro pero toca todas las rutas.
+7. **Conectores que esperan su turno de `cargas` dentro de una transacción (C.3):** una sincronización lenta deja abierta una
+   conexión a la base. Cambiarlo toca cómo se encolan.
+8. **Purga global o tope global de cargas** (e): hoy cada empresa tiene 100 MB y se limpia al subir otra. Una purga diaria de
+   todas pide una migración de permisos.
+9. **Calibrar los topes de lectura en Render** (`MAX_PESO_LIBRO` 100 MB, `MAX_FILAS_ANALISIS` 150.000): los medí en este
+   computador (abajo). Hay que confirmarlos en la máquina de 512 MB con una planilla real grande.
+10. **Lectura más lenta:** la planilla ERP de prueba (40.000 filas × 30 columnas) pasó de 48 s a 63 s por las cuentas de memoria.
+    Si molesta, se puede contar menos fino (y ahorrar menos memoria).
+
 ## 5. Lista paso a paso para tus cuentas
 
 **GitHub**
@@ -225,6 +252,14 @@ Todo está en la rama `claude/seguridad-maxima-073717`, **sin subir** a GitHub. 
 | 1 | `CONECTORES_CLAVE_CIFRADO=` agregado a `.env.example` | `9ea2eec5` |
 | G | `/invitaciones/consultar` cuenta su límite por la IP del visitante (antes, la de Vercel, compartida por todos) y con su propio contador; «Revisar ahora» tiene contador aparte de los cálculos | `95379b3f`, `3890341a` |
 | M | Un nombre con «» ya no cierra las comillas del dato para Abastín | `3890341a` |
+| C | **Tercera vuelta.** El tope ya no es solo de celdas sino de memoria: cada fila se pesa (textos largos, emojis, filas vacías y anchas) antes de armarla, con 100 MB por libro y 150.000 filas a analizar. Los textos compartidos se buscan por su tipo declarado (renombrarlos no los escondía) y se pesan antes de abrir el libro; una fila con 300.000 celdas vacías o una línea de CSV gigante se rechazan antes de openpyxl; las celdas combinadas del .xls tienen tope y la comparación de encabezados tiene presupuesto | `01502928` |
+| D | **Tercera vuelta.** Varias fuentes por URL tienen tope juntas (40 MB) y los archivos de una carpeta se leen de a uno, no todos a la vez | `a2103b32` |
+| B | **Tercera vuelta.** Datos muestra «Archivos sin terminar» con un botón Descartar (antes una carga `lista` abandonada ocupaba el espacio 40 días); crear una carga toma un candado por empresa (diez a la vez pasaban juntas el tope); cada parte renueva el plazo de 2 horas. Probados el plazo de 2 h, la retención de 24 h, el candado y la lista | `b9ad4149` |
+| A | **Tercera vuelta.** Fuera `/two-factor/generate-backup-codes` (la web no la usa y su contraseña no contaba en el bloqueo); activar la segunda clave con una contraseña errada suma al bloqueo y, bloqueada, no la compara; Google con segunda clave avisa el dispositivo nuevo antes de pedir el código. Una prueba completa el ingreso con un código real por el desafío de Google | `039b2258` |
+| J | **Tercera vuelta.** `/registro`, `/restablecer` e `/invitacion/[token]` toman su error de la cookie del aviso: un `?error=` de un enlace ya no se muestra | `770b2855` |
+| G | **Tercera vuelta.** La reunión tiene su propio límite (`tasa_reuniones_por_dia`, 6 por empresa) y la consulta de invitaciones el suyo (`tasa_consulta_invitacion_por_minuto`, 20 por IP); migración de datos `c4e6a8b0d2f1` | `22700d5d`, `cc9f05e1` |
+| I | **Tercera vuelta.** Reprogramar o cancelar la reunión vuelve a elegir un Administrador vigente: quien dejó la empresa ya no recibe el cambio | `90cf8829` |
+| K | **Tercera vuelta.** El vencimiento de un acceso de soporte queda en la auditoría | `9bf0862b` |
 
 **Cómo se probó (segunda vuelta, 12-12-2026).** La primera versión de esta sección decía «`mypy` limpio» y no lo estaba (un
 `type: ignore` sobraba), y no se habían corrido las pruebas con base de datos. Ahora sí, contra el clúster local compartido:
@@ -232,6 +267,18 @@ Todo está en la rama `claude/seguridad-maxima-073717`, **sin subir** a GitHub. 
 - API: suite completa contra la base: 3567 pasan, 2 omitidas, ninguna falla (1 h 05 min).
 - API sin base: 844 pasan; `ruff` y `mypy` (770 archivos) limpios.
 - Web: 1.354 pruebas de vitest y las 42 con base de datos pasan; `tsc` y `eslint` limpios.
+
+**Tercera vuelta (12-12-2026).** Mediciones de memoria en este computador (tracemalloc, pico de lo que Abasto agrega):
+
+- Planilla ERP de 40.000 × 30 (5 columnas de texto): se acepta, pico 62 MB al abrir; tarda 63 s (antes 48 s).
+- Ventas de 250.000 × 4: abrir 85 MB, analizar 336 MB (1,3 KB por fila). Por eso el tope de 150.000 filas a analizar.
+- 60.000 filas limpias de ventas: 42 MB (0,7 KB por fila).
+
+Pruebas de la tercera vuelta (12-12-2026, corridas de a una):
+- API completa con base: 3591 pasaron, 2 saltadas, 0 fallas (1 h 05 min).
+- Web, pruebas normales: 1362 pasaron en 170 archivos, 0 fallas.
+- Web, pruebas con base: 45 pasaron en 8 archivos, 0 fallas.
+- mypy (771 archivos), ruff, tsc y eslint: limpios.
 
 ### Lo que falta (código, para otra rama)
 
@@ -243,7 +290,8 @@ Todo está en la rama `claude/seguridad-maxima-073717`, **sin subir** a GitHub. 
 - **Análisis estático en CI** (punto 39): semgrep o bandit.
 - **Revisión #50:** columnas que el borrado final de una empresa no limpia; migración aparte.
 - Mover los avisos de las páginas a la cookie (`dejarAviso`/`tomarAviso`) página por página. El filtro del proxy ya cierra el
-  hueco; esto sería solo orden.
+  hueco; esto sería solo orden. Ya están `/registro`, `/restablecer`, `/invitacion/[token]` y Datos.
+- Las decisiones de la sección 4.4.
 
 ### Lo que tienes que hacer tú
 
