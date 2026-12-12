@@ -46,7 +46,8 @@ def test_pedir_o_contratar_plan_cuenta_en_su_limite(camino: str) -> None:
 def test_consultar_invitacion_cuenta_por_ip() -> None:
     from abasto_api.rutas import invitaciones
 
-    assert "tasa_enlace_proveedor_por_minuto" in _capturado(invitaciones.enrutador, "/invitaciones/consultar")
+    # Tercera vuelta (N12): su propia clave, no la del enlace del proveedor.
+    assert "tasa_consulta_invitacion_por_minuto" in _capturado(invitaciones.enrutador, "/invitaciones/consultar")
 
 
 def test_una_sucursal_no_se_contrata_sola() -> None:
