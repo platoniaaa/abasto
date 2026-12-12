@@ -6,7 +6,7 @@ TODO(definitiva): avisos y correo de confirmación con `enlace_agenda_externa` (
 """
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any, Final, Literal
 from uuid import UUID
 
@@ -26,7 +26,7 @@ from abasto_api.planes import (
     plan_efectivo,
 )
 from abasto_api.plataforma import agenda, precios
-from abasto_api.plataforma.panel import ABIERTAS, validar_duracion_soporte
+from abasto_api.plataforma.panel import ABIERTAS, VENCER_ACCESOS_SOPORTE, validar_duracion_soporte
 
 ORDEN_DE_ALCANCE: Final = {"lectura": 0, "lectura_escritura": 1}
 
@@ -298,6 +298,11 @@ async def mis_accesos(sesion: AsyncSession) -> list[dict[str, Any]]:
     return [dict(f) for f in (await sesion.execute(_MIS_ACCESOS)).mappings()]
 
 
+def pedido_vencido(vence_en: datetime | None, ahora: datetime | None = None) -> bool:
+    """Si un pedido de soporte ya pasó su `solicitud_vence_en` (sin fecha no vence: filas de antes de la columna)."""
+    return vence_en is not None and vence_en <= (ahora or datetime.now(UTC))
+
+
 async def autorizar(
     sesion: AsyncSession, acceso_id: UUID, usuario_id: UUID, alcance: str | None, duracion_horas: int | None
 ) -> None:
@@ -305,6 +310,11 @@ async def autorizar(
     fila = await _fila(sesion, "acceso_soporte", acceso_id)
     if fila["estado"] != "solicitado":
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Este pedido ya no espera respuesta.")
+    if pedido_vencido(fila.get("solicitud_vence_en")):
+        # Revisión 12-12-2026 #32: un pedido viejo, de otro momento y otro motivo, ya no abre el acceso.
+        raise ErrorAbasto(
+            CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Este pedido venció. Si todavía hace falta, que lo pidan de nuevo."
+        )
     alcance = alcance or fila["alcance"]
     horas = duracion_horas or fila["duracion_horas"]
     if ORDEN_DE_ALCANCE[alcance] > ORDEN_DE_ALCANCE[fila["alcance"]] or horas > fila["duracion_horas"]:
@@ -330,9 +340,8 @@ async def autorizar(
 async def dar_acceso_directo(sesion: AsyncSession, usuario_id: UUID, alcance: str, duracion_horas: int, motivo: str) -> UUID:
     """01 RF-PLAT-090.CA3: nace `autorizado`, sin pedido previo."""
     await validar_duracion_soporte(sesion, duracion_horas)
-    abierto = await sesion.execute(
-        text("SELECT 1 FROM abasto.acceso_soporte WHERE estado = 'solicitado' OR (estado = 'autorizado' AND vence_en > now())")
-    )
+    await sesion.execute(VENCER_ACCESOS_SOPORTE, {"e": None})  # revisión 12-12-2026 #32
+    abierto = await sesion.execute(text("SELECT 1 FROM abasto.acceso_soporte WHERE estado IN ('solicitado', 'autorizado')"))
     if abierto.first() is not None:
         raise ErrorAbasto(
             CodigoError.ACCESO_SOPORTE_VIGENTE, mensaje="La empresa ya tiene un acceso de soporte pedido o vigente."

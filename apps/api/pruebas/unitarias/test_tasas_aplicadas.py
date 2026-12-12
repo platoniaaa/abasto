@@ -85,3 +85,17 @@ def test_el_espacio_sin_confirmar_tiene_tope() -> None:
     with pytest.raises(ErrorAbasto) as error:
         cargas_previas.exigir_espacio(40 * mb + 1, 60 * mb)
     assert error.value.codigo.value == "ARCHIVO_DEMASIADO_GRANDE"
+
+
+def test_un_pedido_de_soporte_vence_en_su_plazo() -> None:
+    """Revisión 12-12-2026 #32: un pedido sin respuesta ya no se puede autorizar días después."""
+    from datetime import UTC, datetime, timedelta
+
+    from abasto_api.plataforma.de_la_empresa import pedido_vencido
+    from abasto_api.plataforma.panel import VENCER_ACCESOS_SOPORTE
+
+    ahora = datetime(2026, 12, 12, 12, tzinfo=UTC)
+    assert pedido_vencido(ahora - timedelta(seconds=1), ahora)
+    assert not pedido_vencido(ahora + timedelta(hours=1), ahora)
+    assert not pedido_vencido(None, ahora)
+    assert "solicitud_vence_en <= now()" in str(VENCER_ACCESOS_SOPORTE)

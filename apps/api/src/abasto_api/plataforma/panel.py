@@ -475,6 +475,18 @@ async def anotar(sesion: AsyncSession, solicitud_id: UUID, notas: str | None) ->
 # --- acceso de soporte (01 RF-ADM-040 y RF-ADM-042.CA3)
 
 
+VENCER_ACCESOS_SOPORTE = text(
+    """
+    UPDATE abasto.acceso_soporte SET estado = 'vencido', terminado_en = now()
+     WHERE empresa_id = coalesce(CAST(:e AS uuid), app.empresa_actual())
+       AND ((estado = 'solicitado' AND solicitud_vence_en IS NOT NULL AND solicitud_vence_en <= now())
+            OR (estado = 'autorizado' AND vence_en <= now()))
+    """
+)
+"""Pasa a `vencido` los pedidos de soporte sin respuesta que pasaron su plazo y los accesos que ya terminaron, de la empresa
+`:e` (o, si es nulo, la del contexto)."""
+
+
 async def pedir_acceso(
     sesion: AsyncSession, empresa_id: UUID, usuario_id: UUID, *, alcance: str, duracion_horas: int, motivo: str
 ) -> UUID:
@@ -488,11 +500,10 @@ async def pedir_acceso(
             CodigoError.TRANSICION_NO_PERMITIDA,
             mensaje=f"No se puede pedir acceso de soporte mientras la empresa esté {estado.replace('_', ' ')}.",
         )
+    # Revisión 12-12-2026 #32: un pedido sin respuesta vence en `solicitud_vence_en`; antes bloqueaba para siempre.
+    await sesion.execute(VENCER_ACCESOS_SOPORTE, {"e": empresa_id})
     abierto = await sesion.execute(
-        text(
-            "SELECT 1 FROM abasto.acceso_soporte WHERE empresa_id = :id AND (estado = 'solicitado' "
-            "OR (estado = 'autorizado' AND vence_en > now()))"
-        ),
+        text("SELECT 1 FROM abasto.acceso_soporte WHERE empresa_id = :id AND estado IN ('solicitado', 'autorizado')"),
         {"id": empresa_id},
     )
     if abierto.first() is not None:
