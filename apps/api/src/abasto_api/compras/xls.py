@@ -14,6 +14,7 @@ está comprimido: lo que pesa es lo que ocupa), las cadenas de sectores no puede
 import math
 import re
 import struct
+import sys
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -57,14 +58,52 @@ def como_dividir(tipo: str | None = None) -> str:
     return _COMO_DIVIDIR.get(tipo or "", _COMO_DIVIDIR_SIN_TIPO)
 
 
-def mensaje_libro_grande(tipo: str | None = None) -> str:
+CAUSA_DEMASIADOS_DATOS: Final = (
+    "trae más datos de los que podemos revisar juntos (cuentan las celdas con algo escrito y las filas)"
+)
+"""La causa del rechazo cuando el libro pasa el tope de celdas o de memoria (revisión 12-12-2026 #14: el mensaje no la decía)."""
+
+
+def mensaje_libro_grande(tipo: str | None = None, causa: str | None = None) -> str:
     """Lo que ve la persona cuando un libro pasa el tope (.xlsx descomprimido o .xls). No sugiere CSV: revisar el CSV de los
     mismos datos ocupa la misma memoria (medido el 04-12-2026, unos 760 bytes por fila); dividir sí la acota.
 
     Los consejos salen del guardado: ventas reemplaza por sucursal las fechas que trae el archivo (`_borrar_ventas`), y el
     stock suma las filas de un producto, sucursal y fecha dentro de un archivo, pero un archivo posterior pisa al anterior
     (`ON CONFLICT ... DO UPDATE` de `_cargar_stock`)."""
+    if causa:
+        return f"Este Excel es demasiado grande para revisarlo de una sola vez: {causa}. " + como_dividir(tipo)
     return "Este Excel es demasiado grande para revisarlo de una sola vez. " + como_dividir(tipo)
+
+
+def demasiados_datos() -> XlsInvalido:
+    """El libro pasa el tope de celdas o de memoria: `lector` le pone el mensaje de su planilla con la causa."""
+    error = XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", mensaje_libro_grande(None, CAUSA_DEMASIADOS_DATOS))
+    error.causa = CAUSA_DEMASIADOS_DATOS
+    return error
+
+
+PESO_FILA: Final = 56
+"""Lo que ocupa en memoria una tupla vacía guardada como fila (cabecera de la tupla), sin contar sus celdas."""
+PESO_PUNTERO: Final = 8
+"""Cada ranura de una tupla o de una lista: una fila vacía del medio cuesta solo esto (comparte la tupla vacía)."""
+PESO_CELDA_DICT: Final = 72
+"""Lo que cuesta una celda guardada en el diccionario provisional de una hoja .xls, sin su valor."""
+
+
+def peso_valor(valor: Any) -> int:
+    """Lo que ocupa en memoria un valor de celda (`None` y los booleanos son únicos y no cuestan)."""
+    if valor is None or valor is True or valor is False:
+        return 0
+    return sys.getsizeof(valor)
+
+
+def peso_fila(fila: tuple[Any, ...]) -> int:
+    """Lo que ocupa en memoria una fila guardada (revisión 12-12-2026, tercera vuelta): la tupla, sus ranuras y sus valores. Un
+    texto compartido de la tabla de textos se cuenta en cada celda que lo usa: sobra, pero nunca falta."""
+    if not fila:
+        return PESO_PUNTERO
+    return PESO_FILA + PESO_PUNTERO * (len(fila) + 1) + sum(map(peso_valor, fila))
 
 
 MENSAJE_LIBRO_GRANDE: Final = mensaje_libro_grande()
@@ -75,6 +114,7 @@ class XlsInvalido(ValueError):  # noqa: N818 -- el nombre dice lo que pasó
     def __init__(self, codigo: str, mensaje: str) -> None:
         super().__init__(mensaje)
         self.codigo = codigo
+        self.causa: str | None = None
 
 
 def _invalido() -> XlsInvalido:
@@ -113,18 +153,26 @@ class _Compuesto:
             actual = tabla[actual]
         return sectores
 
-    def flujo(self, inicio: int, tamano: int, tope: int) -> bytes:
+    def flujo(self, inicio: int, tamano: int, tope: int) -> bytes | bytearray:
         if tamano > tope:
             raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)  # neutro: `lector` pone el de su planilla
+        # Se arma en un solo búfer que se recorta en su lugar: `join` y después `datos[:tamano]` eran dos copias más del flujo
+        # (un .xls de 100 MB ocupaba unos 300 MB antes de leer una celda; revisión 12-12-2026 #15).
         if tamano < self.corte_mini:
             sectores = self._cadena(inicio, self.minifat, len(self.mini_flujo) // self.mini_sector + 1)
-            datos = b"".join(self.mini_flujo[s * self.mini_sector : (s + 1) * self.mini_sector] for s in sectores)
+            origen, ancho, corrido = memoryview(self.mini_flujo), self.mini_sector, 0
         else:
             sectores = self._cadena(inicio, self.fat, len(self.datos) // self.sector + 1)
-            datos = b"".join(self.datos[(s + 1) * self.sector : (s + 2) * self.sector] for s in sectores)
+            origen, ancho, corrido = memoryview(self.datos), self.sector, 1
+        datos = bytearray()
+        for s in sectores:
+            if len(datos) >= tamano:
+                break
+            datos += origen[(s + corrido) * ancho : (s + corrido + 1) * ancho]
         if len(datos) < tamano:
             raise _invalido()
-        return datos[:tamano]
+        del datos[tamano:]
+        return datos
 
 
 def _compuesto(datos: bytes, tope: int) -> _Compuesto:
@@ -178,7 +226,7 @@ def _compuesto(datos: bytes, tope: int) -> _Compuesto:
 # --- BIFF8 -------------------------------------------------------------------------------------------------------------------
 
 
-def _registros(flujo: bytes, desde: int = 0) -> Any:
+def _registros(flujo: bytes | bytearray, desde: int = 0) -> Any:
     pos = desde
     while pos + 4 <= len(flujo):
         tipo, largo = struct.unpack_from("<HH", flujo, pos)
@@ -275,9 +323,14 @@ class _Globales:
     fecha_1904: bool = False
     hojas: list[tuple[str, int, bool]] = field(default_factory=list)
     """(nombre, posición del BOF, visible)."""
+    peso_sst: int = 0
+    """Lo que ocupa en memoria la tabla de textos (SST) ya leída."""
 
 
-def _globales(flujo: bytes) -> _Globales:
+def _globales(flujo: bytes | bytearray, max_peso: int | None = None) -> _Globales:
+    """Lo del libro que se lee antes de las hojas. La tabla de textos (SST) se arma entera antes de leer una celda: con
+    `max_peso`, se corta apenas lo que ocupa en memoria lo pasa (un .xls de 20 MB con 4 millones de textos de 2 letras eran
+    unos 250 MB; revisión 12-12-2026, tercera vuelta)."""
     g = _Globales()
     formatos: dict[int, str] = {}
     xf_formato: list[int] = []
@@ -294,8 +347,14 @@ def _globales(flujo: bytes) -> _Globales:
             lector = _Trozos(sst_trozos)
             lector.saltar(4)
             unicas = struct.unpack("<I", lector.bytes_(4))[0]
-            g.sst = [lector.cadena() for _ in range(unicas)]
             sst_trozos = None
+            for _ in range(unicas):
+                texto = lector.cadena()
+                g.sst.append(texto)
+                g.peso_sst += PESO_PUNTERO + sys.getsizeof(texto)
+                if max_peso is not None and g.peso_sst > max_peso:
+                    raise demasiados_datos()
+            del lector
         if tipo == 0x002F:
             raise XlsInvalido("TIPO_ARCHIVO_NO_PERMITIDO", "El libro tiene contraseña. Quítala en Excel y súbelo de nuevo.")
         if tipo == 0x0022 and len(datos) >= 2:
@@ -363,32 +422,48 @@ def rellenar_combinados(
 
 
 def _hoja(
-    flujo: bytes, desde: int, g: _Globales, max_filas: int, max_columnas: int, presupuesto: int | None = None
-) -> tuple[dict[int, dict[int, Any]], list[tuple[int, int, int, int]]]:
-    """Las celdas de la hoja. Con `presupuesto`, se corta apenas las celdas distintas lo pasan: antes se armaba la hoja entera
-    y recién después se comparaba con el tope (un .xls de 50 MB llegaba a +550 MB; revisión 12-12-2026 #16)."""
+    flujo: bytes | bytearray,
+    desde: int,
+    g: _Globales,
+    max_filas: int,
+    max_columnas: int,
+    presupuesto: int | None = None,
+    peso: int | None = None,
+) -> tuple[dict[int, dict[int, Any]], list[tuple[int, int, int, int]], int]:
+    """Las celdas de la hoja, sus rangos combinados y dónde terminó de leerse. Con `presupuesto` (celdas) y `peso` (bytes en
+    memoria), se corta apenas las celdas distintas pasan alguno: antes se armaba la hoja entera y recién después se comparaba
+    con el tope (un .xls de 50 MB llegaba a +550 MB; revisión 12-12-2026 #16). La hoja tiene que empezar en un BOF."""
+    if desde + 4 > len(flujo) or struct.unpack_from("<H", flujo, desde)[0] != 0x0809:
+        raise _invalido()
     celdas: dict[int, dict[int, Any]] = {}
     combinados: list[tuple[int, int, int, int]] = []
     pendiente: tuple[int, int] | None = None
     contadas = 0
+    ocupado = 0
+    fin = len(flujo)
 
-    def poner(fila: int, col: int, valor: Any) -> None:
-        nonlocal contadas
+    def poner(fila: int, col: int, valor: Any, compartido: bool = False) -> None:
+        nonlocal contadas, ocupado
         if col >= max_columnas:
             return
         if fila >= max_filas:
             raise XlsInvalido(
                 "ARCHIVO_DEMASIADO_GRANDE", f"La hoja tiene más de {max_filas:,} filas. Divídela en archivos más chicos."
             )
-        de_la_fila = celdas.setdefault(fila, {})
+        de_la_fila = celdas.get(fila)
+        if de_la_fila is None:
+            de_la_fila = celdas[fila] = {}
+            ocupado += PESO_FILA * 4  # el diccionario de la fila
         if col not in de_la_fila:
             contadas += 1
-            if presupuesto is not None and contadas > presupuesto:
-                raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)
+            ocupado += PESO_CELDA_DICT + (0 if compartido else peso_valor(valor))  # un texto de la SST ya está contado
+            if (presupuesto is not None and contadas > presupuesto) or (peso is not None and ocupado > peso):
+                raise demasiados_datos()
         de_la_fila[col] = valor
 
-    for tipo, d, _ in _registros(flujo, desde + 4 + struct.unpack_from("<H", flujo, desde + 2)[0]):
+    for tipo, d, pos in _registros(flujo, desde + 4 + struct.unpack_from("<H", flujo, desde + 2)[0]):
         if tipo == 0x000A:
+            fin = pos + 4 + len(d)
             break
         if tipo == 0x0203 and len(d) >= 14:
             fila, col, xf = struct.unpack_from("<HHH", d)
@@ -403,7 +478,7 @@ def _hoja(
                 poner(fila, primera + k, _valor(_rk(rk), xf, g))
         elif tipo == 0x00FD and len(d) >= 10:
             fila, col, _xf, indice = struct.unpack_from("<HHHI", d)
-            poner(fila, col, g.sst[indice] if indice < len(g.sst) else None)
+            poner(fila, col, g.sst[indice] if indice < len(g.sst) else None, compartido=True)
         elif tipo == 0x0204 and len(d) >= 9:
             fila, col, _xf = struct.unpack_from("<HHH", d)
             poner(fila, col, _cadena_simple(d, 6, largo_16=True))
@@ -424,10 +499,12 @@ def _hoja(
             poner(*pendiente, _cadena_simple(d, 0, largo_16=True))
             pendiente = None
         elif tipo == 0x00E5 and len(d) >= 2:
-            for k in range(struct.unpack_from("<H", d)[0]):
-                if 2 + 8 * (k + 1) <= len(d) and len(combinados) < MAX_RANGOS_COMBINADOS:
-                    combinados.append(struct.unpack_from("<HHHH", d, 2 + 8 * k))
-    return celdas, combinados
+            # Se recorren los rangos que el registro trae de verdad, no la cuenta que declara: un registro de 6 bytes que
+            # declaraba 65.535 rangos daba 65.535 vueltas, y 1 MB de esos eran minutos de CPU (tercera vuelta).
+            cuantos = min(struct.unpack_from("<H", d)[0], (len(d) - 2) // 8, MAX_RANGOS_COMBINADOS - len(combinados))
+            for k in range(max(0, cuantos)):
+                combinados.append(struct.unpack_from("<HHHH", d, 2 + 8 * k))
+    return celdas, combinados, fin
 
 
 def leer(
@@ -437,6 +514,7 @@ def leer(
     max_filas: int,
     max_columnas: int,
     max_celdas: int | None = None,
+    max_peso: int | None = None,
     progreso: Callable[[int], None] | None = None,
 ) -> list[HojaXls]:
     """Las hojas visibles (o todas, si ninguna lo es) con sus filas y las celdas combinadas ya rellenadas.
@@ -444,7 +522,12 @@ def leer(
     Las celdas guardadas, sumando las hojas, no pasan `max_celdas` (se cuentan al leerlas), y dos hojas no pueden apuntar al
     mismo lugar del libro (varios BOUNDSHEET hacia el mismo BOF multiplicaban la memoria sin costo; revisión 12-12-2026 #4).
     Cada fila llega hasta su última celda con dato, sin rellenar hasta el ancho de la hoja (#14); las filas sin celdas comparten
-    una sola tupla vacía."""
+    una sola tupla vacía, pero cada una suma lo que ocupa su lugar en la lista.
+
+    Con `max_peso`, lo que ocupan en memoria la tabla de textos y las filas guardadas (`peso_fila`) no pasa ese tope, y se
+    compara antes de armar las filas (tercera vuelta: 600 hojas con una celda en la fila 65.535 eran 315 MB de filas vacías
+    sin contar, y 65.536 filas con celdas en las columnas 0 y 255 armaban 137 MB antes de compararse con el tope). Entre todas,
+    las hojas no pueden recorrer más que el flujo del libro: varias hojas que empezaban en el mismo tramo lo leían cada una."""
     if len(contenido) > max_bytes:
         raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)  # neutro: `lector` pone el de su planilla
     try:
@@ -460,18 +543,35 @@ def leer(
                 )
             raise _invalido()
         flujo = compuesto.flujo(libro[2], libro[3], max_bytes)
-        g = _globales(flujo)
+        g = _globales(flujo, max_peso)
         elegidas = [h for h in g.hojas if h[2]] or g.hojas
         hojas: list[HojaXls] = []
         if len({h[1] for h in elegidas}) != len(elegidas):
             raise _invalido()
         total = 0
+        ocupado = g.peso_sst
+        recorrido = 0
+
+        def exigir() -> None:
+            if (max_celdas is not None and total > max_celdas) or (max_peso is not None and ocupado > max_peso):
+                raise demasiados_datos()
+
         for numero, (nombre, posicion, _) in enumerate(elegidas):
             if posicion + 4 > len(flujo):
                 raise _invalido()
             resto = None if max_celdas is None else max_celdas - total
-            celdas, combinados = _hoja(flujo, posicion, g, max_filas, max_columnas, resto)
+            libre = None if max_peso is None else max_peso - ocupado
+            celdas, combinados, fin = _hoja(flujo, posicion, g, max_filas, max_columnas, resto, libre)
+            recorrido += fin - posicion
+            if recorrido > len(flujo):
+                raise _invalido()
             n_filas = max(celdas, default=-1) + 1
+            # Antes de armar las tuplas: lo que van a ocupar (las vacías, un puntero cada una).
+            anchos = {r: max(de_la_fila) + 1 for r, de_la_fila in celdas.items() if de_la_fila}
+            total += sum(anchos.values())
+            ocupado += PESO_PUNTERO * n_filas + sum(PESO_FILA + PESO_PUNTERO * (a + 1) for a in anchos.values())
+            ocupado += sum(peso_valor(v) for de_la_fila in celdas.values() for v in de_la_fila.values())
+            exigir()
             vacia: tuple[Any, ...] = ()
             filas: list[tuple[Any, ...]] = []
             for r in range(n_filas):
@@ -479,17 +579,14 @@ def leer(
                 if not de_la_fila:
                     filas.append(vacia)
                     continue
-                fila = tuple(de_la_fila.get(c) for c in range(max(de_la_fila) + 1))
-                total += len(fila)
-                filas.append(fila)
-            if max_celdas is not None and total > max_celdas:
-                raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)
+                filas.append(tuple(de_la_fila.get(c) for c in range(anchos[r])))
             # (fila, última fila, columna, última columna) de MERGEDCELLS → (fila, col, fila, col)
             rangos = ((f0, c0, f1, c1) for f0, f1, c0, c1 in combinados)
             ancho = max((len(f) for f in filas), default=0)  # como antes: un rango no alarga la hoja más allá de sus datos
-            total += rellenar_combinados(filas, rangos, ancho, max_celdas if max_celdas is not None else 10**12)
-            if max_celdas is not None and total > max_celdas:
-                raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)
+            agregadas = rellenar_combinados(filas, rangos, ancho, max_celdas if max_celdas is not None else 10**12)
+            total += agregadas
+            ocupado += PESO_PUNTERO * agregadas
+            exigir()
             hojas.append(HojaXls(nombre, filas, len(combinados)))
             if progreso is not None:
                 progreso(int(40 * (numero + 1) / len(elegidas)))

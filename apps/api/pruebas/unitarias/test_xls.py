@@ -216,3 +216,73 @@ def test_los_rangos_combinados_repetidos_o_enormes_tienen_tope() -> None:
         xls.rellenar_combinados(filas, rangos, 256, 1_000_000)
     filas = [(1,)] * 1000
     assert xls.rellenar_combinados(filas, [(0, 0, 999, 1)] * 50, 256, 1_000_000) == 1000  # los repetidos se ignoran
+
+
+# --- Tercera vuelta (12-12-2026) -----------------------------------------------------------------------------------------------
+
+
+def test_un_mergedcells_que_declara_rangos_que_no_trae_no_da_vueltas() -> None:
+    """Un registro de 6 bytes que declaraba 65.535 rangos daba 65.535 vueltas: 1 MB de esos eran minutos de CPU."""
+    import time  # noqa: PLC0415
+
+    vacios = [_reg(0x00E5, struct.pack("<H", 0xFFFF))] * 5000
+    contenido = _cfb(_workbook([_numero(0, 0, 1), *vacios], []))
+    inicio = time.monotonic()
+    (hoja,) = xls.leer(contenido, max_bytes=10**7, max_filas=100, max_columnas=10)
+    assert time.monotonic() - inicio < 2
+    assert hoja.rangos_combinados == 0 and hoja.filas == [(1,)]
+
+
+def test_una_hoja_que_no_empieza_en_un_bof_no_se_lee() -> None:
+    flujo = bytearray(_workbook([_numero(0, 0, 1)], []))
+    pos = flujo.index(struct.pack("<H", 0x0809), 4)  # el BOF de la hoja (el primero es el del libro)
+    flujo[pos : pos + 2] = struct.pack("<H", 0x0203)
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(_cfb(bytes(flujo)), max_bytes=10**7, max_filas=100, max_columnas=10)
+    assert error.value.codigo == "TIPO_ARCHIVO_NO_PERMITIDO"
+
+
+def test_la_tabla_de_textos_cuenta_lo_que_ocupa_en_memoria() -> None:
+    """La SST se arma entera antes de leer una celda: 4 millones de textos de 2 letras eran unos 250 MB."""
+    contenido = _cfb(_workbook([_sst(0, 0, 0)], [f"t{n}" for n in range(2000)]))
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(contenido, max_bytes=10**7, max_filas=100, max_columnas=10, max_peso=50_000)
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+    assert error.value.causa == xls.CAUSA_DEMASIADOS_DATOS
+    (hoja,) = xls.leer(contenido, max_bytes=10**7, max_filas=100, max_columnas=10, max_peso=10**6)
+    assert hoja.filas == [("t0",)]
+
+
+def test_las_filas_vacias_del_medio_suman_lo_que_ocupan() -> None:
+    """Antes no sumaban: 600 hojas con una celda en la fila 65.535 eran 315 MB de listas sin contar."""
+    contenido = _cfb(_workbook([_numero(60_000, 0, 1)], []))
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(contenido, max_bytes=10**7, max_filas=65_536, max_columnas=10, max_peso=300_000)
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+    (hoja,) = xls.leer(contenido, max_bytes=10**7, max_filas=65_536, max_columnas=10, max_peso=10**6)
+    assert len(hoja.filas) == 60_001
+
+
+def test_las_filas_anchas_se_miden_antes_de_armarlas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dos celdas por fila, en las columnas 0 y 255: la hoja pasa al leerla, pero sus filas de 256 ranuras no se arman."""
+    celdas = [_reg(0x0205, struct.pack("<HHHBB", f, c, 0, 1, 0)) for f in range(1000) for c in (0, 255)]  # BOOLERR: verdadero
+    contenido = _cfb(_workbook(celdas, []))
+    armadas: list[int] = []
+    original = xls.rellenar_combinados
+
+    def espia(filas: list[tuple[object, ...]], *args: object) -> int:
+        armadas.append(len(filas))
+        return original(filas, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(xls, "rellenar_combinados", espia)
+    with pytest.raises(xls.XlsInvalido):
+        xls.leer(contenido, max_bytes=10**7, max_filas=2000, max_columnas=256, max_peso=1_000_000)
+    assert armadas == []  # se rechazó antes de armar las 1.000 tuplas de 256
+    (hoja,) = xls.leer(contenido, max_bytes=10**7, max_filas=2000, max_columnas=256, max_peso=5_000_000)
+    assert len(hoja.filas[0]) == 256
+
+
+def test_el_peso_de_una_fila_cuenta_lo_largo_de_sus_textos() -> None:
+    corto, largo, emoji = xls.peso_fila(("a",)), xls.peso_fila(("a" * 1000,)), xls.peso_fila(("😀" * 1000,))
+    assert corto < largo < emoji
+    assert xls.peso_fila(()) == xls.PESO_PUNTERO
