@@ -115,10 +115,10 @@ async def _revision_reunion(sesion: AsyncSession, reunion_id: UUID, pedida: int)
 
 
 _DEL_CLIENTE = dependencias_de_empresa(Accion.SOLICITUD_PLAN_GESTIONAR)
-_CAMBIAR_REUNION = [*_DEL_CLIENTE, Depends(exigir_tasa("tasa_invitaciones_por_dia", ambito="reunion"))]
-"""Agendar, reprogramar y cancelar mandan invitaciones por correo: cuentan en el límite diario de invitaciones de la empresa,
-con su propio contador (revisión 12-12-2026 #17). El de solicitudes de plan (3) no alcanza: agendar, las 3 reprogramaciones que
-se permiten y cancelar ya son 5."""
+_CAMBIAR_REUNION = [*_DEL_CLIENTE, Depends(exigir_tasa("tasa_reuniones_por_dia"))]
+"""Agendar, reprogramar y cancelar mandan invitaciones por correo: tienen su propio límite diario por empresa (6; revisión
+12-12-2026 #17 y tercera vuelta). El de solicitudes de plan (3) no alcanza: agendar, las 3 reprogramaciones que se permiten y
+cancelar ya son 5; el de invitaciones del equipo (20) dejaba mandar 20 correos de reunión al día."""
 _DEL_FUNDADOR = dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR)
 
 

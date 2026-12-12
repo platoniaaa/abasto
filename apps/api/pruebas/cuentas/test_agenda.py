@@ -1,6 +1,8 @@
 """Agenda propia de la reunión de puesta en marcha (01 RF-PLAT-074; decisión del fundador del 20-11-2026)."""
 
 import asyncio
+import inspect
+import uuid
 from typing import Any
 
 import psycopg
@@ -128,7 +130,7 @@ def test_agendar_choque_aislamiento_y_cancelacion(cuentas: Any) -> None:
 
 
 @pytest.mark.bd
-def test_permisos_plazo_tope_y_recordatorio(cuentas: Any) -> None:
+def test_permisos_plazo_tope_y_recordatorio(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     fundador = cuentas.persona("fundador.agenda2@abasto.test", "Fundador", super_admin=True)
     ana = cuentas.persona("ana.agenda2@abasto.test", "Ana")
     compradora = cuentas.persona("compra.agenda2@abasto.test", "Compradora")
@@ -176,7 +178,11 @@ def test_permisos_plazo_tope_y_recordatorio(cuentas: Any) -> None:
     r = reprogramar(libres[-6])
     assert r.status_code == 409 and r.json()["error"]["codigo"] == "LIMITE_DE_CAMBIOS"
 
-    # Dentro de las 12 horas: fuera de plazo.
+    # Dentro de las 12 horas: fuera de plazo. Ya van 6 cambios hoy (también los rechazados), el cupo diario de la reunión
+    # (tercera vuelta, #17): esta parte mide el plazo, con un contador nuevo.
+    from abasto_api.autenticacion.tasa import LimitadorTasa  # noqa: PLC0415
+
+    monkeypatch.setattr(cuentas.cliente.app.state, "limitador", LimitadorTasa())
     cuentas.ejecutar(
         "UPDATE abasto.reunion SET secuencia = 0, inicia_en = now() + interval '5 hours', "
         "termina_en = now() + interval '6 hours', "
@@ -254,4 +260,30 @@ def test_cambiar_la_reunion_tiene_limite_de_tasa(cuentas: Any) -> None:
     }
     assert len(dependencias) == 3
     for llamadas in dependencias.values():
-        assert any(getattr(c, "__qualname__", "").startswith("exigir_tasa") for c in llamadas)
+        claves = [
+            inspect.getclosurevars(c).nonlocals.get("clave")
+            for c in llamadas
+            if getattr(c, "__qualname__", "").startswith("exigir_tasa")
+        ]
+        # Tercera vuelta (#17): su propia clave, no la de invitaciones del equipo.
+        assert claves == ["tasa_reuniones_por_dia"]
+
+
+@pytest.mark.bd
+def test_la_reunion_tiene_su_propio_cupo_diario(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tercera vuelta (#17): el séptimo cambio del día responde 429, y el cupo de invitaciones del equipo no se toca."""
+    from abasto_api.autenticacion.tasa import LimitadorTasa  # noqa: PLC0415
+
+    limitador = LimitadorTasa()
+    monkeypatch.setattr(cuentas.cliente.app.state, "limitador", limitador)
+    ana = cuentas.persona("ana.cupo@abasto.test", "Ana")
+    a = cuentas.empresa(ana, "Ferretería Cupo", plan="prueba")
+    estados = [
+        cuentas.cliente.post(
+            f"/api/v1/reunion_puesta_en_marcha/{uuid.uuid4()}/cancelar", headers={**cuentas.cabeceras(ana, a), "If-Match": '"1"'}
+        ).status_code
+        for _ in range(7)
+    ]
+    assert 429 not in estados[:6] and estados[6] == 429, estados
+    contadas = {clave for clave, _ in limitador._instantes}  # noqa: SLF001
+    assert "tasa_reuniones_por_dia" in contadas and "tasa_invitaciones_por_dia" not in contadas
