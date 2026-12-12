@@ -558,6 +558,11 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
             if (sesion) persona = { id: sesion.user.id, correo: sesion.user.email };
           }
           if (persona) await sumarIntentoFallido(persona.id, persona.correo);
+        } else if (ctx.path === RUTA_ACTIVAR_SEGUNDA_CLAVE && typeof devuelto === "object" && devuelto !== null) {
+          // Cuarta vuelta (T44): la contraseña correcta al activar limpia los intentos, como en el cambio de contraseña. El plugin
+          // responde sin `user`, así que la persona sale de la sesión.
+          const sesion = await getSessionFromCtx(ctx);
+          if (sesion) await limpiarIntentos(dependencias.pool, sesion.user.id);
         } else if (typeof devuelto === "object" && devuelto !== null && "user" in devuelto) {
           await limpiarIntentos(dependencias.pool, (devuelto as { user: { id: string } }).user.id);
           if (ctx.path === RUTA_CAMBIO_CONTRASENA) {
