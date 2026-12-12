@@ -655,7 +655,18 @@ def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None, tipo: 
         for numero, hoja in enumerate(visibles):
             ruta = str(getattr(hoja, "_worksheet_path", ""))
             revisar_hoja_xml(contenido, ruta, tipo)
-            filas = filas_acotadas(hoja, tipo, cuenta)
+            try:
+                filas = filas_acotadas(hoja, tipo, cuenta)
+            except ArchivoInvalido:
+                raise
+            except ValueError:
+                # openpyxl hace int() de cada número: uno de más de 4.300 dígitos lanza ValueError y daba un error 500
+                # (cuarta vuelta, T61). Es un archivo que no se puede leer, no una falla de Abasto.
+                raise ArchivoInvalido(
+                    "TIPO_ARCHIVO_NO_PERMITIDO",
+                    f"La hoja «{hoja.title}» trae un número que no se puede leer (más de 4.300 cifras). "
+                    "Corrígelo y súbelo de nuevo.",
+                ) from None
             rangos_hoja = _combinadas_del_xml(contenido, ruta)
             desde_cero = ((f0 - 1, c0 - 1, f1 - 1, c1 - 1) for f0, c0, f1, c1 in rangos_hoja)
             try:  # lo que escriben los rangos tiene tope (revisión #11); lo que alargan también suma a las celdas

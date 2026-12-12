@@ -3,6 +3,7 @@
 import io
 import time
 import tracemalloc
+import zipfile
 
 import pytest
 from openpyxl import Workbook
@@ -347,3 +348,28 @@ def test_una_celda_de_u_fdfa_no_congela_la_lectura() -> None:
     analisis = lector.analizar("productos", contenido, "p.csv")
     assert time.perf_counter() - inicio < 2
     assert len(analisis.lectura.filas) == 1
+
+
+def test_un_numero_de_mas_de_4300_cifras_es_un_archivo_invalido_y_no_un_500() -> None:
+    """Cuarta vuelta (T61): openpyxl hace int() del número y lanzaba ValueError, que la API respondía con 500."""
+    import openpyxl  # noqa: PLC0415
+
+    libro = openpyxl.Workbook()
+    hoja = libro.active
+    assert hoja is not None
+    hoja.append(["Código producto", "Descripción", "Costo unitario"])
+    hoja.append(["P1", "Uno", 1234567])
+    salida = io.BytesIO()
+    libro.save(salida)
+    origen = zipfile.ZipFile(io.BytesIO(salida.getvalue()))
+    nuevo = io.BytesIO()
+    with zipfile.ZipFile(nuevo, "w", zipfile.ZIP_DEFLATED) as destino:
+        for parte in origen.infolist():
+            datos = origen.read(parte.filename)
+            if parte.filename == "xl/worksheets/sheet1.xml":
+                datos = datos.replace(b"<v>1234567</v>", b"<v>" + b"9" * 5_000 + b"</v>")
+            destino.writestr(parte.filename, datos)
+    with pytest.raises(lector.ArchivoInvalido) as error:
+        lector.analizar("productos", nuevo.getvalue(), "p.xlsx")
+    assert error.value.codigo == "TIPO_ARCHIVO_NO_PERMITIDO"
+    assert "4.300" in str(error.value)
