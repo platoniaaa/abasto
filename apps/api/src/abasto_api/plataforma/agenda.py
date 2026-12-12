@@ -279,7 +279,7 @@ async def invitado_al_dia(sesion: AsyncSession, reunion_id: UUID, administradore
     fila = (await sesion.execute(_REUNION, {"id": reunion_id})).mappings().first()
     if fila is not None:
         personas = (await sesion.execute(_USUARIOS, {"ids": list(administradores)})).all()
-        await _cambiar_invitado(sesion, fila, personas, None)
+        await _cambiar_invitado(sesion, dict(fila), personas, None)
 
 
 async def agendar(
