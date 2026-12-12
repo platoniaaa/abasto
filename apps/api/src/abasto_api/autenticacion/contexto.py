@@ -357,14 +357,21 @@ ROL_CON_SEGUNDO_FACTOR: Final = "administrador"
 """El rol que, con la 2FA obligatoria, necesita `mfa` en el token (00 §9; 06 RF-SEG-011; 07 RF-API-002.CA5)."""
 
 
-def _exigir_segundo_factor(solicitud: Request, mfa: bool) -> None:
-    """403 `SEGUNDO_FACTOR_REQUERIDO` si la 2FA es obligatoria (`ABASTO_2FA_OBLIGATORIA`) y la sesión no verificó el código.
+def segundo_factor_exigible(solicitud: Request, activo: bool) -> bool:
+    """Si esta sesión debe traer el código de la segunda clave: cuando la 2FA es obligatoria (`ABASTO_2FA_OBLIGATORIA`) o cuando
+    la persona la activó en su cuenta. Lo segundo cierra el ingreso con Google o Microsoft, que el plugin de Better Auth no
+    detiene (revisión 12-12-2026 #12): quien activó la segunda clave la pone también al entrar con Google."""
+    config = getattr(solicitud.app.state, "config", None)
+    return bool(getattr(config, "segunda_clave_obligatoria", False)) or activo
+
+
+def _exigir_segundo_factor(solicitud: Request, mfa: bool, activo: bool = False) -> None:
+    """403 `SEGUNDO_FACTOR_REQUERIDO` si la segunda clave es exigible (`segundo_factor_exigible`) y la sesión no trae el código.
 
     Defensa en profundidad: la web ya no deja pasar sin la segunda clave, pero un token sin `mfa` no abre el panel ni las rutas
     de un Administrador aunque llegue directo a la API.
     """
-    config = getattr(solicitud.app.state, "config", None)
-    if getattr(config, "segunda_clave_obligatoria", False) and not mfa:
+    if segundo_factor_exigible(solicitud, activo) and not mfa:
         raise ErrorAbasto(CodigoError.SEGUNDO_FACTOR_REQUERIDO)
 
 
@@ -378,13 +385,12 @@ _ADMINISTRA_ALGUNA = text(
 
 
 async def _exigir_segundo_factor_en_mutacion_de_usuario(
-    solicitud: Request, motor: AsyncEngine, contexto: ContextoC7, es_super_admin: bool, mfa: bool
+    solicitud: Request, motor: AsyncEngine, contexto: ContextoC7, es_super_admin: bool, mfa: bool, activo: bool = False
 ) -> None:
     """Revisión de seguridad A6: las rutas de usuario o de sesión no tienen empresa, pero quien administra alguna (o la
     plataforma) no cambia su perfil, su empresa activa ni elimina su cuenta con una sesión sin la segunda clave (por ejemplo, un
     ingreso con Google, que el plugin de Better Auth no detiene). Solo con la 2FA obligatoria y en métodos que escriben."""
-    config = getattr(solicitud.app.state, "config", None)
-    if not getattr(config, "segunda_clave_obligatoria", False) or mfa:
+    if not segundo_factor_exigible(solicitud, activo) or mfa:
         return
     if solicitud.method in ("GET", "HEAD", "OPTIONS") or solicitud.url.path in RUTAS_DE_USUARIO_SIN_SEGUNDO_FACTOR:
         return
@@ -448,7 +454,7 @@ async def _resolver(
                 mensaje="No tienes permiso para ver esta página.",
                 detalle={"accion": _AccionPlataforma},
             )
-        _exigir_segundo_factor(solicitud, mfa)
+        _exigir_segundo_factor(solicitud, mfa, segundo_factor_activo)
         contexto = _contexto_c7(
             empresa_id=None,
             usuario_id=usuario_id,
@@ -459,7 +465,7 @@ async def _resolver(
         )
     elif ambito == "empresa" and lectura.es_super_admin and solicitud.headers.get(soporte.CABECERA):
         # Modo soporte (B2; 01 RF-ADM-041; 07 RF-API-002.CA3): empresa y alcance salen del acceso autorizado, no del token.
-        _exigir_segundo_factor(solicitud, mfa)
+        _exigir_segundo_factor(solicitud, mfa, segundo_factor_activo)
         acceso = await soporte.resolver(
             motor,
             _contexto_c7(
@@ -489,8 +495,8 @@ async def _resolver(
             )
         _verificar_estado(lectura, admitir)
         assert lectura.membresia_id is not None and lectura.rol is not None
-        if lectura.rol == ROL_CON_SEGUNDO_FACTOR:
-            _exigir_segundo_factor(solicitud, mfa)
+        if lectura.rol == ROL_CON_SEGUNDO_FACTOR or segundo_factor_activo:  # quien la activó, la pone (revisión #12)
+            _exigir_segundo_factor(solicitud, mfa, segundo_factor_activo)
         sucursales: Literal["todas"] | tuple[UUID, ...] = TODAS
         if lectura.rol == ROL_RESOLUCION_MEMBRESIA:
             sucursales = await _sucursales_del_encargado(
@@ -510,7 +516,9 @@ async def _resolver(
         contexto = _contexto_c7(
             empresa_id=None, usuario_id=usuario_id, rol=RolContexto.USUARIO, sucursal_ids=TODAS, actor_tipo=actor
         )
-        await _exigir_segundo_factor_en_mutacion_de_usuario(solicitud, motor, contexto, lectura.es_super_admin, mfa)
+        await _exigir_segundo_factor_en_mutacion_de_usuario(
+            solicitud, motor, contexto, lectura.es_super_admin, mfa, segundo_factor_activo
+        )
         if ambito == "sesion" and lectura.membresia_estado == "activa":
             membresia_id, empresa_estado, programada = (
                 lectura.membresia_id,

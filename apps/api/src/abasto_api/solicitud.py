@@ -72,6 +72,28 @@ def _registrar_peticion(scope: Scope, estado: int, inicio: float, solicitud_id: 
     )
 
 
+ENCABEZADOS_SEGURIDAD: dict[str, str] = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "X-Frame-Options": "DENY",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+"""Encabezados de seguridad de cada respuesta de la API (punto 18 de la lista de seguridad del 12-12-2026). La API solo responde
+JSON y archivos: nadie la debe mostrar en un marco ni adivinar el tipo de lo que manda."""
+CSP_API = "default-src 'none'; frame-ancestors 'none'"
+_SIN_CSP = ("/docs", "/redoc")
+"""La documentación de FastAPI (solo existe en local) carga sus scripts; el resto de la API no carga nada."""
+
+
+def poner_encabezados_seguridad(mensaje: Message, ruta: str) -> None:
+    cabeceras = MutableHeaders(scope=mensaje)
+    for clave, valor in ENCABEZADOS_SEGURIDAD.items():
+        cabeceras.setdefault(clave, valor)
+    if not ruta.startswith(_SIN_CSP):
+        cabeceras.setdefault("Content-Security-Policy", CSP_API)
+
+
 class MiddlewareSolicitud:
     """Middleware ASGI del id de solicitud: usa `X-Abasto-Solicitud` si es un UUID válido (si no, genera uno).
 
@@ -105,6 +127,7 @@ class MiddlewareSolicitud:
             if mensaje["type"] == "http.response.start":
                 estado = mensaje["status"]
                 MutableHeaders(scope=mensaje)[CABECERA_SOLICITUD] = solicitud_id
+                poner_encabezados_seguridad(mensaje, str(scope.get("path", "")))
             await send(mensaje)
 
         try:
