@@ -76,7 +76,7 @@ from abasto_api.rutas import (
     ver,
 )
 from abasto_api.rutas.plataforma import enrutador_de_plataforma
-from abasto_api.solicitud import MiddlewareSolicitud
+from abasto_api.solicitud import RUTA_DOCUMENTACION, MiddlewareSolicitud
 from abasto_api.trabajador import concurrencia_en_proceso, crear_app_procrastinate, servir_trabajador
 from abasto_api.trabajos.encolado import EncoladorProcrastinate, configurar_encolador, crear_cola_de_encolado
 
@@ -264,9 +264,9 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
         version=config.version,
         lifespan=ciclo_de_vida,
         openapi_url=None if sin_contrato else f"{PREFIJO_API}/openapi.json",
-        docs_url=None if sin_contrato else f"{PREFIJO_API}/docs",
+        docs_url=None if sin_contrato else RUTA_DOCUMENTACION,
         redoc_url=None,
-        swagger_ui_oauth2_redirect_url=None if sin_contrato else f"{PREFIJO_API}/docs/oauth2-redirect",
+        swagger_ui_oauth2_redirect_url=None if sin_contrato else f"{RUTA_DOCUMENTACION}/oauth2-redirect",
     )
     app.state.config = config
     app.state.claves = claves_iniciales

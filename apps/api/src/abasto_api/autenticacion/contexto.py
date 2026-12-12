@@ -389,12 +389,15 @@ async def _exigir_segundo_factor_en_mutacion_de_usuario(
 ) -> None:
     """Revisión de seguridad A6: las rutas de usuario o de sesión no tienen empresa, pero quien administra alguna (o la
     plataforma) no cambia su perfil, su empresa activa ni elimina su cuenta con una sesión sin la segunda clave (por ejemplo, un
-    ingreso con Google, que el plugin de Better Auth no detiene). Solo con la 2FA obligatoria y en métodos que escriben."""
+    ingreso con Google, que el plugin de Better Auth no detiene). Solo en métodos que escriben y si la segunda clave es exigible:
+    a quien la activó (`activo`) siempre; con la 2FA obligatoria, a quien administra alguna empresa o la plataforma."""
     if not segundo_factor_exigible(solicitud, activo) or mfa:
         return
     if solicitud.method in ("GET", "HEAD", "OPTIONS") or solicitud.url.path in RUTAS_DE_USUARIO_SIN_SEGUNDO_FACTOR:
         return
-    if not es_super_admin:
+    # Quien activó su segunda clave la pone siempre, sea cual sea su rol (revisión 12-12-2026 #7). La excepción de «no
+    # administra» es solo de la regla de 2FA obligatoria por rol.
+    if not es_super_admin and not activo:
         async with adaptador.sesion_de_empresa(motor, contexto) as sesion:
             administra = (await sesion.execute(_ADMINISTRA_ALGUNA, {"rol": ROL_CON_SEGUNDO_FACTOR})).scalar_one()
         if not administra:

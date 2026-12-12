@@ -82,8 +82,11 @@ ENCABEZADOS_SEGURIDAD: dict[str, str] = {
 """Encabezados de seguridad de cada respuesta de la API (punto 18 de la lista de seguridad del 12-12-2026). La API solo responde
 JSON y archivos: nadie la debe mostrar en un marco ni adivinar el tipo de lo que manda."""
 CSP_API = "default-src 'none'; frame-ancestors 'none'"
-_SIN_CSP = ("/docs", "/redoc")
-"""La documentación de FastAPI (solo existe en local) carga sus scripts; el resto de la API no carga nada."""
+RUTA_DOCUMENTACION = "/api/v1/docs"
+"""Donde `crear_app` publica la documentación de FastAPI (solo en local)."""
+_SIN_CSP = (RUTA_DOCUMENTACION,)
+"""La documentación carga sus scripts; el resto de la API no carga nada. Antes decía `/docs` y la documentación real, en
+`/api/v1/docs`, quedaba con `default-src 'none'` y en blanco (revisión 12-12-2026 #20)."""
 
 
 def poner_encabezados_seguridad(mensaje: Message, ruta: str) -> None:

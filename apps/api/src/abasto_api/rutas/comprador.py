@@ -261,7 +261,9 @@ async def bandeja(solicitud: Request) -> Bandeja:
 @enrutador.post(
     "/abastin/revision",
     response_model=RevisionSalida,
-    dependencies=[*_EDITAR, Depends(exigir_tasa("tasa_recalculo_por_hora"))],  # corre el cálculo: mismo límite que /calculos
+    # Corre el cálculo: mismo límite que /calculos, con su propio contador para no gastar los cálculos que la web lanza sola
+    # al terminar una carga (revisión 12-12-2026 #19).
+    dependencies=[*_EDITAR, Depends(exigir_tasa("tasa_recalculo_por_hora", ambito="revision"))],
 )
 async def revisar_ahora(solicitud: Request) -> RevisionSalida:
     """«Revisar ahora»: la misma revisión del trabajador, con los datos vigentes (05 RF-ABA-140.CA4)."""
