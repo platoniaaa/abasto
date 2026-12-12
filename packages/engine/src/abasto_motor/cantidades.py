@@ -11,7 +11,8 @@ Redondeo (RF-MOT-101), con u = 0 (crítico, F-A o cantidad de una persona), 0,25
     q_compra = q / f
 
 Monto mínimo (RF-MOT-105): completa con candidatos A o B regulares por cobertura, con tope DD × (L + 2R) − IP − q,
-solo si adelantar cuesta menos que el flete. Ciclo mínimo (RF-MOT-106): R_mín = H_año × M / C_anual.
+solo si adelantar cuesta menos que el flete. Si no se alcanza, ESPERAR_MONTO_MINIMO solo si toda obligada cumple
+IP ≥ DD × (E + R + L), sin contar su q. Ciclo mínimo (RF-MOT-106): R_mín = H_año × M / C_anual.
 
 Compra por escalón de la central (RF-MOT-113): IP_esc = la red entera; S*_esc = nivel(PI_esc) con DD_red y σ_red.
 """
@@ -210,7 +211,8 @@ def relleno_monto_minimo(
             rellenos = tuple((x.clave, d) for x, d in propuestos)
             return MontoMinimo(RELLENO_MONTO_MINIMO, v, minimo, 0.0, costo, flete, rellenos)
         return MontoMinimo(None, v, minimo, 0.0, costo, flete, (), conviene_flete=True)
-    cubiertas = all(x.ip + x.q >= x.dd * (x.espera + x.revision + x.plazo) - 1e-9 for x in obligadas)
+    # Esperar es no pedir q: lo que ya hay (IP) debe durar hasta que llegue el pedido siguiente (o2 + L).
+    cubiertas = all(x.ip >= x.dd * (x.espera + x.revision + x.plazo) - 1e-9 for x in obligadas)
     resultado = ESPERAR_MONTO_MINIMO if cubiertas else MONTO_MINIMO_NO_ALCANZADO
     return MontoMinimo(resultado, v, minimo, minimo - v, 0.0, flete, ())
 

@@ -51,6 +51,17 @@ def test_gd40_variante_y_gd59_esperar_o_no_alcanza() -> None:
     assert (r.resultado, r.faltante) == (MONTO_MINIMO_NO_ALCANZADO, 100000)
 
 
+@pytest.mark.criterio("RF-MOT-105.CA3")
+def test_esperar_mira_solo_lo_que_ya_hay() -> None:
+    # Sin stock, IP 0 + q 48 ≥ DD × (E + R + L) = 40, pero si se espera esa q no se pide: no alcanza.
+    sin_stock = LineaProveedor("o", "O", 48, 2500, 0, 48, 4, 5, 5, 0, 1, 1, False)
+    r = relleno_monto_minimo([sin_stock], 200000, 15000)
+    assert (r.resultado, r.faltante) == (MONTO_MINIMO_NO_ALCANZADO, 80000)
+    alcanza = replace(sin_stock, q=8, ip=40)  # lo que ya hay dura hasta que llega el pedido siguiente
+    assert relleno_monto_minimo([alcanza], 200000, 15000).resultado == ESPERAR_MONTO_MINIMO
+    assert relleno_monto_minimo([alcanza, sin_stock], 200000, 15000).resultado == MONTO_MINIMO_NO_ALCANZADO
+
+
 @pytest.mark.criterio("RF-MOT-105.CA4")
 def test_gd69_vida_util_corta() -> None:
     candidato = replace(CANDIDATO, n_vida=8)
