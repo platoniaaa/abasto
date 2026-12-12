@@ -175,6 +175,25 @@ Cada una cambia algo que ya funciona, o borra datos en producción. Te las dejo 
 10. **Lectura más lenta:** la planilla ERP de prueba (40.000 filas × 30 columnas) pasó de 48 s a 63 s por las cuentas de memoria.
     Si molesta, se puede contar menos fino (y ahorrar menos memoria).
 
+Cuarta vuelta (12-12-2026), también para que elijas:
+
+11. **Tope de memoria del proceso que lee planillas** (`ABASTO_LECTURA_MEMORIA_MB`, 200 MB). Desde `bdcf9ca9` cada planilla se lee
+    en un proceso aparte, con ese tope, `ABASTO_LECTURA_CPU_S` (180 s de CPU) y `ABASTO_LECTURA_PARED_S` (600 s de reloj). En Render
+    Free (512 MB) la API usa ~220 MB y el hijo hasta 200 MB más: cabe uno a la vez (es lo que hace el turno `cargas`). Hay que
+    confirmarlo con una planilla grande real en Render y, si una legítima se rechaza, subir el tope con cuidado.
+12. **La conexión a la base mientras se espera el turno** (T2): una carga en dos pasos espera el turno `cargas` con la
+    transacción abierta. Con el hijo, la espera es más larga si otra planilla se está leyendo. Cambiarlo toca cómo se encolan.
+13. **`filas_leidas` de las ventas mensuales** (`17145cdd`): ahora cuenta las filas del archivo (2.500 productos × 12 meses son
+    30.000), no los días repartidos (912.500). Es lo que la persona ve en su planilla; si prefieres los días, es un cambio chico.
+14. **Un solo turno de descarga por proceso** (`7963856a`): las fuentes por URL bajan de a una, con 120 s en total cada una. Una
+    empresa con una fuente lenta hace esperar a las demás, hasta ese plazo.
+15. **El cupo diario de la reunión cuenta también los rechazos** (T43): un 409 o un 422 gasta uno de los 6 del día. Cobrar solo
+    cuando el cambio se hace toca el orden de las validaciones.
+16. **Regenerar los códigos de respaldo** (T48): ya no existe (salió en la tercera vuelta). Si quieres ofrecerlo, tiene que pedir
+    el código y sumar al bloqueo.
+17. **El conector de carpeta** (T54) mira el tamaño al listar y lee después, sin tope. Hoy no se puede usar en producción (la
+    carpeta está en el servidor); si algún día se habilita, hay que leer con tope y una sola vez.
+
 ## 5. Lista paso a paso para tus cuentas
 
 **GitHub**
@@ -260,6 +279,15 @@ Todo está en la rama `claude/seguridad-maxima-073717`, **sin subir** a GitHub. 
 | G | **Tercera vuelta.** La reunión tiene su propio límite (`tasa_reuniones_por_dia`, 6 por empresa) y la consulta de invitaciones el suyo (`tasa_consulta_invitacion_por_minuto`, 20 por IP); migración de datos `c4e6a8b0d2f1` | `22700d5d`, `cc9f05e1` |
 | I | **Tercera vuelta.** Reprogramar o cancelar la reunión vuelve a elegir un Administrador vigente: quien dejó la empresa ya no recibe el cambio | `90cf8829` |
 | K | **Tercera vuelta.** El vencimiento de un acceso de soporte queda en la auditoría | `9bf0862b` |
+| C | **Cuarta vuelta.** Cada planilla (xlsx, xls, csv) se lee en un proceso aparte (`python -I`, intérprete nuevo, sin las claves del ambiente) con tope de memoria, CPU y tiempo. Si un archivo hostil lo mata, la persona ve «el archivo es demasiado pesado» y la API sigue respondiendo (prueba con un `styles.xml` de 48 KB que inflaba 600.000 estilos). El resultado vuelve por un desempaque que solo acepta las clases del lector | `bdcf9ca9` |
+| B, D | **Cuarta vuelta.** El hijo lee de disco: las partes de una carga se escriben de a una a un temporal, y las descargas por URL también (van de a una por proceso, con 120 s en total; varias `/probar` en paralelo ya no suman memoria). Un CSV de más de 15 MB se rechaza al crear la carga | `15c5fa2c`, `7963856a` |
+| C | **Cuarta vuelta.** Ventas mensuales: 2.500 productos × 12 meses quedan como 30.000 filas y se reparten en días recién al guardar, por lotes de 20.000 (antes +290 MB, ahora +31 MB) | `17145cdd` |
+| C | **Cuarta vuelta.** `.xls`: 3 millones de CONTINUE vacíos ya no suman 232 MB (cuentan en el peso de la tabla de textos y no se copian al saltar). Un texto de 200.000 «ﷺ» ya no congela la API al normalizarlo (se mira el comienzo de cada celda). Un número de más de 4.300 cifras es un archivo inválido, no un error 500 | `3b0467ba`, `de868a9a`, `0a5a67c7` |
+| A | **Cuarta vuelta.** Los códigos errados de la segunda clave suman al bloqueo de la cuenta también con una sesión que ya escribió el código (antes, con una cookie robada, 3 intentos cada 10 s por IP sin tope real); bloqueada, el código no se compara. Activar la segunda clave con la contraseña correcta limpia los intentos | `940c7434`, `271b82cd` |
+| J | **Cuarta vuelta.** El aviso de una acción lleva `Secure` en producción y se ve una vez (el proxy lo borra al mostrarlo). «Corregir mi correo» es una acción: `/registro?corregir=1` ya no muestra por una hora el nombre y el correo de quien se registró antes en el mismo computador | `88009ee2` |
+| B | **Cuarta vuelta.** El Comprador no ve ni descarta las cargas de proveedores del Administrador; la lista de archivos sin terminar muestra primero los que más pesan (corta en 50 y el tope suma todos) y dice cuándo cambió cada uno | `3c5008f1`, `d83e16c6` |
+| I | **Cuarta vuelta.** El recordatorio de 24 h va a un Administrador vigente, y al cambiar el invitado cambia también el nombre del correo y del .ics | `7b505e8f`, `00d0244b` |
+| K | **Cuarta vuelta.** El vencimiento de un acceso de soporte queda a nombre del sistema y con la hora del plazo, no a nombre del Administrador que dio un acceso nuevo | `5867dd58` |
 
 **Cómo se probó (segunda vuelta, 12-12-2026).** La primera versión de esta sección decía «`mypy` limpio» y no lo estaba (un
 `type: ignore` sobraba), y no se habían corrido las pruebas con base de datos. Ahora sí, contra el clúster local compartido:
