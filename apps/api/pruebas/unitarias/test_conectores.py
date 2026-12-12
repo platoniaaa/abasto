@@ -247,6 +247,48 @@ def test_el_cliente_real_no_se_conecta_si_el_nombre_resuelve_a_la_red_interna() 
     correr(probar())
 
 
+def test_el_cliente_real_corta_una_respuesta_gigante_sin_tenerla_entera_en_memoria(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Revisión 12-12-2026 #6: el tope se mira mientras se lee (ya descomprimido), no después de bajar todo."""
+    import gzip
+
+    from abasto_api.conectores import http as conector_http
+
+    monkeypatch.setattr(conector_http, "RESPUESTA_MAX_BYTES", 1000)
+    leidos: list[int] = []
+
+    class Gigante(httpx.AsyncByteStream):
+        async def __aiter__(self):  # type: ignore[no-untyped-def,override]
+            for _ in range(10_000):  # 10.000 trozos de 1 KB: nunca debería llegar al final
+                leidos.append(1)
+                yield b"x" * 1024
+
+    bomba = gzip.compress(b"\0" * 200_000)
+
+    def responder(pedido: httpx.Request) -> httpx.Response:
+        if pedido.url.path == "/declarado.csv":
+            return httpx.Response(200, headers={"content-length": "5000"}, content=b"y" * 5000)
+        if pedido.url.path == "/bomba.csv":
+            return httpx.Response(200, headers={"content-encoding": "gzip"}, content=bomba)
+        if pedido.url.path == "/chico.csv":
+            return httpx.Response(200, content=b"codigo;stock\nP-1;3\n")
+        return httpx.Response(200, stream=Gigante())
+
+    async def publico(_host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    async def probar() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(responder)) as cliente:
+            real = ClienteHttpx(cliente, publico)
+            for ruta in ("/sin_largo.csv", "/declarado.csv", "/bomba.csv"):
+                with pytest.raises(ErrorConector, match="demasiado grande"):
+                    await real.pedir("GET", f"https://exportaciones.cliente.cl{ruta}")
+            assert len(leidos) < 10
+            r = await real.pedir("GET", "https://exportaciones.cliente.cl/chico.csv")
+            assert (r.estado, r.cuerpo) == (200, b"codigo;stock\nP-1;3\n")
+
+    correr(probar())
+
+
 @pytest.mark.parametrize(
     "fuente",
     [

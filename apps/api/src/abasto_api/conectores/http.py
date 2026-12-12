@@ -136,6 +136,9 @@ def _es_publica(direccion: str) -> bool:
         return False
 
 
+_DEMASIADO_GRANDE = "La respuesta del sistema es demasiado grande."
+
+
 class ClienteHttpx:
     """El cliente real. Solo HTTPS al puerto 443 de un servidor público; sin redirecciones; tope de tamaño de la respuesta.
 
@@ -162,16 +165,26 @@ class ClienteHttpx:
             raise ErrorConector(_NO_PUBLICA)
         ip = direcciones[0].split("%", 1)[0]
         fija = urlunsplit(urlsplit(url)._replace(netloc=f"[{ip}]" if ":" in ip else ip))
-        r = await self._cliente.request(
+        # Por partes (revisión 12-12-2026 #6): se corta apenas lo leído, ya descomprimido, pasa el tope. Antes se bajaba y se
+        # descomprimía todo y recién después se miraba el tamaño: 10 MB en gzip de ceros eran 10 GB en la memoria de la API.
+        async with self._cliente.stream(
             metodo,
             fija,
             params=dict(params or {}),
             headers={**dict(encabezados or {}), "Host": host},
             extensions={"sni_hostname": host},
-        )
-        if len(r.content) > RESPUESTA_MAX_BYTES:
-            raise ErrorConector("La respuesta del sistema es demasiado grande.")
-        return Respuesta(r.status_code, r.content, dict(r.headers))
+        ) as r:
+            declarado = r.headers.get("content-length", "")
+            if declarado.isdigit() and int(declarado) > RESPUESTA_MAX_BYTES:
+                raise ErrorConector(_DEMASIADO_GRANDE)
+            partes: list[bytes] = []
+            leidos = 0
+            async for trozo in r.aiter_bytes():
+                leidos += len(trozo)
+                if leidos > RESPUESTA_MAX_BYTES:
+                    raise ErrorConector(_DEMASIADO_GRANDE)
+                partes.append(trozo)
+            return Respuesta(r.status_code, b"".join(partes), dict(r.headers))
 
 
 @dataclass
