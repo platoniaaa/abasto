@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cuerpoDeProducto, textoDeError, valoresDe, valoresDeProducto } from "./catalogo";
+import { cuerpoDeProducto, type Producto, textoDeError, valoresDe, valoresDeProducto } from "./catalogo";
 
 const formulario = (campos: [string, string][]) => {
   const datos = new FormData();
@@ -49,6 +49,39 @@ describe("cuerpoDeProducto", () => {
     expect(cuerpo).not.toHaveProperty("proveedor_id");
     expect(cuerpo).not.toHaveProperty("moq");
     expect(cuerpo).not.toHaveProperty("unidad_compra");
+  });
+
+  it("guardar sin tocar los números los deja igual: un costo con 3 decimales no se multiplica por 1.000", () => {
+    // Un costo neto calculado como bruto / 1,19 queda con 3 decimales; un mínimo de 0,125 kg, igual.
+    const producto = {
+      descripcion: "Producto A",
+      costo_unitario_clp: 1260.504,
+      unidad_base: "kilo",
+      estado_ciclo_vida: "activo",
+      vida_util_dias_corridos: 1000,
+      es_critico: false,
+      es_fraccionable: true,
+      es_estacional_declarado: false,
+      proveedor_id: "pv1",
+      moq: 0.125,
+      multiplo: 1000.5,
+      factor: 1000,
+      unidad_compra: "saco",
+    } as Producto;
+    const valores = valoresDeProducto(producto);
+    expect(valores.costo_unitario_clp).toEqual(["1260,504"]);
+    expect(valores.moq).toEqual(["0,125"]);
+    const campos = Object.entries(valores).flatMap(([k, vs]) => vs.map((v): [string, string] => [k, v]));
+    // La persona solo marca «Es crítico» y aprieta Guardar.
+    const cuerpo = cuerpoDeProducto(formulario([...campos, ["es_critico", "on"]]), false);
+    expect(cuerpo).toMatchObject({ costo_unitario_clp: 1260.504, vida_util_dias_corridos: 1000, moq: 0.125, multiplo: 1000.5, factor: 1000, es_critico: true });
+  });
+
+  it("lee los números a la chilena: coma decimal y punto de miles", () => {
+    const cuerpo = (costo: string) => cuerpoDeProducto(formulario([["costo_unitario_clp", costo]]), false).costo_unitario_clp;
+    expect(cuerpo("1260,504")).toBe(1260.504);
+    expect(cuerpo("1.000")).toBe(1000);
+    expect(cuerpo("1.000,5")).toBe(1000.5);
   });
 
   it("al cambiar no manda el código y un dato obligatorio vacío va para que la API lo explique", () => {

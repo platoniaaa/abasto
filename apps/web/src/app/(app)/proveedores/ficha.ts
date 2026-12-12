@@ -125,6 +125,13 @@ export function numero(texto: string): number {
   return Number(texto.replace(/\$/g, "").replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
 }
 
+/** Un número de la API escrito en un campo para editarlo, como lo vuelve a leer `numero()`: coma decimal y sin punto de miles
+ * («1260,504»). Con `String(n)` saldría «1260.504», que `numero()` lee como 1.260.504: guardar sin tocarlo lo multiplicaría por
+ * 1.000. Hasta 4 decimales, los de `abasto.cantidad` y `abasto.monto_clp`. */
+export function numeroParaCampo(n: number | null | undefined): string {
+  return n === null || n === undefined ? "" : n.toLocaleString("es-CL", { useGrouping: false, maximumFractionDigits: 4 });
+}
+
 /** El cuerpo del PATCH desde el formulario de la ficha. Un texto vacío borra el dato; un número obligatorio vacío no se manda. */
 export function cuerpoDeFicha(datos: FormData): Record<string, unknown> {
   const cuerpo: Record<string, unknown> = {};
