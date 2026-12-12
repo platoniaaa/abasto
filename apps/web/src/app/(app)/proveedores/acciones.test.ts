@@ -37,6 +37,10 @@ describe("cambiarProducto", () => {
     expect(await cuerpoAlGuardar("1.000,5", "1260,504")).toEqual({ moq: 1000.5, multiplo: 1260.504 });
   });
 
+  it("con punto decimal, un mínimo fraccionado de 3 decimales no se multiplica por mil: «0.125» es 0,125", async () => {
+    expect(await cuerpoAlGuardar("0.125", "0.500")).toEqual({ moq: 0.125, multiplo: 0.5 });
+  });
+
   it("vacío vuelve al del proveedor", async () => {
     expect(await cuerpoAlGuardar("", "12")).toEqual({ moq: null, multiplo: 12 });
   });

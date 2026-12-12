@@ -107,7 +107,7 @@ export function cuerpoDeProducto(datos: FormData, nuevo: boolean): Record<string
 export function valoresDeProducto(p: Producto | null): Valores {
   if (p === null) return { unidad_base: ["unidad"], estado_ciclo_vida: ["activo"] };
   const v = (x: string | null | undefined) => (x === null || x === undefined ? [] : [x]);
-  // Los números, a la chilena («1260,504»): al guardar pasan por `numero()`, que lee el punto como separador de miles.
+  // Los números, a la chilena («1260,504»): al guardar pasan por `numero()`, que lee «100.125» como cien mil.
   const n = (x: number | null | undefined) => (x === null || x === undefined ? [] : [numeroParaCampo(x)]);
   const marca = (b: boolean) => (b ? ["on"] : []);
   return {

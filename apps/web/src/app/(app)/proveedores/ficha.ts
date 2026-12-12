@@ -120,14 +120,20 @@ const NUMEROS_OBLIGATORIOS = ["monto_minimo_clp", "moq_defecto", "multiplo_defec
 const NUMEROS_OPCIONALES = ["costo_pedir_clp", "cada_dias_habiles"] as const;
 const TEXTOS = ["nombre", "rut", "contacto_nombre", "contacto_telefono", "correo_pedidos", "whatsapp_pedidos", "portal_url"] as const;
 
+/** Los miles como se escriben en Chile: «1.000», «12.500», «1.000.000», con decimales tras la coma («1.000,5»). */
+const MILES_A_LA_CHILENA = /^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/;
+
+/** «12.500» o «12500» o «2,5»: punto de miles y coma decimal, como se escribe en Chile. El punto es de miles solo si el texto
+ * calza con los miles a la chilena; si no, un punto solo es decimal, como lo escribe quien usa punto decimal: «0.125» es 0,125
+ * (no 125) y «0.500» es 0,5. Lo que no se lee así («1.000.5», «abc») da NaN. */
 export function numero(texto: string): number {
-  // «12.500» o «12500» o «2,5»: punto de miles y coma decimal, como se escribe en Chile.
-  return Number(texto.replace(/\$/g, "").replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+  const limpio = texto.replace(/\$/g, "").replace(/\s/g, "");
+  return Number((MILES_A_LA_CHILENA.test(limpio) ? limpio.replace(/\./g, "") : limpio).replace(",", "."));
 }
 
 /** Un número de la API escrito en un campo para editarlo, como lo vuelve a leer `numero()`: coma decimal y sin punto de miles
- * («1260,504»). Con `String(n)` saldría «1260.504», que `numero()` lee como 1.260.504: guardar sin tocarlo lo multiplicaría por
- * 1.000. Hasta 4 decimales, los de `abasto.cantidad` y `abasto.monto_clp`. */
+ * («1260,504»). Con `String(n)` saldría, por ejemplo, «100.125», que `numero()` lee como 100.125 (cien mil ciento veinticinco):
+ * guardar sin tocarlo lo multiplicaría por 1.000. Hasta 4 decimales, los de `abasto.cantidad` y `abasto.monto_clp`. */
 export function numeroParaCampo(n: number | null | undefined): string {
   return n === null || n === undefined ? "" : n.toLocaleString("es-CL", { useGrouping: false, maximumFractionDigits: 4 });
 }
