@@ -217,6 +217,31 @@ def test_una_url_publica_pasa_la_revision() -> None:
     assert revisar_url_publica("https://exportaciones.cliente.cl:443/stock.csv") == "exportaciones.cliente.cl"
 
 
+class _SinLeer(httpx.AsyncBaseTransport):
+    """Como `httpx.MockTransport`, pero sin leer la respuesta antes de entregarla (como la red): `ClienteHttpx` lee lo crudo."""
+
+    def __init__(self, responder: Any) -> None:
+        self._responder = responder
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        respuesta: httpx.Response = self._responder(request)
+        if not isinstance(respuesta.stream, httpx.ByteStream):
+            return respuesta  # ya es un flujo propio de la prueba
+        crudo = b"".join([trozo async for trozo in respuesta.stream])  # sin descomprimir: `.content` ya viene descomprimido
+        return httpx.Response(respuesta.status_code, headers=respuesta.headers, stream=_EnTrozos(crudo))
+
+
+class _EnTrozos(httpx.AsyncByteStream):
+    """El cuerpo en trozos de 64 KiB, como lo entrega httpcore."""
+
+    def __init__(self, datos: bytes) -> None:
+        self._datos = datos
+
+    async def __aiter__(self):  # noqa: ANN204
+        for i in range(0, len(self._datos), 65_536):
+            yield self._datos[i : i + 65_536]
+
+
 def test_el_cliente_real_no_se_conecta_si_el_nombre_resuelve_a_la_red_interna() -> None:
     pedidos: list[httpx.Request] = []
 
@@ -231,7 +256,7 @@ def test_el_cliente_real_no_se_conecta_si_el_nombre_resuelve_a_la_red_interna() 
         return ["93.184.216.34"]
 
     async def probar() -> None:
-        async with httpx.AsyncClient(transport=httpx.MockTransport(responder)) as cliente:
+        async with httpx.AsyncClient(transport=_SinLeer(responder)) as cliente:
             with pytest.raises(ErrorConector, match="público"):
                 await ClienteHttpx(cliente, interno).pedir("GET", "https://exportaciones.cliente.cl/stock.csv")
             assert pedidos == []
@@ -277,7 +302,7 @@ def test_el_cliente_real_corta_una_respuesta_gigante_sin_tenerla_entera_en_memor
         return ["93.184.216.34"]
 
     async def probar() -> None:
-        async with httpx.AsyncClient(transport=httpx.MockTransport(responder)) as cliente:
+        async with httpx.AsyncClient(transport=_SinLeer(responder)) as cliente:
             real = ClienteHttpx(cliente, publico)
             for ruta in ("/sin_largo.csv", "/declarado.csv", "/bomba.csv"):
                 with pytest.raises(ErrorConector, match="demasiado grande"):
@@ -338,3 +363,49 @@ def test_el_cursor_de_ventas_no_pasa_la_venta_omitida_mas_antigua() -> None:
     sin_fecha = ResumenTipo("ventas", omitidas=1)
     sin_fecha.anotar_omitida(None)
     assert _ventas_hasta(sin_fecha, desde, hoy) == date(2026, 11, 2)  # la próxima vuelve a pedir desde `desde`
+
+
+def test_el_cliente_real_descomprime_con_tope_y_rechaza_gzip_encadenado(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Revisión 12-12-2026 #9: httpx descomprimía cada trozo entero y encadenaba `gzip, gzip`; ahora se descomprime aquí con
+    `max_length`, así una bomba no pide más memoria que el tope."""
+    import gzip
+    import tracemalloc
+
+    from abasto_api.conectores import http as conector_http
+
+    monkeypatch.setattr(conector_http, "RESPUESTA_MAX_BYTES", 100_000)
+    bomba = gzip.compress(b"\0" * 50_000_000)
+    doble = gzip.compress(gzip.compress(b"\0" * 1_000_000))
+    normal = gzip.compress(b"codigo;stock\nP-1;3\n")
+
+    def responder(pedido: httpx.Request) -> httpx.Response:
+        if pedido.url.path == "/bomba.csv":  # como flujo: con `content=` httpx la descomprimiría al armar la respuesta de prueba
+            return httpx.Response(200, headers={"content-encoding": "gzip"}, stream=_EnTrozos(bomba))
+        if pedido.url.path == "/doble.csv":
+            return httpx.Response(200, headers={"content-encoding": "gzip, gzip"}, content=doble)
+        if pedido.url.path == "/br.csv":
+            return httpx.Response(200, headers={"content-encoding": "br"}, content=b"???")
+        return httpx.Response(200, headers={"content-encoding": "gzip"}, content=normal)
+
+    async def publico(_host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    async def probar() -> None:
+        async with httpx.AsyncClient(transport=_SinLeer(responder)) as cliente:
+            real = ClienteHttpx(cliente, publico)
+            tracemalloc.start()
+            try:
+                with pytest.raises(ErrorConector, match="demasiado grande"):
+                    await real.pedir("GET", "https://exportaciones.cliente.cl/bomba.csv")
+                _, pico = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+            assert pico < 5_000_000  # la bomba son 50 MB descomprimidos: nunca se arman
+            for ruta in ("/doble.csv", "/br.csv"):
+                with pytest.raises(ErrorConector, match="solo gzip"):
+                    await real.pedir("GET", f"https://exportaciones.cliente.cl{ruta}")
+            r = await real.pedir("GET", "https://exportaciones.cliente.cl/normal.csv")
+            assert r.cuerpo == b"codigo;stock\nP-1;3\n"
+            assert "content-encoding" not in {k.lower() for k in r.encabezados}
+
+    correr(probar())

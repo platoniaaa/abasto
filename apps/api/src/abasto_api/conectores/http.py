@@ -10,6 +10,7 @@ import asyncio
 import ipaddress
 import json
 import socket
+import zlib
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -137,6 +138,46 @@ def _es_publica(direccion: str) -> bool:
 
 
 _DEMASIADO_GRANDE = "La respuesta del sistema es demasiado grande."
+_CODIFICACION = "La respuesta del sistema viene comprimida de una forma que Abasto no lee (solo gzip)."
+
+
+class _Acumulador:
+    """Junta la respuesta ya descomprimida y corta apenas pasa `RESPUESTA_MAX_BYTES` (revisión 12-12-2026 #9). Descomprime con
+    `max_length`: nunca pide más memoria que el tope, aunque unos KB en el cable sean GB descomprimidos."""
+
+    def __init__(self, codificacion: str) -> None:
+        codificacion = codificacion.strip().lower()
+        if codificacion in ("", "identity"):
+            self._zlib = None
+        elif codificacion in ("gzip", "x-gzip"):
+            self._zlib = zlib.decompressobj(zlib.MAX_WBITS | 16)
+        elif codificacion == "deflate":
+            self._zlib = zlib.decompressobj()
+        else:  # br, zstd o encadenadas («gzip, gzip»): cada capa multiplica la razón de compresión
+            raise ErrorConector(_CODIFICACION)
+        self.partes: list[bytes] = []
+        self._leidos = 0
+
+    def _sumar(self, trozo: bytes) -> None:
+        self._leidos += len(trozo)
+        if self._leidos > RESPUESTA_MAX_BYTES:
+            raise ErrorConector(_DEMASIADO_GRANDE)
+        if trozo:
+            self.partes.append(trozo)
+
+    def agregar(self, crudo: bytes) -> None:
+        if self._zlib is None:
+            self._sumar(crudo)
+            return
+        try:
+            while crudo and not self._zlib.eof:
+                self._sumar(self._zlib.decompress(crudo, RESPUESTA_MAX_BYTES - self._leidos + 1))
+                crudo = self._zlib.unconsumed_tail
+        except zlib.error:
+            raise ErrorConector(_CODIFICACION) from None
+
+    def cuerpo(self) -> bytes:
+        return b"".join(self.partes)
 
 
 class ClienteHttpx:
@@ -165,26 +206,29 @@ class ClienteHttpx:
             raise ErrorConector(_NO_PUBLICA)
         ip = direcciones[0].split("%", 1)[0]
         fija = urlunsplit(urlsplit(url)._replace(netloc=f"[{ip}]" if ":" in ip else ip))
-        # Por partes (revisión 12-12-2026 #6): se corta apenas lo leído, ya descomprimido, pasa el tope. Antes se bajaba y se
-        # descomprimía todo y recién después se miraba el tamaño: 10 MB en gzip de ceros eran 10 GB en la memoria de la API.
+        # Por partes (revisión 12-12-2026 #6 y #9): se lee lo crudo y se descomprime aquí con tope, así se corta apenas lo
+        # descomprimido pasa el máximo. httpx descomprime cada trozo entero y encadena capas: 600 bytes podían ser 300 MB.
         async with self._cliente.stream(
             metodo,
             fija,
             params=dict(params or {}),
-            headers={**dict(encabezados or {}), "Host": host},
+            # Solo gzip: la API lo descomprime por partes con tope (revisión #9). Nunca br, zstd ni capas encadenadas.
+            headers={**dict(encabezados or {}), "Host": host, "Accept-Encoding": "gzip"},
             extensions={"sni_hostname": host},
         ) as r:
             declarado = r.headers.get("content-length", "")
             if declarado.isdigit() and int(declarado) > RESPUESTA_MAX_BYTES:
                 raise ErrorConector(_DEMASIADO_GRANDE)
-            partes: list[bytes] = []
-            leidos = 0
-            async for trozo in r.aiter_bytes():
-                leidos += len(trozo)
-                if leidos > RESPUESTA_MAX_BYTES:
+            acumulado = _Acumulador(r.headers.get("content-encoding", ""))
+            crudos = 0
+            async for crudo in r.aiter_raw():
+                crudos += len(crudo)
+                if crudos > RESPUESTA_MAX_BYTES:
                     raise ErrorConector(_DEMASIADO_GRANDE)
-                partes.append(trozo)
-            return Respuesta(r.status_code, b"".join(partes), dict(r.headers))
+                acumulado.agregar(crudo)
+            # El cuerpo ya va descomprimido: sin `content-encoding`, nadie lo vuelve a descomprimir.
+            cabeceras = {k: v for k, v in r.headers.items() if k.lower() not in ("content-encoding", "content-length")}
+            return Respuesta(r.status_code, acumulado.cuerpo(), cabeceras)
 
 
 @dataclass
