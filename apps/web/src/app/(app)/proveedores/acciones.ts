@@ -7,8 +7,8 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
-import { type EstadoCatalogo, textoDeError, valoresDe } from "../productos/catalogo";
-import { cuerpoDeFicha } from "./ficha";
+import { ETIQUETAS, type EstadoCatalogo, textoDeError, valoresDe } from "../productos/catalogo";
+import { cuerpoDeFicha, numero } from "./ficha";
 
 type Resultado = { ok: true; datos?: unknown } | { ok: false; error: { mensaje: string; campos?: { mensaje: string }[] } };
 
@@ -31,11 +31,17 @@ export async function aceptarFrecuencia(proveedor: string, revision: number) {
 }
 
 export async function cambiarProducto(proveedor: string, producto: string, revision: number, datos: FormData) {
-  const leer = (campo: string) => {
+  // A la chilena, como los muestra la pantalla («1.000» es mil). Vacío vuelve al del proveedor. Lo que no se lee como número no se
+  // manda: daría NaN, que viaja como null y borraría el mínimo propio del producto.
+  const cuerpo: Record<string, unknown> = {};
+  for (const campo of ["moq", "multiplo"]) {
     const v = String(datos.get(campo) ?? "").trim();
-    return v === "" ? null : Number(v.replace(",", "."));
-  };
-  const cuerpo: Record<string, unknown> = { moq: leer("moq"), multiplo: leer("multiplo") };
+    const n = v === "" ? null : numero(v);
+    if (n !== null && !Number.isFinite(n)) {
+      redirect(`${ficha(proveedor)}?error=${encodeURIComponent(`${ETIQUETAS[campo]}: «${v}» no es un número. Escríbelo como 1.000 o 2,5.`)}`);
+    }
+    cuerpo[campo] = n;
+  }
   if (datos.get("es_principal") === "on") cuerpo.es_principal = true;
   const r = await llamarApi(`/api/v1/proveedores/${proveedor}/productos/${producto}`, { metodo: "PATCH", cuerpo, revision });
   volver(r, "Guardé el producto.", ficha(proveedor));
