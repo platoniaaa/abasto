@@ -61,9 +61,15 @@ class ValorInvalido(ValueError):  # noqa: N818 -- el nombre dice lo que pasó
     """El mensaje es el que ve la persona."""
 
 
+LARGO_NORMALIZADO: Final = 4096
+"""Letras de un texto que se normalizan. NFKD crece con el cuadrado del largo en algunos caracteres (U+FDFA se descompone
+en 18): una celda de 200.000 tardaba 6,6 s sin soltar el GIL (cuarta vuelta, 12-12-2026). Ningún código, encabezado ni
+nombre que se compare es tan largo."""
+
+
 def normalizar(texto: object) -> str:
-    """Minúsculas, sin tildes, solo letras y números (02 §3.4.2)."""
-    sin_tildes = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode()
+    """Minúsculas, sin tildes, solo letras y números (02 §3.4.2), de las primeras `LARGO_NORMALIZADO` letras."""
+    sin_tildes = unicodedata.normalize("NFKD", str(texto)[:LARGO_NORMALIZADO]).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]", "", sin_tildes.lower())
 
 

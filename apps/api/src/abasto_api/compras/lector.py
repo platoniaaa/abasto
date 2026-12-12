@@ -852,7 +852,8 @@ def proponer_columnas(
 def _es_total(fila: tuple[Any, ...], posicion_codigo: int | None) -> bool:
     """Una fila de totales: alguna celda de texto empieza con "total" y la del código está vacía o es esa misma palabra."""
     for posicion, celda in enumerate(fila):
-        if isinstance(celda, str) and normalizar(celda).startswith(_PALABRAS_TOTAL):
+        # Solo el comienzo: basta para ver si empieza con «total», y la celda entera podía tardar segundos (cuarta vuelta).
+        if isinstance(celda, str) and normalizar(_comienzo(celda)).startswith(_PALABRAS_TOTAL):
             codigo = fila[posicion_codigo] if posicion_codigo is not None and posicion_codigo < len(fila) else None
             return _vacia(codigo) or posicion == posicion_codigo
     return False

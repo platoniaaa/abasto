@@ -332,3 +332,18 @@ def test_la_hoja_que_se_revisa_tiene_tope_de_filas(monkeypatch: pytest.MonkeyPat
     assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
     assert "tiene más de 10 filas" in str(error.value)
     lector.analizar("ventas", ("codigo;cantidad\n" + "P-1;1\n" * 5).encode(), "ventas.csv")
+
+
+def test_una_celda_de_u_fdfa_no_congela_la_lectura() -> None:
+    """Cuarta vuelta: NFKD crece con el cuadrado del largo con U+FDFA (se descompone en 18 letras) y no suelta el GIL. Una
+    celda de 200.000 tardaba 6,6 s en `_es_total`. Ahora se normaliza solo el comienzo."""
+    import time  # noqa: PLC0415
+
+    from abasto_api.compras.planillas import normalizar  # noqa: PLC0415
+
+    inicio = time.perf_counter()
+    assert normalizar("\ufdfa" * 200_000) == ""  # letras árabes: sin equivalente en ASCII
+    contenido = ("Código producto;Descripción;Costo unitario\nP1;" + "\ufdfa" * 100_000 + ";10\n").encode()
+    analisis = lector.analizar("productos", contenido, "p.csv")
+    assert time.perf_counter() - inicio < 2
+    assert len(analisis.lectura.filas) == 1
