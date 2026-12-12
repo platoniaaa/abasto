@@ -241,16 +241,17 @@ def test_la_lectura_corre_en_un_hilo_con_la_fila_tomada_y_la_espera_ampliada(
                 motores.api, contexto, cargas_previas.analizar_en_sesion, UUID(carga), {"mapeo": MAPEO}, "rechazada", intento
             )
             async with sesion_de_empresa(motores.api, contexto) as sesion:
-                await cargas_previas._ejecutar(  # noqa: SLF001 -- la espera es de la transacción del paso
-                    sesion,
-                    "productos",
-                    PRODUCTOS,
-                    "p.csv",
-                    cargas_previas._opciones({"mapeo": MAPEO}),
-                    {},
-                    [],
-                    None,  # noqa: SLF001
-                )
+                with aislado.archivo_temporal(PRODUCTOS) as ruta:
+                    await cargas_previas._ejecutar(  # noqa: SLF001 -- la espera es de la transacción del paso
+                        sesion,
+                        "productos",
+                        ruta,
+                        "p.csv",
+                        cargas_previas._opciones({"mapeo": MAPEO}),
+                        {},
+                        [],
+                        None,  # noqa: SLF001
+                    )
                 espera = str((await sesion.execute(text("SHOW idle_in_transaction_session_timeout"))).scalar())
             return latidos, espera
         finally:

@@ -15,10 +15,10 @@ from abasto_api.compras import cargas_previas
 _MB = 1024 * 1024
 
 
-def _crear(cuentas: Any, cab: dict[str, str], tamano: int) -> Any:
+def _crear(cuentas: Any, cab: dict[str, str], tamano: int, nombre: str = "p.xlsx") -> Any:
     return cuentas.cliente.post(
         "/api/v1/cargas/previas",
-        json={"tipo": "productos", "nombre_archivo": "p.csv", "tamano_bytes": tamano},
+        json={"tipo": "productos", "nombre_archivo": nombre, "tamano_bytes": tamano},
         headers=cab,
     )
 
@@ -205,3 +205,35 @@ def test_crear_cargas_a_la_vez_espera_el_candado_de_la_empresa(cuentas: Any) -> 
         cuentas.ejecutar("SELECT pg_advisory_unlock(hashtext('carga_previa:' || %(e)s))", e=str(empresa))
     hilo.join(timeout=30)
     assert respuesta and respuesta[0].status_code == 201, respuesta
+
+
+@pytest.mark.bd
+def test_un_csv_mas_grande_que_lo_que_se_lee_se_rechaza_al_crear(cuentas: Any) -> None:
+    """Cuarta vuelta: el lector rechaza un CSV de más de 15 MB, pero recién después de subir y juntar todas sus partes."""
+    persona = cuentas.persona("olga.espacio@abasto.test")
+    cab = cuentas.cabeceras(persona, cuentas.empresa(persona, "Ferretería CSV"))
+    r = _crear(cuentas, cab, 16 * _MB, nombre="ventas.csv")
+    assert r.status_code == 413, r.text
+    assert r.json()["error"]["codigo"] == "ARCHIVO_DEMASIADO_GRANDE"
+    assert _crear(cuentas, cab, 16 * _MB, nombre="ventas.xlsx").status_code == 201
+
+
+@pytest.mark.bd
+def test_un_archivo_de_varias_partes_se_arma_en_disco_en_orden(cuentas: Any) -> None:
+    """Cuarta vuelta: las partes se escriben de a una a un temporal que lee el hijo, sin juntarlas en la API."""
+    persona = cuentas.persona("pia.espacio@abasto.test")
+    cab = cuentas.cabeceras(persona, cuentas.empresa(persona, "Ferretería Partes"))
+    filas = [f"A{i};Tornillo sintetico {i} {'x' * 200};un;{100 + i}" for i in range(7_000)]
+    contenido = ("Codigo;Descripcion;Unidad;Costo\n" + "\n".join(filas) + "\n").encode()
+    assert cargas_previas.PARTE_MAX_BYTES < len(contenido) < 2 * cargas_previas.PARTE_MAX_BYTES
+    carga = _crear(cuentas, cab, len(contenido), nombre="p.csv").json()["id"]
+    for numero in (1, 0):  # llegan desordenadas: se arman por número
+        trozo = contenido[numero * cargas_previas.PARTE_MAX_BYTES : (numero + 1) * cargas_previas.PARTE_MAX_BYTES]
+        assert (
+            cuentas.cliente.post(f"/api/v1/cargas/previas/{carga}/partes/{numero}", content=trozo, headers=cab).status_code == 200
+        )
+    mapeo = {"0": "codigo_producto", "1": "descripcion", "2": "unidad", "3": "costo"}
+    r = cuentas.cliente.post(f"/api/v1/cargas/previas/{carga}/analizar", json={"mapeo": mapeo}, headers=cab)
+    assert r.status_code == 200, r.text
+    analisis = r.json()["analisis"]
+    assert (analisis["filas_leidas"], analisis["total_errores"]) == (7_000, 0)

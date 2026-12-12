@@ -18,10 +18,13 @@ TODO(definitiva): el trabajo `cargas.procesar` en el trabajador de Procrastinate
 la API, y la clave `carga_tamano_max_mb` leída de `configuracion_plataforma`.
 """
 
+import contextlib
 import json
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+import tempfile
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from dataclasses import asdict
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any, Final, Literal
 from uuid import UUID
 
@@ -32,7 +35,7 @@ from abasto_api import planes
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.bd.adaptador import ContextoC7, punto_de_guardado, sesion_de_empresa
-from abasto_api.compras import aislado, lector, servicio
+from abasto_api.compras import aislado, lector, servicio, xls
 from abasto_api.compras.planillas import CAMPOS, Lectura, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 
@@ -418,6 +421,12 @@ async def crear(sesion: AsyncSession, tipo: str, nombre: str, tamano: int) -> di
         raise ErrorAbasto(CodigoError.FORMATO_NO_SOPORTADO, mensaje="Sube un Excel (.xlsx o .xls) o un CSV (.csv o .txt).")
     if tamano > TAMANO_MAX_BYTES:
         raise ErrorAbasto(CodigoError.ARCHIVO_DEMASIADO_GRANDE, detalle={"maximo_mb": TAMANO_MAX_MB})
+    if lector.extension(nombre) in (".csv", ".txt") and tamano > lector.CSV_MAX_BYTES:
+        # El lector lo rechazaría igual, pero recién después de subir y juntar todas las partes (cuarta vuelta, 12-12-2026).
+        mensaje = xls.mensaje_libro_grande(tipo).replace("Este Excel", "Este archivo")
+        raise ErrorAbasto(
+            CodigoError.ARCHIVO_DEMASIADO_GRANDE, mensaje=mensaje, detalle={"maximo_mb": lector.CSV_MAX_BYTES // (1024 * 1024)}
+        )
     await sesion.execute(_CANDADO_DE_CARGAS)
     await purgar_abandonadas(sesion)
     exigir_espacio(int((await sesion.execute(_PENDIENTE)).scalar_one()), tamano)
@@ -480,19 +489,35 @@ async def abiertas(sesion: AsyncSession) -> list[dict[str, Any]]:
     return [dict(f) for f in (await sesion.execute(_ABIERTAS)).mappings()]
 
 
-async def _contenido(sesion: AsyncSession, previa: Any) -> bytes:
+@contextlib.asynccontextmanager
+async def _archivo(sesion: AsyncSession, previa: Any) -> AsyncIterator[Path]:
+    """El archivo de la carga en un temporal del disco, escrito parte por parte, para que lo lea el hijo (`aislado`).
+
+    Antes se juntaban todas las partes en memoria con `fetchall` y un `join` (cuarta vuelta, 12-12-2026): con 100 MB eran unos
+    300 MB en la API (el bytea llega como texto hex, más las partes, más el archivo entero), antes del turno de lectura.
+    """
     partes = (
         await sesion.execute(
-            text("SELECT numero, contenido FROM abasto.carga_parte WHERE carga_previa_id = :c ORDER BY numero"),
+            text(
+                "SELECT numero, octet_length(contenido) AS largo FROM abasto.carga_parte WHERE carga_previa_id = :c "
+                "ORDER BY numero"
+            ),
             {"c": previa.id},
         )
     ).all()
     if [p.numero for p in partes] != list(range(previa.partes_esperadas)):
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Faltan partes del archivo. Súbelo de nuevo.")
-    contenido = b"".join(bytes(p.contenido) for p in partes)
-    if len(contenido) != previa.tamano_bytes:
+    if sum(p.largo for p in partes) != previa.tamano_bytes:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="El archivo llegó incompleto. Súbelo de nuevo.")
-    return contenido
+    una_parte = text("SELECT contenido FROM abasto.carga_parte WHERE carga_previa_id = :c AND numero = :n")
+    with tempfile.TemporaryDirectory(prefix="abasto-carga-", ignore_cleanup_errors=True) as carpeta:
+        ruta = Path(carpeta) / "archivo"
+        with ruta.open("wb") as archivo:
+            for numero in range(previa.partes_esperadas):
+                contenido = (await sesion.execute(una_parte, {"c": previa.id, "n": numero})).scalar_one()
+                archivo.write(contenido)
+                del contenido
+        yield ruta
 
 
 async def recordado(sesion: AsyncSession, tipo: str) -> dict[str, str]:
@@ -558,7 +583,7 @@ async def _probar_guardado(
 async def _ejecutar(
     sesion: AsyncSession,
     tipo: TipoPlanilla,
-    contenido: bytes,
+    ruta: Path,
     nombre: str,
     opciones: dict[str, Any],
     mapeo_guardado: dict[str, str],
@@ -573,9 +598,9 @@ async def _ejecutar(
     vuelve a la de la conexión al terminarla), también para el rato que espera turno en el tope.
     """
     await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{ESPERA_DURANTE_LA_LECTURA}'"))
-    return await aislado.analizar_bytes(
+    return await aislado.analizar_archivo(
         tipo,
-        contenido,
+        ruta,
         nombre,
         hoja=opciones["hoja"],
         fila_encabezado=opciones["fila_encabezado"],
@@ -601,12 +626,10 @@ async def _analizar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dict
     tipo: TipoPlanilla = previa.tipo
     opciones = _opciones(cuerpo)
     _validar_opciones(tipo, opciones)
-    contenido = await _contenido(sesion, previa)
+    mapeo_guardado, existentes = await recordado(sesion, tipo), await _codigos_existentes(sesion, tipo)
     try:
-        analisis = await _ejecutar(
-            sesion, tipo, contenido, previa.nombre_archivo, opciones, await recordado(sesion, tipo),
-            await _codigos_existentes(sesion, tipo), hoy,
-        )  # fmt: skip
+        async with _archivo(sesion, previa) as ruta:
+            analisis = await _ejecutar(sesion, tipo, ruta, previa.nombre_archivo, opciones, mapeo_guardado, existentes, hoy)
     except lector.ArchivoInvalido as error:
         await _rechazar(sesion, carga_id, error, analisis=None)
         return {"estado": "rechazada", "mensaje_error": str(error), "codigo": error.codigo}
@@ -650,12 +673,10 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
     tipo: TipoPlanilla = previa.tipo
     opciones = _opciones(cuerpo)
     _validar_opciones(tipo, opciones)
-    contenido = await _contenido(sesion, previa)
+    mapeo_guardado, existentes = await recordado(sesion, tipo), await _codigos_existentes(sesion, tipo)
     try:
-        analisis = await _ejecutar(
-            sesion, tipo, contenido, previa.nombre_archivo, opciones, await recordado(sesion, tipo),
-            await _codigos_existentes(sesion, tipo), hoy,
-        )  # fmt: skip
+        async with _archivo(sesion, previa) as ruta:
+            analisis = await _ejecutar(sesion, tipo, ruta, previa.nombre_archivo, opciones, mapeo_guardado, existentes, hoy)
     except lector.ArchivoInvalido as error:
         await _rechazar(sesion, carga_id, error)
         return {"estado": "rechazada", "mensaje_error": str(error)}
