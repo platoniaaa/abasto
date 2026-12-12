@@ -155,7 +155,8 @@ async def crear(
     "/consultar",
     response_model=InvitacionPublica,
     # Pública: el tope por IP de los enlaces públicos se cuenta antes de abrir la sesión (revisión 12-12-2026 #37).
-    dependencies=[Depends(exigir_tasa("tasa_enlace_proveedor_por_minuto"))],
+    # Mismo límite por IP que el enlace del proveedor, con su propio contador (revisión 12-12-2026 #18).
+    dependencies=[Depends(exigir_tasa("tasa_enlace_proveedor_por_minuto", ambito="invitacion"))],
 )
 async def consultar(solicitud: Request, datos: TokenInvitacion) -> InvitacionPublica:
     """Los datos de la página de la invitación, para quien aún no tiene cuenta. Solo `POST`: el token no va en la URL (T12-1)."""
