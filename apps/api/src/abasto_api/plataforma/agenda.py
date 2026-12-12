@@ -209,7 +209,7 @@ def _foto(fila: Mapping[str, Any]) -> dict[str, object]:
 
 
 _ADMINISTRADORES = text(
-    "SELECT u.id, u.correo FROM abasto.membresia m JOIN abasto.usuario u ON u.id = m.usuario_id "
+    "SELECT u.id, u.correo, u.nombre FROM abasto.membresia m JOIN abasto.usuario u ON u.id = m.usuario_id "
     "WHERE m.empresa_id = :e AND m.estado = 'activa' AND m.rol = 'administrador' AND u.eliminado_en IS NULL ORDER BY u.correo"
 )
 
@@ -236,19 +236,50 @@ async def _correo_invitado(sesion: AsyncSession, empresa_id: UUID, usuario_id: U
     return str(elegido.correo)
 
 
-async def _al_dia_el_invitado(sesion: AsyncSession, fila: Mapping[str, Any], usuario_id: UUID) -> None:
+async def _al_dia_el_invitado(sesion: AsyncSession, fila: Mapping[str, Any], usuario_id: UUID | None) -> None:
     """Antes de reprogramar o cancelar, el invitado vuelve a ser un Administrador activo (tercera vuelta de seguridad, N13).
 
     El correo se eligió al agendar; si esa persona dejó la empresa o ya no es Administradora, el cambio (con los datos de la
     reunión y el enlace de la videollamada) iba igual a su correo. Va a quien hace el cambio, si es Administrador, o al primero.
-    Sin ningún Administrador activo (solo lo puede hacer el fundador) se deja el de antes: ver el plan de seguridad."""
+    Sin ningún Administrador activo (solo lo puede hacer el fundador) se deja el de antes: ver el plan de seguridad.
+
+    Cuarta vuelta: también cambia el nombre («Con: …» del correo y del .ics iba con el de la persona anterior, T46), y lo
+    llama el recordatorio de 24 horas (`sin quien_cambia`), que antes salía al correo guardado al agendar."""
     administradores = (await sesion.execute(_ADMINISTRADORES, {"e": fila["empresa_id"]})).all()
+    await _cambiar_invitado(sesion, fila, administradores, usuario_id)
+
+
+async def _cambiar_invitado(
+    sesion: AsyncSession, fila: Mapping[str, Any], administradores: Sequence[Any], usuario_id: UUID | None
+) -> None:
     correos = {str(f.correo).lower() for f in administradores}
     if not administradores or str(fila["persona_correo"]).lower() in correos:
         return
-    propio = next((f for f in administradores if f.id == usuario_id), None)
-    nuevo = str((propio or administradores[0]).correo)
-    await sesion.execute(text("UPDATE abasto.reunion SET persona_correo = :c WHERE id = :id"), {"c": nuevo, "id": fila["id"]})
+    propio = next((f for f in administradores if usuario_id is not None and f.id == usuario_id), None)
+    elegido = propio or administradores[0]
+    await sesion.execute(
+        text("UPDATE abasto.reunion SET persona_correo = :c, persona_nombre = :n WHERE id = :id"),
+        {"c": str(elegido.correo), "n": (elegido.nombre or "").strip() or str(elegido.correo), "id": fila["id"]},
+    )
+
+
+_IDS_ADMINISTRADORES = text(
+    "SELECT usuario_id FROM abasto.membresia WHERE empresa_id = :e AND estado = 'activa' AND rol = 'administrador'"
+)
+_USUARIOS = text("SELECT id, correo, nombre FROM abasto.usuario WHERE id = ANY(:ids) AND eliminado_en IS NULL ORDER BY correo")
+
+
+async def ids_de_administradores(sesion: AsyncSession, empresa_id: UUID) -> list[UUID]:
+    """Los Administradores activos, leídos en el contexto de la empresa: el trabajador no lee membresías como plataforma."""
+    return [f.usuario_id for f in await sesion.execute(_IDS_ADMINISTRADORES, {"e": empresa_id})]
+
+
+async def invitado_al_dia(sesion: AsyncSession, reunion_id: UUID, administradores: Sequence[UUID]) -> None:
+    """Para el recordatorio de 24 horas (cuarta vuelta): el invitado vuelve a ser un Administrador activo antes de escribirle."""
+    fila = (await sesion.execute(_REUNION, {"id": reunion_id})).mappings().first()
+    if fila is not None:
+        personas = (await sesion.execute(_USUARIOS, {"ids": list(administradores)})).all()
+        await _cambiar_invitado(sesion, fila, personas, None)
 
 
 async def agendar(

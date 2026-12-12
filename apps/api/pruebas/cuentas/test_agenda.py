@@ -331,3 +331,44 @@ def test_el_cambio_va_a_un_administrador_vigente(cuentas: Any) -> None:
     )
     assert r.status_code == 204, r.text
     assert cuentas.valor(correo, i=reunion) == ana.correo
+    assert cuentas.valor("SELECT persona_nombre FROM abasto.reunion WHERE id = %(i)s", i=reunion) == "Ana"  # T46
+
+
+@pytest.mark.bd
+def test_el_recordatorio_de_24_horas_va_a_un_administrador_vigente(cuentas: Any) -> None:
+    """Cuarta vuelta (N13 parcial): si nadie tocaba la reunión, el recordatorio salía al correo guardado al agendar."""
+    from abasto_api.trabajos.agenda import mandar_recordatorios  # noqa: PLC0415
+
+    fundador = cuentas.persona("fundador.recuerda@abasto.test", "Fundador", super_admin=True)
+    ana = cuentas.persona("ana.recuerda@abasto.test", "Ana")
+    beto = cuentas.persona("beto.recuerda@abasto.test", "Beto")
+    a = cuentas.empresa(ana, "Ferretería Recuerda", plan="prueba")
+    membresia_beto = cuentas.miembro(a, beto, "administrador")
+    _configurar(cuentas, fundador)
+    _contratar(cuentas, ana, a)
+    libres = _libres(cuentas, ana, a)
+    r = cuentas.cliente.post(
+        "/api/v1/reunion_puesta_en_marcha",
+        json={"inicia_en": libres[-1], "persona_nombre": "Beto", "persona_correo": beto.correo},
+        headers=cuentas.cabeceras(ana, a),
+    )
+    assert r.status_code == 201, r.text
+    reunion = r.json()["id"]
+    cuentas.ejecutar("UPDATE abasto.membresia SET estado = 'desactivada' WHERE id = %(m)s", m=membresia_beto)
+    cuentas.ejecutar(
+        "UPDATE abasto.reunion SET inicia_en = now() + interval '5 hours', termina_en = now() + interval '6 hours', "
+        "bloqueo = tstzrange(now() + interval '5 hours', now() + interval '7 hours') WHERE id = %(i)s",
+        i=reunion,
+    )
+    url = cuentas.cliente.app.state.motores.trabajador.url.render_as_string(hide_password=False)
+
+    async def pasada() -> int:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            return await mandar_recordatorios(motor, "prueba-recuerda", None)
+        finally:
+            await motor.dispose()
+
+    asyncio.run(pasada(), loop_factory=asyncio.SelectorEventLoop)
+    datos = "SELECT persona_correo, persona_nombre, recordatorio_enviado_en IS NOT NULL FROM abasto.reunion WHERE id = %(i)s"
+    assert cuentas.fila(datos, i=reunion) == (ana.correo, "Ana", True)

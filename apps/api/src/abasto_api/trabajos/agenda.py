@@ -6,17 +6,18 @@ manda el correo con el `.ics` al día. Reprogramar borra la marca y lo vuelve a 
 """
 
 from typing import Any, Final
+from uuid import UUID
 
 import procrastinate
 from procrastinate.job_context import JobContext
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from abasto_api.bd.adaptador import sesion_de_plataforma
+from abasto_api.bd.adaptador import sesion_de_empresa, sesion_de_plataforma
 from abasto_api.correo.opciones import OpcionesCorreo
 from abasto_api.monitoreo import capturar_excepcion
 from abasto_api.registros import obtener_registrador
-from abasto_api.trabajos.contexto import contexto_de_plataforma_de_trabajo
+from abasto_api.trabajos.contexto import contexto_de_plataforma_de_trabajo, contexto_de_trabajo
 
 NOMBRE_TRABAJO: Final = "agenda.recordatorios"
 COLA_AGENDA: Final = "agenda"
@@ -30,7 +31,7 @@ _PENDIENTES = text(
                      AND inicia_en > now() AND inicia_en <= now() + interval '24 hours'
                      AND EXISTS (SELECT 1 FROM abasto.empresa e WHERE e.id = reunion.empresa_id AND e.estado = 'activa')
                    ORDER BY inicia_en FOR UPDATE SKIP LOCKED)
-    RETURNING id
+    RETURNING id, empresa_id
     """
 )
 
@@ -38,12 +39,22 @@ _PENDIENTES = text(
 async def mandar_recordatorios(motor: AsyncEngine, trabajo_id: str, opciones: OpcionesCorreo | None) -> int:
     """Una pasada. Devuelve cuántos recordatorios salieron."""
     from abasto_api.correo.adaptador import crear_adaptador_correo  # noqa: PLC0415
-    from abasto_api.plataforma import correos_reunion  # noqa: PLC0415
+    from abasto_api.plataforma import agenda, correos_reunion  # noqa: PLC0415
 
     enviados = 0
     async with sesion_de_plataforma(motor, contexto_de_plataforma_de_trabajo(trabajo_id)) as sesion:
-        ids = [f.id for f in await sesion.execute(_PENDIENTES)]
-        datos = [await correos_reunion.leer(sesion, i) for i in ids]
+        pendientes = [(f.id, f.empresa_id) for f in await sesion.execute(_PENDIENTES)]
+    # Cuarta vuelta: a quien hoy es Administrador, no al correo guardado al agendar (N13). Las membresías se leen en el contexto
+    # de cada empresa (el trabajador no las lee como plataforma); el cambio, como plataforma.
+    administradores: dict[UUID, list[UUID]] = {}
+    for _, empresa_id in pendientes:
+        if empresa_id not in administradores:
+            async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
+                administradores[empresa_id] = await agenda.ids_de_administradores(sesion, empresa_id)
+    async with sesion_de_plataforma(motor, contexto_de_plataforma_de_trabajo(trabajo_id)) as sesion:
+        for reunion_id, empresa_id in pendientes:
+            await agenda.invitado_al_dia(sesion, reunion_id, administradores[empresa_id])
+        datos = [await correos_reunion.leer(sesion, i) for i, _ in pendientes]
     if opciones is None:
         return 0
     try:
