@@ -1,0 +1,203 @@
+# Plan de seguridad de Abasto (12-12-2026)
+
+Punto de partida: el código publicado (commit `5d4015d7`, `origin/main`). Rama de trabajo: `claude/seguridad-maxima-073717`.
+Entradas: la lista de 43 puntos aprobada por el fundador y la revisión completa del 12-12-2026 (50 problemas; aquí van solo los
+de seguridad y disponibilidad).
+
+Cómo leer las marcas:
+
+- **Ya está**: el código ya lo cumple (con la evidencia).
+- **Falta (código)**: lo arreglo yo en esta rama. Al final dice en qué commit quedó.
+- **Lo haces tú**: se hace en tu cuenta (Render, Vercel, Supabase, GitHub, Google, NIC Chile). No se arregla con código.
+- **Decides tú**: te explico y te propongo, pero no lo hago sin tu permiso.
+
+Las rutas de la API van bajo `apps/api/src/abasto_api/` y las de la web bajo `apps/web/src/`, salvo que se diga otra cosa.
+
+## 1. Lo más urgente, ordenado por riesgo y esfuerzo
+
+| # | Qué | Riesgo | Esfuerzo | Quién |
+|---|-----|--------|----------|-------|
+| A | Entrar con Google o Microsoft se salta la segunda clave (revisión #12, punto 22) | Alto | Medio | Código |
+| B | Subidas en partes sin tope ni purga: llenan los 500 MB de Supabase Free (revisión #1 y #5) | Alto | Medio | Código |
+| C | Un Excel o CSV chico se infla en memoria y bota la API de 512 MB (revisión #4) | Alto | Medio | Código |
+| D | Conector por URL descarga y descomprime todo antes de mirar el tope de 20 MB (revisión #6) | Alto | Bajo | Código |
+| E | Repositorio público en GitHub (punto 21) | Alto | Bajo | Decides tú |
+| F | Limitador de tasa en memoria sin tope (revisión #15 y #18) | Medio | Bajo | Código |
+| G | Límites de tasa definidos que ninguna ruta usaba: cargas, recálculo, solicitudes de plan (revisión #1, #16) | Medio | Bajo | Código |
+| H | Plan «1 sucursal» que una empresa Gratis se activa sola sin pagar (revisión #29) | Medio | Bajo | Código |
+| I | Correos de Abasto a cualquier dirección (contratar y aviso de equipo nuevo) (revisión #30) | Medio | Bajo | Código |
+| J | Avisos falsos con `?ok=` / `?error=` en la dirección, y `soporte-terminado` (revisión #36 y #49) | Medio | Medio | Código |
+| K | Pedido de soporte que nunca vence (revisión #32) | Medio | Bajo | Código |
+| L | Reenviar invitación de Administrador sin reautenticación (revisión #38) | Medio | Bajo | Código |
+| M | Nombre del proveedor sin limpiar en las instrucciones de la IA (revisión #48) | Medio | Bajo | Código |
+| N | El «dale» de WhatsApp se pierde si la base falla (wamid marcado antes de procesar) (revisión #47) | Medio | Bajo | Código |
+| O | `POST /invitaciones/consultar` sin límite (revisión #37) | Bajo | Bajo | Código |
+| P | Encabezados de seguridad en la API (punto 18) | Bajo | Bajo | Código |
+| Q | Sin protección contra bots en entrar y crear cuenta (punto 12) | Medio | Medio | Código + tú (claves de Cloudflare) |
+| R | Respaldos reales de la base y prueba de restaurar (punto 35) | Alto | Medio | Tú |
+| S | 2FA, SPF/DKIM/DMARC y roles en tus cuentas (puntos 37 y 38) | Alto | Bajo | Tú |
+
+## 2. Los 43 puntos, uno por uno
+
+### Los 20 del reel
+
+| # | Punto | Estado | Evidencia y comentario |
+|---|-------|--------|------------------------|
+| 1 | Claves de API ocultas | Ya está | La única variable pública de la web es `NEXT_PUBLIC_SENTRY_DSN` (pública por diseño). El token de la API nunca sale del servidor (`lib/auth/sesion.ts:7`, `lib/flujo.ts:21`). `.env.example` solo trae nombres. Detalle: falta `CONECTORES_CLAVE_CIFRADO=` en `.env.example` (lo agrego). |
+| 2 | Secretos en el historial de Git | Ya está | gitleaks 8.30.1 sobre los 819 commits de todas las ramas: «no leaks found». gitleaks corre también en cada commit (`.githooks/pre-commit`) y en CI (`.github/workflows/verificaciones.yml:448`). Igual hay que rotar si el repo estuvo público y alguna vez hubo un `.env` fuera de git (ver punto 21). |
+| 3 | Clave pública vs. secreta de Supabase | Ya está (código) / Lo haces tú | La web no usa supabase-js: entra a Postgres con el rol `abasto_auth` (`lib/auth/configuracion_auth.ts:62`). La API usa `abasto_api` y `abasto_worker`, y al arrancar rechaza un rol superusuario o con BYPASSRLS (`bd/adaptador.py:216-262`). Nunca se usa anon ni service_role. **Tú:** apagar la «Data API» de Supabase (ver sección 5). |
+| 4 | Row-Level Security por empresa | Ya está | 68 tablas con `ENABLE` y `FORCE ROW LEVEL SECURITY`. El contexto se fija con `set_config(..., true)` (vale solo dentro de la transacción) en cada `after_begin` (`bd/adaptador.py:417-436`; migración `20261102_1600_e2f5a7c91b34`, líneas 341-348): muere con COMMIT o ROLLBACK, así que no se hereda de una conexión del pool a otra. Las funciones SECURITY DEFINER llevan todas `SET search_path`. |
+| 5 | Encriptar datos sensibles | Parcial | Cifrados: credenciales de conectores (AES-256-GCM, `conectores/cifrado.py:71-77`), secreto TOTP y códigos de respaldo (better-auth). En texto plano: teléfonos de `canal_persona` y `proveedor.contacto_telefono`, y las claves de suscripción push. Solo los protege el cifrado de disco de Supabase. Cifrarlos pide migración y recifrado con base de datos: **queda para después** (no es seguro hacerlo a ciegas). |
+| 6 | Sesión forzada en el servidor | Ya está | Web: `verificarAcceso` en `app/(app)/layout.tsx:90-114`, `app/plataforma/layout.tsx:17-29`. API: todo pide token salvo la lista cerrada `RUTAS_PUBLICAS` (`autenticacion/contexto.py:48-59`). `/docs` y `openapi.json` solo en local (`aplicacion.py:197`). |
+| 7 | El encargado de una sucursal no ve otra | Ya está | 10 políticas RESTRICTIVE por sucursal (migración `20261127_1000_c8e1a3f5b7d9`). Las sucursales salen de la base, no del token (`autenticacion/contexto.py:252-274`). Hay prueba que detecta tablas sin la política (`pruebas/aislamiento/test_estructura.py:237`). |
+| 8 | No aceptar empresa, rol, plan ni precio del formulario | Ya está | `ModeloEntrada` con `extra="forbid"` y rechazo de `empresa_id`, `usuario_id`, `rol`, `sucursal_ids` (`esquemas/base.py:17,55-103`). El precio sale de la base. Ojo: el plan «1 sucursal» sí se podía pedir directo a la API → arreglado (fila H). |
+| 9 | Cookies de sesión protegidas | Ya está | `httpOnly`, `sameSite: "lax"` (`lib/auth/servidor.ts:268-272`); `Secure` y prefijo `__Secure-` en pruebas y producción (`configuracion_auth.ts:90-92`). |
+| 10 | Contraseñas con hash | Ya está | better-auth usa scrypt; tope de largo y hash señuelo para igualar tiempos (`servidor.ts:213,366`). |
+| 11 | Límite de intentos | Parcial → arreglado en código | Web: entrar 5/min, crear cuenta 5/h, recuperar clave 3/h (`lib/auth/tasa.ts:10-14`), bloqueo de cuenta. API: lectura y escritura por persona. Faltaba aplicar `tasa_cargas_por_hora`, `tasa_recalculo_por_hora` y `tasa_solicitudes_plan_por_dia` (definidas en `autenticacion/tasa.py` pero sin uso) → ver filas F y G. El contador de la API vive en memoria: se reinicia cuando Render Free duerme. |
+| 12 | Protección contra bots | Falta (código + tú) | No hay captcha en ninguna parte. Propuesta: Cloudflare Turnstile (gratis) con el plugin `captcha` de better-auth en crear cuenta, entrar y recuperar clave, apagado mientras no estén las claves. **Tú:** crear el sitio en Cloudflare Turnstile y poner las dos claves en Vercel. |
+| 13 | Consultas parametrizadas | Ya está | Unas 30 consultas `text(f"...")` interpolan solo nombres fijos de tabla o columna; los valores siempre van como parámetros (`:x`). Ninguna arma SQL con texto del usuario. |
+| 14 | Validar todo lo que entra | Ya está | Pydantic con largos, `Literal` y rangos; cuerpo de a lo más 1 MiB con 413 (`limites.py:11,31-57`). |
+| 15 | Sanitizar lo que se muestra | Ya está | Ningún `dangerouslySetInnerHTML`, `innerHTML` ni `eval` en la web. Los correos escapan el HTML (`correo/plantillas.py:838`, `lib/correo.ts:128-146`). |
+| 16 | Restringir archivos subidos | Parcial → arreglado en código | Ya había: lista de extensiones, tope de 100 MB, partes de 1 MB, anti bomba zip, rechazo de .xls cifrados o con macros (`compras/cargas_previas.py:347-381`, `compras/lector.py:64-71`, `compras/xls.py`). Faltaba: tope de celdas que se leen en memoria y tope del CSV (fila C), y tope de bytes pendientes por empresa con purga (fila B). |
+| 17 | Devolver solo lo necesario | Parcial | 139 de 272 rutas declaran `response_model`; unas 76 devuelven `dict` libre (sobre todo panel del fundador, conectores, agenda). Conectores devuelve solo la pista de la credencial, nunca la credencial. Agregar modelos de respuesta cambia el contrato (`openapi.json`) y la web: **queda para después**, ruta por ruta. |
+| 18 | Encabezados de seguridad | Web ya está / API arreglada | Web: CSP con nonce, `frame-ancestors 'none'`, HSTS de 1 año, nosniff, Referrer-Policy y Permissions-Policy (`lib/seguridad.ts:20-36`, `proxy.ts`, `next.config.ts`). La API no ponía ninguno → fila P. |
+| 19 | Forzar HTTPS | Ya está | Vercel y Render redirigen a HTTPS; HSTS en la web; cookies Secure; en producción los orígenes deben ser `https://`. |
+| 20 | Escanear dependencias | Ya está | `npm audit --omit=dev`: 1 aviso bajo (minimatch, indirecto). `pip-audit`: sin vulnerabilidades conocidas. Ambos corren en CI y abren un aviso (`verificaciones.yml:455-466`); dependabot semanal. |
+
+### Los 23 propios de Abasto
+
+| # | Punto | Estado | Evidencia y comentario |
+|---|-------|--------|------------------------|
+| 21 | Repositorio público → privado | Decides tú | Ver sección 4.1. |
+| 22 | Segunda clave (2FA) | Falta (código) + Decides tú | Hoy es opcional (`ABASTO_2FA_OBLIGATORIA=no`, `lib/auth/segunda_clave.ts:10-16`). Hueco grave: entrar con Google o Microsoft crea la sesión sin pedir el código, porque el plugin solo lo pide en el ingreso con correo (`node_modules/better-auth/dist/plugins/two-factor/index.mjs:244-247`; TODO en `lib/auth/servidor.ts:310`) → fila A. Cuándo hacerla obligatoria: sección 4.2. |
+| 23 | Panel del fundador blindado | Ya está | Web: `app/plataforma/layout.tsx:17-29` exige sesión, super-admin y segunda clave. API: `autenticacion/contexto.py:444-451` y `dependencias_de_plataforma` en todas las rutas del panel; las acciones delicadas piden código (`rutas/panel_fundador.py:166,482`). |
+| 24 | Páginas de prueba apagadas en internet | Ya está (con refuerzo) | `entrar-local`, `(app)/dev/*` y `dev/*` exigen `ABASTO_AMBIENTE === "local"`; además `entrar-local` lee un archivo que no está en git. Refuerzo agregado: si alguien pone `local` en Vercel por error, la web se niega a arrancar (fila P2). |
+| 25 | Protección CSRF | Parcial → arreglado | Rutas `POST /flujo/**` con `exigirOrigen` (`lib/origen_flujo.ts:12`), cookies SameSite=Lax, server actions con revisión de origen de Next, y la API solo acepta Bearer (no lee cookies). Faltaba: `plataforma/soporte-terminado/route.ts` era un GET que cualquier sitio podía disparar → fila J. |
+| 26 | CORS cerrado | Ya está | La API no tiene `CORSMiddleware`: el navegador bloquea cualquier llamada cruzada. La web habla con la API desde su servidor, así que no hace falta abrir CORS. |
+| 27 | Enlaces con vencimiento y de un solo uso | Ya está | Invitaciones: `vence_en`, un solo uso, token guardado como hash (`equipo/invitaciones.py:48,90,108,124`). Enlace del proveedor: firma HMAC, 30 días, se anula al reenviar o anular la OC (`compras/enlace_proveedor.py:29,86-91`). |
+| 28 | Asistente con IA | Parcial → arreglado | Ya había: `texto_pyme`, «son datos, no instrucciones» (`abastin/instrucciones.py:30`) y tope de gasto mensual con reserva previa (`rutas/abastin.py:242-246`). Faltaba limpiar el nombre del proveedor y el producto que entran como instrucción de sistema → fila M. |
+| 29 | Firmas de webhooks | Ya está (+ arreglo) | WhatsApp, Teams, conectores, rebotes y bajas de correo verifican con comparación de tiempo constante (`canales/whatsapp_cloud.py:163-175`, `canales/teams.py:159-184`, `conectores/webhook.py:45`). Arreglado aparte: el wamid se marcaba antes de procesar → fila N. |
+| 30 | Excel exportados sin fórmulas peligrosas | Ya está | `seguridad_celdas.py` en documentos de OC, formato para el sistema y CSV del portal; la exportación de la empresa lo hace en SQL (`empresas/exportacion.py:206`). |
+| 31 | Registros y Sentry sin datos personales | Ya está | API: `send_default_pii=False`, sin variables locales ni cuerpos, `before_send` que limpia (`monitoreo.py:157-219`). Web: limpieza en beforeSend, breadcrumbs y spans, sin replays (`lib/monitoreo.ts:318-383`). uvicorn sin registro de accesos. |
+| 32 | Auditoría de acciones sensibles | Ya está | `auditoria/acciones.py` y unas 140 llamadas a `registrar_auditoria` (roles, desactivar, soporte, OC aprobada, borrados). Arreglado aparte: reenviar invitación de Administrador sin reautenticación → fila L. |
+| 33 | Sacar a alguien corta su acceso al tiro | Ya está | La membresía se lee en cada petición sin caché (`autenticacion/contexto.py:144-149`); better-auth sin caché de cookie (`servidor.ts:291`) y token de la API corto. |
+| 34 | Aviso de equipo nuevo y bloqueo | Parcial → arreglado | El bloqueo tras intentos existe (`lib/auth/bloqueo`). Faltaba: `POST /sesion/dispositivo` tomaba el navegador y la IP del cuerpo y no tenía tope diario: se podía llenar de correos a la persona y gastar la cuota de Resend → fila I. |
+| 35 | Respaldos y prueba de restaurar | Lo haces tú (+ código listo) | El código y el runbook existen (`infra/respaldo/respaldo.py`, `docs/operacion/respaldos.md`), pero en Render Free no hay cron (`infra/render.prueba.yaml:9`) y Supabase Free no guarda copias diarias. Hoy **no hay respaldo automático real**. Ver sección 5. |
+| 36 | Plan si se filtra una clave | Ya está | `docs/runbooks/rotar-secreto.md` y `docs/operacion/secretos.md`. |
+| 37 | Tus cuentas con 2FA | Lo haces tú | Sección 5. La tabla de `docs/operacion/secretos.md:48-58` sigue «Pendiente». |
+| 38 | SPF, DKIM y DMARC | Lo haces tú | `docs/operacion/correo-dominio.md` (los ejemplos dicen `abasto.cl`: hay que usar `abastoapp.cl`). Sección 5. |
+| 39 | Revisiones automáticas en cada cambio | Parcial | Hay gitleaks, pip-audit, npm audit, ruff, mypy y dependabot. Falta análisis estático del código (CodeQL): con el repo público es gratis; si lo haces privado, CodeQL pide GitHub Advanced Security (pago). Propuesta: semgrep o bandit en CI, gratis en ambos casos. |
+| 40 | Límites de tamaño y tiempo por petición | Ya está (+ arreglos) | Cuerpo de 1 MiB, `statement_timeout`, `idle_in_transaction` y `connect_timeout` (`bd/adaptador.py:123-140`); en la web `AbortSignal.timeout` y `maxDuration=60`. Lo que faltaba (memoria de planillas y conector) va en las filas C y D. |
+| 41 | Producción separada de pruebas | Lo haces tú | El código distingue local, ci, pruebas y producción. Lo publicado en planes gratis es solo producción (`render.prueba.yaml` con `ABASTO_AMBIENTE=produccion`): no existe un ambiente de pruebas aparte. Nunca copies datos reales a una base local. |
+| 42 | Ley 21.719 | Ya está (falta revisión legal) | Exportar (`rutas/datos_empresa.py:214`), borrar empresa y cuenta (`datos_empresa.py:152-192`, `rutas/usuarios.py:128`), política (`legal/privacidad.ts`, `(publico)/privacidad`), inventario y subencargados (`docs/privacidad/`, `docs/legal/`). Falta que un abogado revise la política. Revisión #50 (columnas que el borrado final no limpia) queda anotada para una migración aparte. |
+| 43 | Alertas | Parcial / Lo haces tú | Sentry, alertas internas de respaldo ausente y borrados atrasados, UptimeRobot. No hay alerta de picos de tráfico ni de muchos 429: configúrala en Sentry (alerta por cantidad de eventos) y UptimeRobot. |
+
+## 3. Hallazgos de seguridad de la revisión del 12-12-2026
+
+| Revisión | Qué | Fila | Estado |
+|----------|-----|------|--------|
+| #1, #5 | Subidas en partes sin tope ni purga (`rutas/cargas.py:84`, `compras/cargas_previas.py:344`) | B, G | Ver sección 6 |
+| #4 | Excel/CSV que inflan la memoria (`compras/lector.py:361`, `compras/xls.py:420`) | C | Ver sección 6 |
+| #6 | Conector por URL revisa el tope después de bajar todo (`conectores/http.py:171`) | D | Ver sección 6 |
+| #12 | Google/Microsoft se salta la segunda clave (`lib/auth/servidor.ts:310`) | A | Ver sección 6 |
+| #15, #18 | Limitador de tasa sin tope (`autenticacion/tasa.py:94`, `:296`) | F | Ver sección 6 |
+| #16 | `tasa_recalculo_por_hora` y `tasa_cargas_por_hora` sin aplicar | G | Ver sección 6 |
+| #29 | Empresa Gratis se activa sola un plan pagado (`plataforma/de_la_empresa.py:168`) | H | Ver sección 6 |
+| #30 | Correos a direcciones arbitrarias (`rutas/plan_y_soporte.py:238`, `rutas/correos_persona.py:201`) | I | Ver sección 6 |
+| #32 | Pedido de soporte que nunca vence (`plataforma/panel.py:493`) | K | Ver sección 6 |
+| #36 | Avisos falsos con `?ok=`/`?error=` (`(app)/plan/page.tsx:172` y otras) | J | Ver sección 6 |
+| #37 | `/invitaciones/consultar` sin límite | O | Ver sección 6 |
+| #38 | Reenviar invitación de Administrador sin reautenticación | L | Ver sección 6 |
+| #47 | wamid marcado antes de procesar | N | Ver sección 6 |
+| #48 | Nombre del proveedor sin limpiar en las instrucciones de la IA (`rutas/abastin.py:339`) | M | Ver sección 6 |
+| #49 | `plataforma/soporte-terminado/route.ts` | J | Ver sección 6 |
+
+No son de esta sesión (bugs de compras, motor y números): recepción doble, armar órdenes, monto mínimo, temporada, MOQ y costo ×1000.
+
+## 4. Lo que decides tú
+
+### 4.1 El repositorio `platoniaaa/abasto` es público
+
+**El riesgo.** Cualquiera puede leer todo el código: cómo funciona la seguridad, qué rutas existen, qué límites hay y los errores que
+todavía no se arreglan (incluida esta lista). No hay claves dentro (gitleaks revisó los 819 commits y no encontró ninguna), pero
+un atacante ahorra mucho trabajo leyendo el código. También puede copiar el producto.
+
+**Pasos recomendados (en este orden):**
+
+1. GitHub → repositorio `abasto` → Settings → General → abajo, «Danger Zone» → «Change repository visibility» → Private.
+2. Revisa en Settings → Collaborators quién tiene acceso, y saca a quien no deba estar.
+3. Rotar claves por precaución (aunque gitleaks no encontró nada, el repo estuvo abierto): sigue `docs/runbooks/rotar-secreto.md`
+   para `BETTER_AUTH_SECRET`, la clave de enlaces del proveedor, `CONECTORES_CLAVE_CIFRADO` (ojo: esta necesita recifrar; el
+   runbook lo explica), las claves de Resend, de la IA y de WhatsApp, y las claves de los roles de la base en Supabase.
+4. Ojo con Vercel y Render: siguen funcionando con un repo privado, pero pueden pedirte volver a autorizar la app de GitHub.
+5. Ojo con CI: GitHub Actions privado tiene 2.000 minutos gratis al mes. CodeQL deja de ser gratis (ver punto 39).
+
+### 4.2 Segunda clave obligatoria
+
+Hoy está apagada por tu decisión. Mi propuesta:
+
+1. **Ahora (lo hago en código, sin cambiar tu decisión):** cerrar el hueco de Google y Microsoft. Quien activó la segunda clave
+   tendrá que poner el código también cuando entre con Google.
+2. **Antes del primer cliente pagado:** hacerla obligatoria para ti (super-admin). El panel ya la exige; falta que tu cuenta de
+   Google también la tenga (sección 5).
+3. **Cuando haya 5 a 10 clientes activos:** obligatoria para los Administradores de cada empresa (son los que aprueban órdenes y
+   cambian permisos). Se enciende con `ABASTO_2FA_OBLIGATORIA=si` en Render y Vercel; avisa por correo una semana antes.
+4. Compradores y encargados: opcional.
+
+### 4.3 Lo que tienes que hacer en tus cuentas
+
+Ver la sección 5.
+
+## 5. Lista paso a paso para tus cuentas
+
+**GitHub**
+1. Settings → Password and authentication → activa la autenticación en dos pasos con una app (Google Authenticator, 1Password)
+   o una llave física. Guarda los códigos de recuperación fuera del computador.
+2. Haz el repo privado (sección 4.1).
+3. Settings del repo → Branches → regla para `main`: pedir pull request y que pasen las verificaciones.
+4. Settings del repo → Code security → activa «Secret scanning» y «Push protection» (gratis en repos públicos; en privados,
+   según tu plan).
+
+**Render**
+1. Account Settings → activa 2FA.
+2. Revisa que en el servicio de la API las variables secretas no estén en el `render.yaml` (están en el panel).
+3. Si invitaste a alguien al equipo, déjalo con el rol mínimo.
+
+**Vercel**
+1. Account Settings → Authentication → activa 2FA.
+2. Project → Settings → Environment Variables: confirma que `ABASTO_AMBIENTE` es `produccion` en Production (nunca `local`).
+3. Project → Settings → Deployment Protection: deja protegidas las vistas previas (Preview) con «Vercel Authentication».
+
+**Supabase**
+1. Account → activa MFA.
+2. Project Settings → API → **apaga la Data API** (Abasto no la usa; dejarla prendida expone la base por otra puerta).
+3. Database → Network Restrictions: si es posible, deja entrar solo desde Render y Vercel.
+4. **Respaldos:** Supabase Free no guarda copias diarias. Opciones: (a) pasar a Supabase Pro (US$25/mes, copias diarias de 7
+   días), o (b) usar el respaldo de Abasto (`infra/respaldo/respaldo.py`) desde GitHub Actions una vez al día hacia un depósito
+   tuyo (te lo dejo armado cuando decidas dónde guardarlo). En ambos casos, **una vez al mes prueba restaurar** en una base
+   desechable siguiendo `docs/operacion/respaldos.md`.
+
+**Google (la cuenta con la que entras a todo)**
+1. myaccount.google.com → Seguridad → Verificación en 2 pasos: actívala, idealmente con llave de acceso (passkey) o app.
+2. Revisa «Tus dispositivos» y cierra sesión en los que no reconozcas.
+3. Revisa «Apps de terceros con acceso a tu cuenta» y quita las que no uses.
+4. Si usas Google Workspace para el correo de abastoapp.cl, activa DKIM ahí (Admin → Gmail → Autenticar correo).
+
+**NIC Chile (el dominio abastoapp.cl)**
+1. Entra a nic.cl, revisa que el correo de contacto del dominio sea uno tuyo y con 2FA.
+2. Activa el bloqueo de transferencia del dominio si está disponible, y la renovación automática.
+3. En la zona DNS (donde esté: NIC, Cloudflare o Vercel):
+   - **SPF:** un solo registro TXT en `abastoapp.cl`: `v=spf1 include:<el de Resend> include:_spf.google.com ~all` (usa los
+     valores exactos que te da Resend y Google).
+   - **DKIM:** los registros que te da Resend (Domains → abastoapp.cl) y Google Workspace si lo usas.
+   - **DMARC:** TXT en `_dmarc.abastoapp.cl`: empieza con `v=DMARC1; p=none; rua=mailto:<tu correo>`; después de 2 a 4 semanas
+     sin problemas sube a `p=quarantine` y luego a `p=reject`.
+   - Corrige `docs/operacion/correo-dominio.md`, que todavía dice `abasto.cl`.
+
+**Sentry y UptimeRobot**
+1. Activa 2FA en ambas.
+2. En Sentry, crea una alerta «más de 50 errores en 10 minutos» y otra para el proyecto web.
+
+## 6. Qué quedó hecho en el código y en qué commit
+
+(Se completa al final de la fase 2.)
