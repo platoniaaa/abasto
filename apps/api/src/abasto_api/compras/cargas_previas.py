@@ -341,6 +341,49 @@ def _no_encontrada() -> ErrorAbasto:
     return ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje="No encontramos esa carga. Súbela de nuevo.")
 
 
+HORAS_CARGA_ABANDONADA: Final = 24
+"""Una carga que sigue `subiendo` o `rechazada` sin cambios por más que esto se da por abandonada: se borran sus partes."""
+DIAS_CARGA_LISTA: Final = 40
+"""Una carga `lista` (por ejemplo, guardada para confirmarla el mes siguiente por el cupo del plan) se borra después de esto."""
+PENDIENTE_MAX_MB: Final = 100
+"""Lo más que una empresa puede tener subido sin confirmar, sumando sus cargas abiertas (revisión 12-12-2026 #1 y #5): sin
+tope, una cuenta Gratis llenaba los 500 MB de Supabase Free en minutos con cargas que nunca confirmaba."""
+
+_PURGAR_ABANDONADAS = text(
+    """
+    WITH viejas AS (
+        SELECT id FROM abasto.carga_previa
+         WHERE (estado IN ('subiendo', 'rechazada') AND actualizado_en < now() - make_interval(hours => :horas))
+            OR (estado = 'lista' AND actualizado_en < now() - make_interval(days => :dias))
+         FOR UPDATE SKIP LOCKED
+    ), partes AS (
+        DELETE FROM abasto.carga_parte WHERE carga_previa_id IN (SELECT id FROM viejas)
+    )
+    UPDATE abasto.carga_previa SET estado = 'descartada' WHERE id IN (SELECT id FROM viejas) RETURNING id
+    """
+)
+_PENDIENTE = text(
+    "SELECT coalesce(sum(tamano_bytes), 0) FROM abasto.carga_previa WHERE estado IN ('subiendo', 'analizando', 'lista', "
+    "'confirmando', 'rechazada')"
+)
+TEXTO_PENDIENTE: Final = (
+    "Tienes otros archivos subidos sin confirmar que ya ocupan el espacio disponible. Confírmalos o descártalos en Datos y "
+    "vuelve a subir este."
+)
+
+
+async def purgar_abandonadas(sesion: AsyncSession) -> int:
+    """Descarta las cargas abandonadas de la empresa (la RLS la acota) y borra sus partes; devuelve cuántas."""
+    filas = await sesion.execute(_PURGAR_ABANDONADAS, {"horas": HORAS_CARGA_ABANDONADA, "dias": DIAS_CARGA_LISTA})
+    return len(filas.all())
+
+
+def exigir_espacio(pendiente: int, tamano: int) -> None:
+    """413 si con esta carga la empresa pasa `PENDIENTE_MAX_MB` sin confirmar."""
+    if pendiente + tamano > PENDIENTE_MAX_MB * 1024 * 1024:
+        raise ErrorAbasto(CodigoError.ARCHIVO_DEMASIADO_GRANDE, mensaje=TEXTO_PENDIENTE, detalle={"maximo_mb": PENDIENTE_MAX_MB})
+
+
 async def crear(sesion: AsyncSession, tipo: str, nombre: str, tamano: int) -> dict[str, Any]:
     if tipo not in _TIPOS:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Ese tipo de archivo no existe.")
@@ -348,6 +391,8 @@ async def crear(sesion: AsyncSession, tipo: str, nombre: str, tamano: int) -> di
         raise ErrorAbasto(CodigoError.FORMATO_NO_SOPORTADO, mensaje="Sube un Excel (.xlsx o .xls) o un CSV (.csv o .txt).")
     if tamano > TAMANO_MAX_BYTES:
         raise ErrorAbasto(CodigoError.ARCHIVO_DEMASIADO_GRANDE, detalle={"maximo_mb": TAMANO_MAX_MB})
+    await purgar_abandonadas(sesion)
+    exigir_espacio(int((await sesion.execute(_PENDIENTE)).scalar_one()), tamano)
     partes = max(1, -(-tamano // PARTE_MAX_BYTES))
     fila = (
         await sesion.execute(

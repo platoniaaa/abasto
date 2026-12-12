@@ -73,3 +73,15 @@ def test_una_sucursal_no_se_contrata_sola() -> None:
     with pytest.raises(ErrorAbasto) as error:
         anyio.run(contratar)
     assert error.value.codigo.value == "VALIDACION"
+
+
+def test_el_espacio_sin_confirmar_tiene_tope() -> None:
+    """Revisión 12-12-2026 #1 y #5: lo pendiente más lo nuevo no pasa `PENDIENTE_MAX_MB`."""
+    from abasto_api.compras import cargas_previas
+    from abasto_api.errores import ErrorAbasto
+
+    mb = 1024 * 1024
+    cargas_previas.exigir_espacio(40 * mb, 60 * mb)
+    with pytest.raises(ErrorAbasto) as error:
+        cargas_previas.exigir_espacio(40 * mb + 1, 60 * mb)
+    assert error.value.codigo.value == "ARCHIVO_DEMASIADO_GRANDE"
