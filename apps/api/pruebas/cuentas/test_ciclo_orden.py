@@ -236,6 +236,36 @@ def test_armar_no_vuelve_a_pedir_lo_que_ya_esta_en_una_orden_que_no_sale(cuentas
 
 
 @pytest.mark.bd
+def test_armar_no_vuelve_a_pedir_lo_enviado_despues_del_calculo(cuentas: Any) -> None:
+    """Aprobar y enviar sin volver a calcular: la corrida vigente no tiene la OC como tránsito y sigue sugiriendo A1, pero
+    armar órdenes no la pide otra vez (04 RF-SUG-008.CA2 y CA4, RF-COM-001.CA3). Al calcular de nuevo ya es tránsito."""
+    empresa, cab = _empresa(cuentas, "Enviada después", "enviada.despues@abasto.test")
+    sug = _sugerencias(cuentas, cab)
+    (orden_id,) = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sug["A1"]["id"]]}).json()["ordenes"]
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/aprobar").status_code == 204
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/marcar_enviada").status_code == 204
+    enviada = _orden(cuentas, cab, orden_id)
+    assert enviada["orden"]["estado"] == "enviada"
+    assert _sugerencias(cuentas, cab)["A1"]["cantidad_final"] == 48  # la misma corrida: sin tránsito
+
+    r = _post(cuentas, cab, "ordenes")
+    assert r.status_code == 200, r.text
+    (nueva,) = r.json()["ordenes"]
+    assert [x["codigo"] for x in _orden(cuentas, cab, nueva)["detalle"]] == ["B1"]
+    r = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sug["A1"]["id"]]})
+    assert r.status_code == 422 and f"OC N° {enviada['orden']['numero']}" in r.text, r.text
+    lineas_a1 = (
+        "SELECT count(*) FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id "
+        "WHERE p.codigo = 'A1' AND l.empresa_id = %(e)s"
+    )
+    assert cuentas.valor(lineas_a1, e=empresa) == 1
+    assert _orden(cuentas, cab, orden_id) == enviada
+
+    _calcular(cuentas, cab)
+    assert _sugerencias(cuentas, cab)["A1"]["transito"] == 48
+
+
+@pytest.mark.bd
 def test_el_encargado_recibe_solo_en_sus_sucursales(cuentas: Any) -> None:
     empresa, cab = _empresa(cuentas, "Encargados", "encargados@abasto.test")
     orden_id = _post(cuentas, cab, "ordenes").json()["ordenes"][0]

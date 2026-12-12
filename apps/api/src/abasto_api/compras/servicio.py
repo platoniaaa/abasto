@@ -1313,11 +1313,14 @@ _LINEAS_A_ORDENAR = text(
       FROM abasto.resultado_motor r
       LEFT JOIN abasto.ajuste_manual a ON a.resultado_motor_id = r.id
       -- La OC que ya tiene el producto × sucursal sin haber salido (el motor solo cuenta lo enviado como tránsito). El
-      -- borrador del mismo origen no cuenta: es el que se rehace. El mismo criterio que `comprador._RESERVADOS`.
+      -- borrador del mismo origen no cuenta: es el que se rehace. El mismo criterio que `comprador._RESERVADOS`. También la
+      -- enviada después de que empezó la corrida vigente, aunque ya esté recibida: esa corrida no la tiene como tránsito ni
+      -- como stock (04 RF-SUG-008.CA2).
       LEFT JOIN (
           SELECT l.producto_id, o.sucursal_destino_id, min(o.numero) AS numero
             FROM abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
-           WHERE l.tipo_linea = 'reposicion' AND o.estado = ANY(CAST(:reservan AS text[]))
+           WHERE l.tipo_linea = 'reposicion'
+             AND (o.estado = ANY(CAST(:reservan AS text[])) OR (o.enviada_en > :corrida_creada AND o.estado <> 'anulada'))
              AND NOT (o.origen = :origen AND o.estado = 'borrador')
            GROUP BY l.producto_id, o.sucursal_destino_id
       ) oc ON oc.producto_id = r.producto_id AND oc.sucursal_destino_id = r.sucursal_id
@@ -1377,7 +1380,9 @@ async def armar_ordenes(
 
     Un producto × sucursal que ya está en otra OC que todavía no sale (`comprador.ESTADOS_RESERVAN`: por aprobar, aprobada o
     un borrador del otro origen) no se pide dos veces (04 RF-COM-001.CA3): el motor solo cuenta lo enviado como tránsito y lo
-    vuelve a sugerir. Si una persona elige solo productos así, la respuesta es un error de validación que nombra la OC.
+    vuelve a sugerir. Tampoco el que está en una OC enviada después de que empezó la corrida vigente (RF-SUG-008.CA2), que esa
+    corrida no cuenta como tránsito: pasa al aprobar y enviar sin volver a calcular. Si una persona elige solo productos así,
+    la respuesta es un error de validación que nombra la OC.
     """
     from abasto_api.compras.comprador import ESTADOS_RESERVAN  # noqa: PLC0415 -- comprador importa este módulo
 
@@ -1389,7 +1394,13 @@ async def armar_ordenes(
     await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext(CAST(app.empresa_actual() AS text)))"))
     grupos: dict[tuple[UUID, UUID], list[Any]] = {}
     ids = None if seleccion is None else [str(x) for x in seleccion]
-    parametros = {"corrida": corrida.id, "ids": ids, "reservan": list(ESTADOS_RESERVAN), "origen": origen}
+    parametros = {
+        "corrida": corrida.id,
+        "corrida_creada": corrida.creado_en,
+        "ids": ids,
+        "reservan": list(ESTADOS_RESERVAN),
+        "origen": origen,
+    }
     filas = (await sesion.execute(_LINEAS_A_ORDENAR, parametros)).all()
     if seleccion is not None and not filas:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige al menos un producto con cantidad a comprar y proveedor.")
