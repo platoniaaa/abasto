@@ -37,6 +37,8 @@ const RUTA_REENVIO_VERIFICACION = "/send-verification-email";
 const RUTA_INGRESO = "/sign-in/email";
 const RUTA_REGISTRO = "/sign-up/email";
 const RUTA_CAMBIO_CONTRASENA = "/change-password";
+/** Activar la segunda clave compara la contraseña: cuenta en el bloqueo 14.8 como el cambio de contraseña (tercera vuelta, #3). */
+const RUTA_ACTIVAR_SEGUNDA_CLAVE = "/two-factor/enable";
 const RUTA_RESTABLECER = "/reset-password";
 /** Las rutas de Better Auth que verifican un código de la segunda clave (TOTP o de respaldo). */
 const RUTAS_CODIGO_SEGUNDA_CLAVE = new Set(["/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
@@ -448,6 +450,14 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
           // 14.22: 06 RF-SEG-010.CA4 no deja elegir si se cierran las otras sesiones.
           return { context: { body: { ...cuerpo, revokeOtherSessions: true } } };
         }
+        if (ctx.path === RUTA_ACTIVAR_SEGUNDA_CLAVE) {
+          // 14.8: con la cuenta bloqueada, una sesión robada no sigue probando contraseñas por aquí (responde como una errada).
+          const sesion = await getSessionFromCtx(ctx);
+          if (sesion && (await cuentaBloqueada(dependencias.pool, sesion.user.id))) {
+            await ctx.context.password.hash(paraHashear(cuerpo?.password));
+            throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Invalid password" });
+          }
+        }
         if (ctx.path === RUTA_RESTABLECER) {
           const clave = cuerpo?.token ?? ctx.query?.token;
           if (typeof clave !== "string" || typeof cuerpo?.newPassword !== "string") return;
@@ -460,8 +470,21 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
+        // Anota el navegador en el servidor, con las cabeceras de esta petición: el aviso de dispositivo nuevo no depende de la
+        // pantalla de entrada (proto/correos).
+        const anotar = async (sesion: NonNullable<typeof ctx.context.newSession>) => {
+          try {
+            const token = await getJwtToken({ ...ctx, context: { ...ctx.context, session: sesion } } as typeof ctx, opcionesJwt);
+            await anotarDispositivo({ urlApi: config.urlApi }, token, ctx.headers ?? new Headers());
+          } catch (error) {
+            console.error(`auth: no se pudo anotar el dispositivo (${error instanceof Error ? error.name : "desconocido"})`);
+          }
+        };
         const recien = ctx.context.newSession;
         if (recien && esEntradaConProveedor(ctx.path) && !esFalla(ctx.context.returned) && conSegundaClave(recien.user)) {
+          // Tercera vuelta: se anota antes de borrar la sesión, como el ingreso con contraseña. Así el dueño recibe el aviso de
+          // dispositivo nuevo aunque quien entró con su cuenta de Google no tenga el código.
+          await anotar(recien);
           // Revisión #1 (12-12-2026): la vuelta de Google o Microsoft no deja una sesión abierta a quien tiene segunda clave. Se hace
           // lo mismo que el plugin con `/sign-in/email`: se borra la sesión y se abre el desafío (cookie firmada `two_factor`), así
           // rigen los 5 intentos por desafío y el bloqueo de la cuenta. La persona sigue en /entrar/segunda-clave.
@@ -499,19 +522,12 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
         const nueva = ctx.context.newSession;
         // Con la segunda clave el ingreso devuelve `twoFactorRedirect` y esa sesión no sirve: se anota al verificar el código.
         const pideCodigo = (ctx.context.returned as { twoFactorRedirect?: unknown } | null)?.twoFactorRedirect === true;
-        if (nueva && RUTAS_DE_ENTRADA.has(ctx.path) && !esFalla(ctx.context.returned) && !pideCodigo) {
-          try {
-            const token = await getJwtToken({ ...ctx, context: { ...ctx.context, session: nueva } } as typeof ctx, opcionesJwt);
-            await anotarDispositivo({ urlApi: config.urlApi }, token, ctx.headers ?? new Headers());
-          } catch (error) {
-            console.error(`auth: no se pudo anotar el dispositivo (${error instanceof Error ? error.name : "desconocido"})`);
-          }
-        }
-        if (ctx.path !== RUTA_INGRESO && ctx.path !== RUTA_CAMBIO_CONTRASENA) return;
+        if (nueva && RUTAS_DE_ENTRADA.has(ctx.path) && !esFalla(ctx.context.returned) && !pideCodigo) await anotar(nueva);
+        if (ctx.path !== RUTA_INGRESO && ctx.path !== RUTA_CAMBIO_CONTRASENA && ctx.path !== RUTA_ACTIVAR_SEGUNDA_CLAVE) return;
         const devuelto = ctx.context.returned;
         const esIngreso = ctx.path === RUTA_INGRESO;
         if (isAPIError(devuelto)) {
-          // La contraseña errada suma en el ingreso y en el cambio de contraseña (la actual se verifica por HTTP, 14.8).
+          // La contraseña errada suma en el ingreso, en el cambio de contraseña y al activar la segunda clave (14.8).
           const codigoErrado = esIngreso ? "INVALID_EMAIL_OR_PASSWORD" : "INVALID_PASSWORD";
           if ((devuelto.body as { code?: string } | undefined)?.code !== codigoErrado) return;
           let persona: { id: string; correo: string } | null = null;

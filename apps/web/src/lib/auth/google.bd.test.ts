@@ -1,4 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createOTP } from "@better-auth/utils/otp";
+import { symmetricEncrypt } from "better-auth/crypto";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { RUTA_DISPOSITIVO } from "./dispositivo";
 import { simularGoogle, TOKENS_SIMULADOS } from "./pruebas/google_simulado";
 import { borrarCuentas, consulta, cookieDe, correoDePrueba, huellaBetterAuth, instanciaDePrueba, pedir, type Instancia } from "./pruebas/utiles";
 
@@ -70,17 +73,74 @@ describe("revisión #1 y #3 · con la segunda clave, Google no deja una sesión 
     expect(desafios).toHaveLength(1);
   });
 
-  it("una sesión abierta sin el código no puede sacar códigos de respaldo y sus códigos errados suman al bloqueo", async () => {
+  it("una sesión abierta sin el código no puede sacar códigos de respaldo (la ruta ya no existe) y sus códigos errados suman al bloqueo", async () => {
     const correo = correoDePrueba("google-2fa-vieja");
     const r = await entrarConGoogle(correo, true, "2000000000002");
     const cookie = cookieDe(r);
     const [{ id }] = await consulta<{ id: string }>(con.pool, 'SELECT id FROM "user" WHERE email = $1', [correo]);
     await consulta(con.pool, 'UPDATE "user" SET "twoFactorEnabled" = true WHERE id = $1', [id]);
     const respaldo = await pedir(con, "/two-factor/generate-backup-codes", { metodo: "POST", cookie, cuerpo: { password: "cualquiera" } });
-    expect([respaldo.status, await respaldo.text()]).toEqual([403, expect.stringContaining("segundo_factor_requerido")]);
+    expect(respaldo.status).toBe(404); // tercera vuelta (#3): la web no la usa y su contraseña no contaba en el bloqueo 14.8
     const malo = await pedir(con, "/two-factor/verify-totp", { metodo: "POST", cookie, cuerpo: { code: "000000" } });
     expect(malo.ok).toBe(false);
     expect(await consulta(con.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toEqual([{ intentos: 1 }]);
   });
 });
 
+
+/** Activa la segunda clave de la persona con un secreto conocido, cifrado como lo guarda el plugin. */
+async function conSegundaClave(id: string): Promise<string> {
+  const secreto = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+  const cifrado = await symmetricEncrypt({ key: con.config.secreto, data: secreto });
+  const respaldo = await symmetricEncrypt({ key: con.config.secreto, data: JSON.stringify(["respaldo-01"]) });
+  await consulta(con.pool, 'DELETE FROM "twoFactor" WHERE "userId" = $1', [id]);
+  await consulta(con.pool, 'INSERT INTO "twoFactor" (id, secret, "backupCodes", "userId", verified) VALUES ($1, $2, $3, $1, true)', [id, cifrado, respaldo]);
+  await consulta(con.pool, 'UPDATE "user" SET "twoFactorEnabled" = true WHERE id = $1', [id]);
+  return secreto;
+}
+
+describe("tercera vuelta · Google con la segunda clave", () => {
+  it("el código real de la app completa el ingreso por el desafío (si better-auth cambia su formato, esto falla)", async () => {
+    const correo = correoDePrueba("google-2fa-totp");
+    await entrarConGoogle(correo, true, "2000000000003");
+    const [{ id }] = await consulta<{ id: string }>(con.pool, 'SELECT id FROM "user" WHERE email = $1', [correo]);
+    const secreto = await conSegundaClave(id);
+    await consulta(con.pool, 'DELETE FROM session WHERE "userId" = $1', [id]);
+    const vuelta = await entrarConGoogle(correo, true, "2000000000003");
+    expect(new URL(vuelta.headers.get("location") as string).pathname).toBe("/entrar/segunda-clave");
+    const codigo = await createOTP(secreto, { period: 30, digits: 6 }).totp();
+    const r = await pedir(con, "/two-factor/verify-totp", { metodo: "POST", cookie: cookieDe(vuelta), cuerpo: { code: codigo } });
+    expect(r.status).toBe(200);
+    const sesiones = await consulta<{ marcada: boolean }>(
+      con.pool, 'SELECT segundo_factor_verificado_en IS NOT NULL AS marcada FROM session WHERE "userId" = $1 AND "expiresAt" > now()', [id]);
+    expect(sesiones).toEqual([{ marcada: true }]);
+  });
+
+  it("anota el dispositivo antes de pedir el código: el dueño recibe el aviso aunque quien entra no lo tenga", async () => {
+    const correo = correoDePrueba("google-2fa-dispositivo");
+    await entrarConGoogle(correo, true, "2000000000004");
+    const [{ id }] = await consulta<{ id: string }>(con.pool, 'SELECT id FROM "user" WHERE email = $1', [correo]);
+    await conSegundaClave(id);
+    simulado?.restaurar(); // si no, la próxima entrada restaura el fetch de antes y pisa el espía
+    simulado = null;
+    const anotados: string[] = [];
+    const fetchReal = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
+      const texto = String(url instanceof Request ? url.url : url);
+      if (texto.startsWith(con.config.urlApi)) {
+        anotados.push(texto);
+        return new Response(null, { status: 204 });
+      }
+      return fetchReal(url, init);
+    });
+    try {
+      const r = await entrarConGoogle(correo, true, "2000000000004");
+      expect(new URL(r.headers.get("location") as string).pathname).toBe("/entrar/segunda-clave");
+    } finally {
+      simulado?.restaurar();
+      simulado = null;
+      vi.unstubAllGlobals();
+    }
+    expect(anotados).toEqual([`${con.config.urlApi}${RUTA_DISPOSITIVO}`]);
+  });
+});

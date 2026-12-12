@@ -217,6 +217,20 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     expect((await entrar(inst, correo, CLAVE)).respuesta.status).toBe(200); // la contraseña sigue siendo la de antes
   });
 
+  it("tercera vuelta (#3) · activar la segunda clave con una contraseña errada suma intentos, y bloqueada no la compara", async () => {
+    const correo = correoDePrueba("cuenta-activa-bloqueo");
+    const id = await registrarYVerificar(inst, correo, CLAVE);
+    const cookie = (await entrar(inst, correo, CLAVE)).cookie;
+    const activar = (password: string) => pedir(inst, "/two-factor/enable", { metodo: "POST", cookie, ip: ipDePrueba(), cuerpo: { password, issuer: "Abasto" } });
+    const intentos = async () => (await consulta<{ intentos: number }>(inst.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id]))[0]?.intentos;
+    expect((await activar("equivocada-1-000")).ok).toBe(false);
+    expect(await intentos()).toBe(1);
+    await consulta(inst.pool, "UPDATE bloqueo_ingreso SET intentos = 10, bloqueado_hasta = now() + interval '15 minutes' WHERE auth_user_id = $1", [id]);
+    const bloqueada = await activar(CLAVE); // la correcta tampoco sirve: responde como una errada
+    expect(bloqueada.ok).toBe(false);
+    expect(await consulta(inst.pool, 'SELECT 1 FROM "twoFactor" WHERE "userId" = $1', [id])).toHaveLength(0);
+  });
+
   it("RF-SEG-013.CA3 · una contraseña actual correcta en /change-password limpia los intentos", async () => {
     const correo = correoDePrueba("cuenta-cambia-limpia");
     const id = await registrarYVerificar(inst, correo, CLAVE);
