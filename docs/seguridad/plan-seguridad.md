@@ -207,27 +207,31 @@ Todo está en la rama `claude/seguridad-maxima-073717`, **sin subir** a GitHub. 
 | F | El limitador de tasa olvida a quien ya no pide nada y tiene tope de 100.000 personas en memoria; las tasas por IP funcionan en rutas públicas | `f631fd83` |
 | G, O | Se aplican `tasa_cargas_por_hora` (subir planillas, ventas, stock, productos y proveedores), `tasa_recalculo_por_hora` (recalcular y revisión de Abastín), `tasa_solicitudes_plan_por_dia` (pedir y contratar plan) y la tasa del enlace en `/invitaciones/consultar`; el enlace del proveedor se limita por IP antes de revisar la firma | `e39709ae` |
 | H | Contratar solo acepta planes ofrecidos: «1 sucursal» ya no se activa solo desde la API | `e39709ae` |
-| I | Los avisos de contratar y retirar plan van a los Administradores de la empresa, no al correo que escribe el cliente | `e39709ae` |
+| I | Los avisos de contratar y retirar plan van a los Administradores de la empresa, no al correo que escribe el cliente. Faltaba la reunión de puesta en marcha (agendar, reprogramar, cancelar y el aviso de retirar): su invitación iba al correo escrito; ahora va solo a un Administrador, y cambiarla tiene límite diario | `e39709ae`, `1a021b1b` |
 | M | El nombre del proveedor y del producto entran a las instrucciones de Abastín limpios y entre «», marcados como dato | `e39709ae` |
 | N | Si procesar un mensaje de WhatsApp falla, el wamid se olvida y el reintento de Meta sí se procesa | `e39709ae` |
-| C | Tope de 2 millones de celdas al leer Excel, .xls y CSV (y 40 MB de CSV): un archivo chico que se infla ya no bota la API | `81b0536f` |
-| D | El conector por URL lee por partes y corta apenas pasa los 20 MB (también si el servidor miente el tamaño) | `f1c25de2` |
-| B | Tope de 100 MB sin confirmar por empresa; las cargas abandonadas (24 h) o listas sin usar (40 días) se borran al crear una nueva | `9ca3ab21` |
-| K | El pedido de acceso de soporte vence a su plazo: no se puede autorizar ni entrar con uno vencido | `b0ded5c4` |
-| L | Reenviar una invitación de Administrador pide reautenticación, como invitarlo | `8a8f6488`, `aa566a24` |
-| P | La API responde con encabezados de seguridad (HSTS, nosniff, no se deja enmarcar, CSP cerrada) | `13f0b839` |
+| C | Tope de celdas al leer Excel, .xls y CSV: un archivo chico que se infla ya no bota la API. La segunda revisión mostró que los topes no contaban los ~220 MB que ya usa la API: quedaron en 1 millón de celdas y 15 MB de CSV, el CSV se lee por partes, el .xls cuenta mientras lee, `sharedStrings` tiene tope de 20 MB, las celdas combinadas y los encabezados largos ya no gastan CPU sin límite, y los conectores leen en un hilo | `81b0536f`, `cada17cf` |
+| D | El conector por URL lee por partes y corta apenas pasa los 20 MB (también si el servidor miente el tamaño). Faltaba lo comprimido: un gzip de 20 MB se inflaba sin tope y el gzip encadenado pasaba; ahora se descomprime con tope y solo se acepta un gzip | `f1c25de2`, `0413b4ee` |
+| B | Tope de 100 MB sin confirmar por empresa; las cargas abandonadas o listas sin usar (40 días) se borran al crear una nueva. Corregido después: cada parte pesa exactamente lo declarado (antes 10 bytes declarados guardaban 100 MB), un archivo que no se puede leer suelta su espacio, una subida cortada se libera a las 2 horas y la web descarta lo que no sigue | `9ca3ab21`, `ab79d593` |
+| K | El pedido de acceso de soporte vence a su plazo: no se puede autorizar ni entrar con uno vencido. Corregido después: con uno vencido, pedir otro daba 404 (la RLS no dejaba vencerlo) | `b0ded5c4`, `d5ed76b2` |
+| L | Reenviar una invitación de Administrador pide reautenticación, como invitarlo; la web pide la contraseña o el código en los dos formularios | `8a8f6488`, `aa566a24`, `a8ec2dcc` |
+| P | La API responde con encabezados de seguridad (HSTS, nosniff, no se deja enmarcar, CSP cerrada); la documentación local en `/api/v1/docs` queda sin CSP para que cargue | `13f0b839`, `3890341a` |
 | I | El correo «entraste desde un dispositivo nuevo» sale máximo 5 veces al día por persona | `13f0b839` |
-| A | Quien activó la segunda clave la necesita en cada sesión: la API frena la sesión de Google o Microsoft que no trae el código | `13f0b839` |
-| A | La web manda a escribir el código a quien entró con Google o Microsoft teniendo segunda clave, y esa sesión nace sin reautenticar | `9ea2eec5` |
-| J | Un enlace de afuera ya no puede poner textos propios como aviso (`?ok=`, `?error=`, `?mensaje=`): solo pasan los de Abasto y códigos cortos | `9ea2eec5` |
+| A | Quien activó la segunda clave la necesita en cada sesión: la API frena la sesión de Google o Microsoft que no trae el código. La primera versión era cierta solo en parte: dejaba escribir en el usuario a un Comprador o Encargado sin código, y la sesión abierta sin código no tenía tope de intentos y dejaba crear códigos de respaldo | `13f0b839`, `3890341a` |
+| A | Entrar con Google o Microsoft teniendo segunda clave ya no abre sesión: abre el mismo desafío del ingreso con correo (5 intentos, bloqueo de la cuenta tras 10 fallos). Las rutas que cambian la cuenta o la segunda clave piden el código; `/empresa-por-eliminar` lo pide en vez de decir «No pudimos abrir tu sesión» | `9ea2eec5`, `b3d47651`, `a8ec2dcc` |
+| J | Un enlace de afuera ya no puede poner textos propios como aviso (`?ok=`, `?error=`, `?mensaje=`, `?canal_error=`): solo pasan los de Abasto, y un código corto solo a las páginas que lo traducen. `/plataforma` vuelve a mostrar el resultado de restablecer la segunda clave | `9ea2eec5`, `a8ec2dcc` |
 | J | `soporte-terminado` muestra un texto fijo y solo funciona para el super-admin | `9ea2eec5` |
 | P2 | La web se niega a arrancar si alguien pone `ABASTO_AMBIENTE=local` en Vercel | `9ea2eec5` |
 | 1 | `CONECTORES_CLAVE_CIFRADO=` agregado a `.env.example` | `9ea2eec5` |
+| G | `/invitaciones/consultar` cuenta su límite por la IP del visitante (antes, la de Vercel, compartida por todos) y con su propio contador; «Revisar ahora» tiene contador aparte de los cálculos | `95379b3f`, `3890341a` |
+| M | Un nombre con «» ya no cierra las comillas del dato para Abastín | `3890341a` |
 
-**Cómo se probó.** Pruebas de la API sin base de datos: 833 pasan; `ruff` y `mypy` limpios. Web: 1.349 pruebas de vitest pasan
-(una lenta, `ejemplo.test.ts`, se pasó de 5 s una vez con el computador cargado y pasa sola), `tsc`, `eslint` y `next build` limpios. **Las pruebas que necesitan base de datos no se pudieron correr** en este computador
-(Postgres local apagado y `psql`/`initdb` bloqueados por Windows): quedaron escritas o ajustadas (contratación, espacio de cargas,
-invitaciones, reautenticación, canales) y van a correr en CI cuando subas la rama.
+**Cómo se probó (segunda vuelta, 12-12-2026).** La primera versión de esta sección decía «`mypy` limpio» y no lo estaba (un
+`type: ignore` sobraba), y no se habían corrido las pruebas con base de datos. Ahora sí, contra el clúster local compartido:
+
+- API: [[RESULTADO_API]]
+- API sin base: 844 pasan; `ruff` y `mypy` (770 archivos) limpios.
+- Web: 1.354 pruebas de vitest y las 42 con base de datos pasan; `tsc` y `eslint` limpios.
 
 ### Lo que falta (código, para otra rama)
 
