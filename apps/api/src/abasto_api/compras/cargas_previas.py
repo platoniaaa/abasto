@@ -32,7 +32,7 @@ from abasto_api import planes
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.bd.adaptador import ContextoC7, punto_de_guardado, sesion_de_empresa
-from abasto_api.compras import hilos, lector, servicio
+from abasto_api.compras import aislado, lector, servicio
 from abasto_api.compras.planillas import CAMPOS, Lectura, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 
@@ -565,16 +565,15 @@ async def _ejecutar(
     existentes: list[str],
     hoy: date | None,
 ) -> lector.Analisis:
-    """Lee el archivo en un hilo, sin pasar del tope de lecturas del proceso (`hilos`), con la fila de la carga tomada.
+    """Lee el archivo en un proceso hijo con topes de memoria y tiempo (`aislado`), sin pasar del tope de lecturas del proceso
+    (`hilos`), con la fila de la carga tomada.
 
     La lectura es CPU pura y no toca la base: en el bucle lo bloqueaba entero (otra tarea de fondo no alcanzaba a tomar su fila) y
     la transacción quedaba callada más de los 60 s de la conexión. Antes se amplía la espera de esta transacción (`SET LOCAL`,
     vuelve a la de la conexión al terminarla), también para el rato que espera turno en el tope.
     """
     await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{ESPERA_DURANTE_LA_LECTURA}'"))
-    return await hilos.en_hilo(
-        "cargas",
-        lector.analizar,
+    return await aislado.analizar_bytes(
         tipo,
         contenido,
         nombre,
@@ -585,7 +584,6 @@ async def _ejecutar(
         fusiones=opciones["fusiones"],
         existentes=existentes,
         hoy=hoy,
-        progreso=None,
         sin_cantidad=opciones["sin_cantidad"],
     )
 

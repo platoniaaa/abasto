@@ -24,8 +24,8 @@ from abasto_api.bd.adaptador import RolContexto
 from abasto_api.compras import (
     ahorro,
     ahorro_medido,
+    aislado,
     formato_sistema,
-    hilos,
     indicadores,
     lector,
     ordenes,
@@ -452,18 +452,18 @@ def _adjunto(contenido: bytes, tipo: str, nombre: str) -> Response:
     return Response(contenido, media_type=tipo, headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
 
 
-def _leer(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
-    """La subida en un paso lee igual que la carga en dos pasos, sin mapeo elegido (el .xlsx de la plantilla)."""
+async def _leer(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
+    """La subida en un paso lee igual que la carga en dos pasos, sin mapeo elegido (el .xlsx de la plantilla): en un proceso
+    hijo con topes (`aislado`), con el turno de lecturas del proceso. La API sigue atendiendo a los demás mientras tanto."""
     try:
-        return lector.analizar(tipo, contenido, "archivo.xlsx").lectura
+        return (await aislado.analizar_bytes(tipo, contenido, "archivo.xlsx")).lectura
     except lector.ArchivoInvalido as error:
         return Lectura(errores=[ErrorFila(0, "", str(error))])
 
 
 async def _cargar(solicitud: Request, tipo: TipoPlanilla, politica: servicio.PoliticaReemplazo | None = None) -> CargaSalida:
     identidad = _identidad(solicitud)
-    # Leer el .xlsx es CPU puro (minutos con decenas de miles de filas): en un hilo, la API sigue atendiendo a los demás.
-    lectura = await hilos.en_hilo("cargas", _leer, tipo, await solicitud.body())
+    lectura = await _leer(tipo, await solicitud.body())
     async with abrir_transaccion(solicitud, identidad) as sesion:
         resultado = await servicio.cargar(sesion, tipo, lectura, politica)
     errores = resultado.errores
