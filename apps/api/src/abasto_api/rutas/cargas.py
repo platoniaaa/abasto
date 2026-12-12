@@ -20,7 +20,7 @@ from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.compras import cargas_previas, ejemplo
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.esquemas.base import ModeloEntrada
-from abasto_api.permisos import Accion, verificar_permiso
+from abasto_api.permisos import Accion, actor_de, permitido, verificar_permiso
 
 enrutador = APIRouter(tags=["cargas"])
 
@@ -89,7 +89,9 @@ async def abiertas(solicitud: Request) -> list[dict[str, Any]]:
     """Las cargas que ocupan espacio sin confirmarse (subiendo, listas o rechazadas con su archivo), para descartarlas."""
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        return await cargas_previas.abiertas(sesion)
+        # Cuarta vuelta (T51): el Comprador no ve ni descarta las cargas de proveedores del Administrador.
+        con_proveedores = permitido(Accion.PROVEEDORES_EDITAR, actor_de(identidad.contexto))
+        return await cargas_previas.abiertas(sesion, con_proveedores=con_proveedores)
 
 
 @enrutador.post("/cargas/previas/{carga_id}/partes/{numero}", dependencies=_EDITAR)
@@ -163,6 +165,7 @@ async def descartar(solicitud: Request, carga_id: UUID) -> None:
     """Descarta la carga y borra el archivo; no se guardó nada."""
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
+        _exigir_tipo(identidad, (await cargas_previas.estado(sesion, carga_id))["tipo"])  # T51: como crear y confirmar
         await cargas_previas.descartar(sesion, carga_id)
 
 

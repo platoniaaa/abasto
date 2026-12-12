@@ -237,3 +237,28 @@ def test_un_archivo_de_varias_partes_se_arma_en_disco_en_orden(cuentas: Any) -> 
     assert r.status_code == 200, r.text
     analisis = r.json()["analisis"]
     assert (analisis["filas_leidas"], analisis["total_errores"]) == (7_000, 0)
+
+
+@pytest.mark.bd
+def test_el_comprador_no_ve_ni_descarta_las_cargas_de_proveedores(cuentas: Any) -> None:
+    """Cuarta vuelta (T51 y T53): la lista no filtraba por tipo y descartar no pedía editar proveedores. Primero las que pesan."""
+    jefa = cuentas.persona("julia.espacio@abasto.test")
+    empresa = cuentas.empresa(jefa, "Ferretería Roles")
+    cab = cuentas.cabeceras(jefa, empresa)
+    comprador = cuentas.persona("kevin.espacio@abasto.test")
+    cuentas.miembro(empresa, comprador, "comprador")
+    cab_comprador = cuentas.cabeceras(comprador, empresa)
+    proveedores = cuentas.cliente.post(
+        "/api/v1/cargas/previas",
+        json={"tipo": "proveedores", "nombre_archivo": "proveedores.xlsx", "tamano_bytes": 2 * _MB},
+        headers=cab,
+    ).json()["id"]
+    chica = _crear(cuentas, cab, 10).json()["id"]
+    grande = _crear(cuentas, cab, 5 * _MB).json()["id"]
+    assert [c["id"] for c in cuentas.cliente.get("/api/v1/cargas/previas", headers=cab).json()] == [grande, proveedores, chica]
+    vistas = cuentas.cliente.get("/api/v1/cargas/previas", headers=cab_comprador)
+    assert [c["id"] for c in vistas.json()] == [grande, chica]
+    r = cuentas.cliente.post(f"/api/v1/cargas/previas/{proveedores}/descartar", headers=cab_comprador)
+    assert r.status_code == 403, r.text
+    assert _estado(cuentas, proveedores) == "subiendo"
+    assert cuentas.cliente.post(f"/api/v1/cargas/previas/{chica}/descartar", headers=cab_comprador).status_code == 204

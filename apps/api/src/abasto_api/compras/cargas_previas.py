@@ -381,11 +381,15 @@ _PENDIENTE = text(
 """Lo subido sin confirmar. Una `rechazada` sin partes (el archivo no se podía leer, `_rechazar`) ya no ocupa espacio."""
 _ABIERTAS = text(
     "SELECT id, tipo, nombre_archivo, tamano_bytes, estado, actualizado_en FROM abasto.carga_previa c "
-    "WHERE estado IN ('subiendo', 'lista') "
-    "OR (estado = 'rechazada' AND EXISTS (SELECT 1 FROM abasto.carga_parte p WHERE p.carga_previa_id = c.id)) "
-    "ORDER BY actualizado_en DESC LIMIT 50"
+    "WHERE (estado IN ('subiendo', 'lista') "
+    "OR (estado = 'rechazada' AND EXISTS (SELECT 1 FROM abasto.carga_parte p WHERE p.carga_previa_id = c.id))) "
+    "AND (CAST(:con_proveedores AS boolean) OR tipo <> 'proveedores') "
+    "ORDER BY tamano_bytes DESC, actualizado_en DESC LIMIT 50"
 )
-"""Las cargas que ocupan espacio y se pueden descartar (`descartar`), para la lista «Archivos sin terminar» de Datos."""
+"""Las cargas que ocupan espacio y se pueden descartar (`descartar`), para la lista «Archivos sin terminar» de Datos.
+
+Cuarta vuelta: primero las que más pesan (T53). La lista corta en 50 y el tope de espacio suma todas: así, descartar lo
+que se ve libera lo que hace falta. Las de proveedores, solo para quien puede editar proveedores (T51)."""
 _CANDADO_DE_CARGAS = text("SELECT pg_advisory_xact_lock(hashtext('carga_previa:' || CAST(app.empresa_actual() AS text)))")
 """Crear una carga se hace de a una por empresa (tercera vuelta): sin candado, diez creaciones a la vez leían el mismo espacio
 libre antes de que las otras insertaran y pasaban juntas el tope (cerca de 1 GB en vez de 100 MB)."""
@@ -488,10 +492,11 @@ async def guardar_parte(sesion: AsyncSession, carga_id: UUID, numero: int, conte
     return {"recibidas": recibidas, "partes": previa.partes_esperadas}
 
 
-async def abiertas(sesion: AsyncSession) -> list[dict[str, Any]]:
+async def abiertas(sesion: AsyncSession, *, con_proveedores: bool = True) -> list[dict[str, Any]]:
     """Las cargas de la empresa que ocupan espacio sin confirmarse (revisión #13): sin esta lista, una carga `lista` que se
     dejó a medias ocupaba el espacio 40 días sin forma de descartarla."""
-    return [dict(f) for f in (await sesion.execute(_ABIERTAS)).mappings()]
+    filas = await sesion.execute(_ABIERTAS, {"con_proveedores": con_proveedores})
+    return [dict(f) for f in filas.mappings()]
 
 
 @contextlib.asynccontextmanager
