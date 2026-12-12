@@ -486,13 +486,16 @@ VENCER_ACCESOS_SOPORTE = text(
                 OR (estado = 'autorizado' AND vence_en <= now()))
            FOR UPDATE
     )
-    UPDATE abasto.acceso_soporte a SET estado = 'vencido', terminado_en = now()
+    UPDATE abasto.acceso_soporte a
+       SET estado = 'vencido',
+           terminado_en = least(now(), CASE WHEN v.estado = 'solicitado' THEN a.solicitud_vence_en ELSE a.vence_en END)
       FROM vencidos v WHERE a.id = v.id
     RETURNING a.id, v.estado AS antes
     """
 )
 """Pasa a `vencido` los pedidos de soporte sin respuesta que pasaron su plazo y los accesos que ya terminaron, de la empresa
-`:e` (o, si es nulo, la del contexto). Devuelve cada id con su estado anterior."""
+`:e` (o, si es nulo, la del contexto). Devuelve cada id con su estado anterior. `terminado_en` es cuando venció el plazo, no
+cuando alguien lo notó (cuarta vuelta, T47)."""
 
 
 async def vencer_accesos(sesion: AsyncSession) -> None:

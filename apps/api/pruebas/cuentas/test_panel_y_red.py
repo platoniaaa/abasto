@@ -407,3 +407,28 @@ def test_un_acceso_de_soporte_vencido_no_impide_pedir_otro(cuentas: Any, columna
     )
     antes = "autorizado" if columna == "vence_en" else "solicitado"
     assert [tuple(f) for f in filas] == [(antes, "vencido", "plazo_cumplido")]
+
+
+@pytest.mark.bd
+def test_el_vencimiento_de_soporte_queda_a_nombre_del_sistema_y_con_la_hora_del_plazo(cuentas: Any) -> None:
+    """Cuarta vuelta (T47): al dar acceso directo, el vencimiento de uno anterior quedaba con el Administrador como actor y con
+    la hora de ese momento, como si lo hubiera cortado a mano."""
+    ana = cuentas.persona("ana.vence@abasto.test")
+    a = cuentas.empresa(ana, "Ferretería Vence")
+    fundador = cuentas.persona("fundador.vence@abasto.test", "Fundador", super_admin=True)
+    r = _pedir_soporte(cuentas, fundador, a)
+    assert r.status_code == 201, r.text
+    viejo = r.json()["id"]
+    cuentas.ejecutar("UPDATE abasto.acceso_soporte SET solicitud_vence_en = now() - interval '2 days' WHERE id = %(i)s", i=viejo)
+    cuerpo = {"alcance": "lectura", "duracion_horas": 2, "motivo": "Revisar la carga"}
+    cab = cuentas.cabeceras(ana, a, reautenticado_hace=timedelta(minutes=1))
+    r = cuentas.cliente.post("/api/v1/accesos_soporte", json=cuerpo, headers=cab)
+    assert r.status_code == 201, r.text
+    fila = cuentas.fila(
+        "SELECT actor_tipo, actor_usuario_id IS NULL FROM abasto.auditoria "
+        "WHERE accion = 'acceso_soporte.vencido' AND entidad_id = %(i)s",
+        i=viejo,
+    )
+    assert tuple(fila) == ("sistema", True)
+    vencio = "SELECT terminado_en < now() - interval '1 day' FROM abasto.acceso_soporte WHERE id = %(i)s"
+    assert cuentas.valor(vencio, i=viejo) is True

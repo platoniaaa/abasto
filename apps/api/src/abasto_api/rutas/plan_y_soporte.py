@@ -25,7 +25,7 @@ from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.piloto import detalle_de_solicitud, titulo_de_solicitud
 from abasto_api.planes import PLANES_ELEGIBLES, plan_efectivo, planes_elegibles, resumen_c6
-from abasto_api.plataforma import cobro, correos, correos_reunion, de_la_empresa, precios
+from abasto_api.plataforma import cobro, correos, correos_reunion, de_la_empresa, panel, precios
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.trabajos.correos_ciclo import (
     CORREO_COMPROBANTE,
@@ -284,6 +284,11 @@ async def dar_acceso(
     solicitud: Request, cuerpo: AccesoDirecto, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, UUID]:
     identidad = _identidad(solicitud)
+    if identidad.contexto.empresa_id is not None:
+        # Cuarta vuelta (T47): el vencimiento por plazo queda a nombre del sistema, no del Administrador que da el acceso.
+        await panel.vencer_accesos_como_sistema(
+            solicitud.app.state.motores.api, identidad.contexto.empresa_id, identidad.contexto.solicitud_id
+        )
     async with abrir_transaccion(solicitud, identidad) as sesion:
         nuevo = await de_la_empresa.dar_acceso_directo(
             sesion, identidad.usuario_id, cuerpo.alcance, cuerpo.duracion_horas, cuerpo.motivo.strip()
