@@ -17,7 +17,7 @@ from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras import fechas_especiales, hilos, motor_entrada, transito, traslados
 from abasto_api.compras import productos as productos_temporada
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
-from abasto_api.compras.lector import reparar_texto
+from abasto_api.compras.lector import dias_de_venta, reparar_texto, ultimo_dia_de_venta
 from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, MarcaTemporada, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
@@ -604,11 +604,11 @@ def rangos_de_ventas(resueltas: Sequence[Resuelta]) -> tuple[dict[UUID, tuple[da
     sucursales: dict[UUID, tuple[date, date]] = {}
     pares: dict[Par, tuple[date, date]] = {}
     for fila, producto, sucursal in resueltas:
-        fecha = fila["fecha"]
-        desde, hasta = sucursales.get(sucursal, (fecha, fecha))
-        sucursales[sucursal] = (min(desde, fecha), max(hasta, fecha))
-        desde, hasta = pares.get((sucursal, producto), (fecha, fecha))
-        pares[(sucursal, producto)] = (min(desde, fecha), max(hasta, fecha))
+        fecha, fin = fila["fecha"], ultimo_dia_de_venta(fila)  # una venta mensual cubre su mes entero
+        desde, hasta = sucursales.get(sucursal, (fecha, fin))
+        sucursales[sucursal] = (min(desde, fecha), max(hasta, fin))
+        desde, hasta = pares.get((sucursal, producto), (fecha, fin))
+        pares[(sucursal, producto)] = (min(desde, fecha), max(hasta, fin))
     return sucursales, pares
 
 
@@ -746,6 +746,17 @@ async def _borrar_ventas(sesion: AsyncSession, resueltas: Sequence[Resuelta], po
     )
 
 
+_INSERTAR_VENTAS: Final = text(
+    """
+    INSERT INTO abasto.venta (producto_id, sucursal_id, fecha, cantidad, granularidad)
+    SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:sucursales AS uuid[]), CAST(:fechas AS date[]),
+                         CAST(:cantidades AS numeric[]), CAST(:granularidades AS text[]))
+    """
+)
+LOTE_VENTAS: Final = 20_000
+"""Días de venta por INSERT: las ventas mensuales se reparten en días recién aquí, y de a un lote."""
+
+
 async def _cargar_ventas(sesion: AsyncSession, lectura: Lectura, politica: PoliticaReemplazo | None) -> int:
     resueltas = await _resolver_hechos(sesion, lectura)
     if lectura.errores:
@@ -766,22 +777,20 @@ async def _cargar_ventas(sesion: AsyncSession, lectura: Lectura, politica: Polit
         return 0
     # Subir de nuevo un período lo reemplaza: las ventas no se duplican.
     await _borrar_ventas(sesion, resueltas, politica)
-    await sesion.execute(
-        text(
-            """
-            INSERT INTO abasto.venta (producto_id, sucursal_id, fecha, cantidad, granularidad)
-            SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:sucursales AS uuid[]), CAST(:fechas AS date[]),
-                                 CAST(:cantidades AS numeric[]), CAST(:granularidades AS text[]))
-            """
-        ),
-        {
-            "productos": [p for _, p, _ in resueltas],
-            "sucursales": [s for _, _, s in resueltas],
-            "fechas": [f["fecha"] for f, _, _ in resueltas],
-            "cantidades": [f["cantidad"] for f, _, _ in resueltas],
-            "granularidades": [f.get("granularidad", "dia") for f, _, _ in resueltas],
-        },
-    )
+    lote: dict[str, list[Any]] = {"productos": [], "sucursales": [], "fechas": [], "cantidades": [], "granularidades": []}
+    for fila, producto, sucursal in resueltas:
+        granularidad = fila.get("granularidad", "dia")
+        for fecha, cantidad in dias_de_venta(fila):  # una venta mensual se reparte aquí, de a un lote
+            lote["productos"].append(producto)
+            lote["sucursales"].append(sucursal)
+            lote["fechas"].append(fecha)
+            lote["cantidades"].append(cantidad)
+            lote["granularidades"].append(granularidad)
+        if len(lote["fechas"]) >= LOTE_VENTAS:
+            await sesion.execute(_INSERTAR_VENTAS, lote)
+            lote = {clave: [] for clave in lote}
+    if lote["fechas"]:
+        await sesion.execute(_INSERTAR_VENTAS, lote)
     return len(resueltas)
 
 

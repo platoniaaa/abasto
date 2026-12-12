@@ -918,8 +918,32 @@ def _en_rango(campo: Campo, valor: Any, minima: date | None) -> Any:
     return valor
 
 
+def ultimo_dia_de_venta(fila: dict[str, Any]) -> date:
+    """La última fecha que cubre una fila de ventas: la suya, o el último día del mes si es una venta mensual."""
+    fecha: date = fila["fecha"]
+    if fila.get("granularidad") == "mes":
+        return date(fecha.year, fecha.month, calendar.monthrange(fecha.year, fecha.month)[1])
+    return fecha
+
+
+def dias_de_venta(fila: dict[str, Any]) -> Iterable[tuple[date, Any]]:
+    """Cada día que guarda una fila de ventas, con su cantidad. Una venta mensual se reparte en partes iguales en los días
+    del mes (decisión de 02 §3.4.1 para el prototipo) recién aquí, al guardar y de a poco: antes se repartía al leer y un
+    CSV de 1 MB (2.500 productos × 12 meses) eran 912.500 filas y +360 MB (cuarta vuelta, 12-12-2026)."""
+    fecha: date = fila["fecha"]
+    if fila.get("granularidad") != "mes":
+        yield fecha, fila.get("cantidad")
+        return
+    dias = calendar.monthrange(fecha.year, fecha.month)[1]
+    cantidad = fila.get("cantidad")
+    partes: list[Any] = [None] * dias if cantidad is None else _partes_del_mes(Decimal(cantidad), dias)
+    for dia, parte in enumerate(partes, start=1):
+        yield date(fecha.year, fecha.month, dia), parte
+
+
 def _repartir_meses(lectura: Lectura, limpieza: Limpieza, hoy: date) -> None:
-    """Cada venta mensual se reparte en partes iguales en los días del mes (decisión de 02 §3.4.1 para el prototipo)."""
+    """Cada venta mensual queda como una fila con `granularidad = 'mes'` y la fecha del primer día del mes. Los días se
+    arman recién al guardar (`dias_de_venta`), sin multiplicar las filas en memoria."""
     nuevas: list[tuple[int, dict[str, Any]]] = []
     inicio_mes_actual = date(hoy.year, hoy.month, 1)
     for numero, fila in lectura.filas:
@@ -937,13 +961,8 @@ def _repartir_meses(lectura: Lectura, limpieza: Limpieza, hoy: date) -> None:
             lectura.errores.append(ErrorFila(numero, "Cantidad", "Cantidad: es un número demasiado grande."))
             nuevas.append((numero, fila))  # sin fecha, como el mes sin terminar
             continue
-        dias = calendar.monthrange(periodo.year, periodo.month)[1]
         limpieza.meses_repartidos += 1
-        partes = [None] * dias if cantidad is None else _partes_del_mes(Decimal(cantidad), dias)
-        for dia, parte in enumerate(partes, start=1):
-            nuevas.append(
-                (numero, {**fila, "fecha": date(periodo.year, periodo.month, dia), "cantidad": parte, "granularidad": "mes"})
-            )
+        nuevas.append((numero, {**fila, "fecha": date(periodo.year, periodo.month, 1), "granularidad": "mes"}))
     lectura.filas = nuevas
 
 

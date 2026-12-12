@@ -195,7 +195,12 @@ _MESES_SIN_PARES: Final = text(
 async def _meses_de_la_carga(
     sesion: AsyncSession, lectura: Lectura, resueltas: Sequence[servicio.Resuelta], modo: Modo
 ) -> dict[str, Any]:
-    fechas = [f["fecha"] for _, f in lectura.filas if isinstance(f.get("fecha"), date)]
+    fechas = [
+        dia
+        for _, f in lectura.filas
+        if isinstance(f.get("fecha"), date)
+        for dia in (f["fecha"], lector.ultimo_dia_de_venta(f))  # una venta mensual cubre su mes entero
+    ]
     if not fechas:
         return {}
     sucursales, pares = servicio.rangos_de_ventas(resueltas)
