@@ -192,3 +192,26 @@ def test_gd31_paso3_dd_de_temporada_y_fuera_de_ventana() -> None:
         10,
     )
     assert alto.factor == 1.3  # 90 / 60 = 1,5 se acota
+
+
+@pytest.mark.criterio("RF-MOT-084.CA1", "RF-MOT-084.CA2")
+def test_paso3_temporada_que_cruza_el_anio() -> None:
+    """De diciembre a marzo: entre enero y marzo la temporada en curso empezó en diciembre del año anterior."""
+    cal = Calendario()
+    verano = (12, 1, 2, 3)
+    enero = temporada_vigente(cal, verano, {}, date(2027, 1, 15), 15, 10)
+    assert enero.en_ventana
+    assert (enero.inicio, enero.fin) == (date(2026, 12, 1), date(2027, 3, 31))
+    junio = temporada_vigente(cal, verano, {}, date(2027, 6, 15), 15, 10)
+    assert not junio.en_ventana
+    assert (junio.inicio, junio.fin) == (date(2027, 12, 1), date(2028, 3, 31))
+    diciembre = temporada_vigente(cal, verano, {}, date(2027, 12, 15), 15, 10)
+    assert diciembre.en_ventana
+    assert (diciembre.inicio, diciembre.fin) == (date(2027, 12, 1), date(2028, 3, 31))
+    # Una temporada dentro del año sigue igual: en abril la de este año; en agosto, la del año siguiente.
+    abril = temporada_vigente(cal, (3, 4, 5), {}, date(2027, 4, 15), 15, 10)
+    assert abril.en_ventana
+    assert (abril.inicio, abril.fin) == (date(2027, 3, 1), date(2027, 5, 31))
+    agosto = temporada_vigente(cal, (3, 4, 5), {}, date(2027, 8, 16), 15, 10)
+    assert not agosto.en_ventana
+    assert (agosto.inicio, agosto.fin) == (date(2028, 3, 1), date(2028, 5, 31))
