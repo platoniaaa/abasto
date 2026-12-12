@@ -183,3 +183,36 @@ def test_xlsx_en_solo_lectura_tambien_rellena_combinadas() -> None:
     (leida,), _ = lector.abrir(salida.getvalue(), "grande.xlsx")
     assert leida.filas[2][:3] == ("A2", "Centro", 4)
     assert leida.rangos_combinados == 1
+
+
+def test_el_tope_de_celdas_se_mira_mientras_se_lee_la_hoja(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Revisión #16: antes se armaba el diccionario con todas las celdas y recién después se comparaba con el tope."""
+    fila_mulrk = b"".join(struct.pack("<HI", 0, _rk_entero(c)) for c in range(50))
+    celdas = [_reg(0x00BD, struct.pack("<HH", f, 0) + fila_mulrk + struct.pack("<H", 49)) for f in range(150)]
+    contenido = _cfb(_workbook(celdas, []))
+    cortes: list[str] = []
+    original = xls._hoja
+
+    def espia(*args: object, **kwargs: object) -> object:
+        try:
+            return original(*args, **kwargs)  # type: ignore[arg-type]
+        except xls.XlsInvalido:
+            cortes.append("dentro de la hoja")
+            raise
+
+    monkeypatch.setattr(xls, "_hoja", espia)
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(contenido, max_bytes=10**7, max_filas=1000, max_columnas=256, max_celdas=1000)
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+    assert cortes == ["dentro de la hoja"]  # se cortó al leer, sin armar las 7.500 celdas
+    (hoja,) = xls.leer(contenido, max_bytes=10**7, max_filas=1000, max_columnas=256, max_celdas=7500)
+    assert len(hoja.filas) == 150
+
+
+def test_los_rangos_combinados_repetidos_o_enormes_tienen_tope() -> None:
+    rangos = [(0, 0, 999, 199)] * 50 + [(n, 0, 999, 199) for n in range(10)]
+    filas: list[tuple[object, ...]] = [(1,)] * 1000
+    with pytest.raises(xls.XlsInvalido):
+        xls.rellenar_combinados(filas, rangos, 256, 1_000_000)
+    filas = [(1,)] * 1000
+    assert xls.rellenar_combinados(filas, [(0, 0, 999, 1)] * 50, 256, 1_000_000) == 1000  # los repetidos se ignoran

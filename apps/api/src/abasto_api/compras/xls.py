@@ -14,7 +14,7 @@ está comprimido: lo que pesa es lo que ocupa), las cadenas de sectores no puede
 import math
 import re
 import struct
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Final
@@ -325,21 +325,67 @@ def _valor(numero: float, xf: int, g: _Globales) -> Any:
     return numero
 
 
+MAX_RANGOS_COMBINADOS: Final = 100_000
+"""Rangos combinados que se leen de una hoja; los que siguen se ignoran (también en el .xlsx)."""
+
+
+def rellenar_combinados(
+    filas: list[tuple[Any, ...]], rangos: Iterable[tuple[int, int, int, int]], max_columnas: int, presupuesto: int
+) -> int:
+    """Copia el valor de la primera celda de cada rango combinado (fila, col, fila, col desde 0, inclusivos) a todo el rango.
+
+    Devuelve las celdas que agregó al alargar filas. Lo que escriben todos los rangos juntos no pasa `presupuesto`: 100 rangos de
+    `A1:IV7812` en un archivo de 6 KB eran millones de escrituras y horas de CPU (revisión 12-12-2026 #11). Los rangos repetidos
+    se ignoran y se leen hasta `MAX_RANGOS_COMBINADOS`."""
+    trabajo = 0
+    agregadas = 0
+    vistos: set[tuple[int, int, int, int]] = set()
+    for f0, c0, f1, c1 in rangos:
+        if len(vistos) >= MAX_RANGOS_COMBINADOS:
+            break
+        f1, c1 = min(f1, len(filas) - 1), min(c1, max_columnas - 1)
+        if f0 > f1 or c0 > c1 or (f0, c0, f1, c1) in vistos:
+            continue
+        vistos.add((f0, c0, f1, c1))
+        trabajo += (f1 - f0 + 1) * (c1 + 1)
+        if trabajo > presupuesto:
+            raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)
+        primera = filas[f0]
+        valor = primera[c0] if c0 < len(primera) else None
+        for r in range(f0, f1 + 1):
+            lista = list(filas[r])
+            if len(lista) <= c1:
+                agregadas += c1 + 1 - len(lista)
+                lista.extend([None] * (c1 + 1 - len(lista)))
+            lista[c0 : c1 + 1] = [valor] * (c1 - c0 + 1)
+            filas[r] = tuple(lista)
+    return agregadas
+
+
 def _hoja(
-    flujo: bytes, desde: int, g: _Globales, max_filas: int, max_columnas: int
+    flujo: bytes, desde: int, g: _Globales, max_filas: int, max_columnas: int, presupuesto: int | None = None
 ) -> tuple[dict[int, dict[int, Any]], list[tuple[int, int, int, int]]]:
+    """Las celdas de la hoja. Con `presupuesto`, se corta apenas las celdas distintas lo pasan: antes se armaba la hoja entera
+    y recién después se comparaba con el tope (un .xls de 50 MB llegaba a +550 MB; revisión 12-12-2026 #16)."""
     celdas: dict[int, dict[int, Any]] = {}
     combinados: list[tuple[int, int, int, int]] = []
     pendiente: tuple[int, int] | None = None
+    contadas = 0
 
     def poner(fila: int, col: int, valor: Any) -> None:
+        nonlocal contadas
         if col >= max_columnas:
             return
         if fila >= max_filas:
             raise XlsInvalido(
                 "ARCHIVO_DEMASIADO_GRANDE", f"La hoja tiene más de {max_filas:,} filas. Divídela en archivos más chicos."
             )
-        celdas.setdefault(fila, {})[col] = valor
+        de_la_fila = celdas.setdefault(fila, {})
+        if col not in de_la_fila:
+            contadas += 1
+            if presupuesto is not None and contadas > presupuesto:
+                raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)
+        de_la_fila[col] = valor
 
     for tipo, d, _ in _registros(flujo, desde + 4 + struct.unpack_from("<H", flujo, desde + 2)[0]):
         if tipo == 0x000A:
@@ -379,7 +425,7 @@ def _hoja(
             pendiente = None
         elif tipo == 0x00E5 and len(d) >= 2:
             for k in range(struct.unpack_from("<H", d)[0]):
-                if 2 + 8 * (k + 1) <= len(d):
+                if 2 + 8 * (k + 1) <= len(d) and len(combinados) < MAX_RANGOS_COMBINADOS:
                     combinados.append(struct.unpack_from("<HHHH", d, 2 + 8 * k))
     return celdas, combinados
 
@@ -395,8 +441,9 @@ def leer(
 ) -> list[HojaXls]:
     """Las hojas visibles (o todas, si ninguna lo es) con sus filas y las celdas combinadas ya rellenadas.
 
-    Filas × ancho, sumando las hojas, no pasa `max_celdas`, y dos hojas no pueden apuntar al mismo lugar del libro (varios
-    BOUNDSHEET hacia el mismo BOF multiplicaban la memoria sin costo; revisión 12-12-2026 #4). Las filas sin celdas comparten
+    Las celdas guardadas, sumando las hojas, no pasan `max_celdas` (se cuentan al leerlas), y dos hojas no pueden apuntar al
+    mismo lugar del libro (varios BOUNDSHEET hacia el mismo BOF multiplicaban la memoria sin costo; revisión 12-12-2026 #4).
+    Cada fila llega hasta su última celda con dato, sin rellenar hasta el ancho de la hoja (#14); las filas sin celdas comparten
     una sola tupla vacía."""
     if len(contenido) > max_bytes:
         raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)  # neutro: `lector` pone el de su planilla
@@ -422,23 +469,27 @@ def leer(
         for numero, (nombre, posicion, _) in enumerate(elegidas):
             if posicion + 4 > len(flujo):
                 raise _invalido()
-            celdas, combinados = _hoja(flujo, posicion, g, max_filas, max_columnas)
+            resto = None if max_celdas is None else max_celdas - total
+            celdas, combinados = _hoja(flujo, posicion, g, max_filas, max_columnas, resto)
             n_filas = max(celdas, default=-1) + 1
-            ancho = max((max(f) + 1 for f in celdas.values() if f), default=0)
-            total += n_filas * ancho
+            vacia: tuple[Any, ...] = ()
+            filas: list[tuple[Any, ...]] = []
+            for r in range(n_filas):
+                de_la_fila = celdas.pop(r, None)
+                if not de_la_fila:
+                    filas.append(vacia)
+                    continue
+                fila = tuple(de_la_fila.get(c) for c in range(max(de_la_fila) + 1))
+                total += len(fila)
+                filas.append(fila)
             if max_celdas is not None and total > max_celdas:
                 raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)
-            vacia = (None,) * ancho
-            filas = [tuple(celdas[r].get(c) for c in range(ancho)) if celdas.get(r) else vacia for r in range(n_filas)]
-            for primera_f, ultima_f, primera_c, ultima_c in combinados:
-                if primera_f >= n_filas or primera_c >= ancho:
-                    continue
-                valor = filas[primera_f][primera_c]
-                for r in range(primera_f, min(ultima_f, n_filas - 1) + 1):
-                    lista = list(filas[r])
-                    for c in range(primera_c, min(ultima_c, ancho - 1) + 1):
-                        lista[c] = valor
-                    filas[r] = tuple(lista)
+            # (fila, última fila, columna, última columna) de MERGEDCELLS → (fila, col, fila, col)
+            rangos = ((f0, c0, f1, c1) for f0, f1, c0, c1 in combinados)
+            ancho = max((len(f) for f in filas), default=0)  # como antes: un rango no alarga la hoja más allá de sus datos
+            total += rellenar_combinados(filas, rangos, ancho, max_celdas if max_celdas is not None else 10**12)
+            if max_celdas is not None and total > max_celdas:
+                raise XlsInvalido("ARCHIVO_DEMASIADO_GRANDE", MENSAJE_LIBRO_GRANDE)
             hojas.append(HojaXls(nombre, filas, len(combinados)))
             if progreso is not None:
                 progreso(int(40 * (numero + 1) / len(elegidas)))

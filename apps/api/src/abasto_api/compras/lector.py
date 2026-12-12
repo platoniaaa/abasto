@@ -21,9 +21,11 @@ Las ventas mensuales repartidas se marcan `granularidad = 'mes'` y el motor no b
 """
 
 import calendar
+import codecs
 import csv
 import difflib
 import io
+import itertools
 import re
 import zipfile
 from collections import Counter
@@ -73,15 +75,22 @@ MAX_FILAS_HOJA: Final = 1_048_576
 """El máximo de filas de una hoja de Excel: la lectura se corta ahí, sin leer el resto."""
 MAX_COLUMNAS_HOJA: Final = 256
 """Columnas que se leen de cada fila; las que siguen no se leen."""
-MAX_CELDAS_LIBRO: Final = 2_000_000
-"""Tope de celdas (filas × ancho, sumando las hojas) que se guardan en memoria al leer un archivo (revisión 12-12-2026 #4).
+MAX_CELDAS_LIBRO: Final = 1_000_000
+"""Tope de celdas guardadas (sumando las hojas) al leer un archivo (revisión 12-12-2026 #4 y #15).
 
-Lo deciden los datos y no el archivo: las filas vacías del final no se guardan, y las vacías del medio comparten una sola fila.
-Con unos 190 bytes por celda (04-12-2026: 760 bytes por fila de 4 columnas), 2 millones son cerca de 380 MB, bajo los 512 MB de
-Render Free. Sin este tope, un .xlsx de 2 KB con una celda en IV1 y otra en A1048576 pedía 268 millones de celdas (unos 2 GB)
-y botaba la API para todas las empresas. Son, por ejemplo, 500.000 filas de 4 columnas o 100.000 de 20."""
-CSV_MAX_BYTES: Final = 40 * 1024 * 1024
-"""Tope del CSV antes de decodificarlo: 40 MB de texto ya pasan `MAX_CELDAS_LIBRO` con filas normales de ventas."""
+Lo deciden los datos y no el archivo: cada fila llega hasta su última celda con dato (no se rellena hasta el ancho de la hoja),
+las filas vacías del final no se guardan y las del medio comparten una sola tupla. Medido el 12-12-2026: 499.000 filas × 4
+columnas subían la lectura +380 MB, y solo importar la API ocupa unos 220 MB: con 2 millones se pasaban los 512 MB de Render
+Free. Con 1 millón (250.000 filas de ventas de 4 columnas, o 50.000 productos de 20) la lectura queda cerca de +190 MB. Sin
+tope, un .xlsx de 2 KB con una celda en IV1 y otra en A1048576 pedía 268 millones de celdas y botaba la API."""
+CSV_MAX_BYTES: Final = 15 * 1024 * 1024
+"""Tope del CSV antes de decodificarlo (revisión #15): 15 MB de texto ya pasan `MAX_CELDAS_LIBRO` con filas normales de ventas.
+Se decodifica por partes, sin tener el texto entero en memoria."""
+SHARED_STRINGS_MAX_BYTES: Final = 20 * 1024 * 1024
+"""Tope de `xl/sharedStrings.xml` descomprimido (revisión #10): openpyxl carga la tabla entera antes de leer una celda, y cada
+cadena corta cuesta unas 3 veces su XML. 74 MB de XML en un archivo de 1 MB subían la memoria 600 MB."""
+LARGO_ENCABEZADO_COMPARADO: Final = 100
+"""Caracteres de un encabezado que se comparan con los campos (revisión #11): difflib con una celda de 100 KB tardaba minutos."""
 MAX_ERRORES_ANALISIS: Final = 100
 _DECIMALES_DE_CANTIDAD: Final = Decimal("0.0001")
 """Los 4 decimales que guarda la base (`abasto.cantidad`)."""
@@ -233,17 +242,32 @@ def extension(nombre: str) -> str:
     return nombre[punto:].lower() if punto >= 0 else ""
 
 
-def _decodificar(contenido: bytes) -> tuple[str, str]:
+def _se_decodifica(contenido: bytes, codificacion: str) -> bool:
+    """Si todo el contenido se decodifica, mirándolo por trozos y sin guardar el texto (revisión 12-12-2026 #15)."""
+    decodificador = codecs.getincrementaldecoder(codificacion)()
+    try:
+        for inicio in range(0, len(contenido), 1 << 20):
+            decodificador.decode(contenido[inicio : inicio + (1 << 20)])
+        decodificador.decode(b"", final=True)
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def _codificacion(contenido: bytes) -> tuple[str, str, int]:
+    """La codificación de Python, el nombre que ve la persona y los bytes del BOM que se saltan."""
     if contenido.startswith(b"\xef\xbb\xbf"):
-        return contenido[3:].decode("utf-8", errors="replace"), "UTF-8 con BOM"
-    try:
-        return contenido.decode("utf-8"), "UTF-8"
-    except UnicodeDecodeError:
-        pass
-    try:
-        return contenido.decode("cp1252"), "Latin-1 (Windows)"
-    except UnicodeDecodeError:
-        return contenido.decode("latin-1"), "Latin-1"
+        return "utf-8", "UTF-8 con BOM", 3
+    if _se_decodifica(contenido, "utf-8"):
+        return "utf-8", "UTF-8", 0
+    if _se_decodifica(contenido, "cp1252"):
+        return "cp1252", "Latin-1 (Windows)", 0
+    return "latin-1", "Latin-1", 0
+
+
+def _texto_por_partes(contenido: bytes, codificacion: str, desde: int) -> io.TextIOWrapper:
+    """El texto del CSV leído de a poco (sin una copia decodificada entera ni `StringIO`, que guarda 4 bytes por carácter)."""
+    return io.TextIOWrapper(io.BytesIO(memoryview(contenido)[desde:]), encoding=codificacion, errors="replace", newline="")
 
 
 _MARCAS_MAL_GUARDADO: Final = ("Ã", "Â", "â€")
@@ -285,9 +309,10 @@ def reparar_texto(texto: str) -> str | None:
     return reparado
 
 
-def _delimitador(texto: str) -> str:
+def _delimitador(texto: str | Iterable[str]) -> str:
     """El separador que más se repite igual en las primeras líneas con datos; empate: punto y coma (lo habitual en Chile)."""
-    lineas = [linea for linea in texto.splitlines()[:40] if linea.strip()]
+    primeras = texto.splitlines()[:40] if isinstance(texto, str) else list(itertools.islice(texto, 40))
+    lineas = [linea for linea in primeras if linea.strip()]
     mejor, puntos = ";", -1.0
     for candidato in _DELIMITADORES:
         cuentas = [len(next(csv.reader([linea], delimiter=candidato))) - 1 for linea in lineas]
@@ -310,8 +335,8 @@ def exigir_celdas(celdas: int, tipo: str | None = None) -> None:
 def _abrir_csv(contenido: bytes, nombre: str, tipo: str | None = None) -> tuple[list[Hoja], str, str]:
     if len(contenido) > CSV_MAX_BYTES:
         raise ArchivoInvalido("ARCHIVO_DEMASIADO_GRANDE", xls.mensaje_libro_grande(tipo).replace("Este Excel", "Este archivo"))
-    texto, codificacion = _decodificar(contenido)
-    if "\x00" in texto[:4096]:
+    python, codificacion, desde = _codificacion(contenido)
+    if b"\x00" in contenido[desde : desde + 4096]:
         raise ArchivoInvalido(
             "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no parece un CSV de texto. Guárdalo como CSV o como Excel."
         )
@@ -319,15 +344,18 @@ def _abrir_csv(contenido: bytes, nombre: str, tipo: str | None = None) -> tuple[
     lector = None
     celdas = 0
     try:
-        delimitador = _delimitador(texto)
-        lector = csv.reader(io.StringIO(texto), delimiter=delimitador)
-        for fila in lector:
-            celdas += max(1, len(fila))
-            if celdas > MAX_CELDAS_LIBRO:
-                raise ArchivoInvalido(
-                    "ARCHIVO_DEMASIADO_GRANDE", xls.mensaje_libro_grande(tipo).replace("Este Excel", "Este archivo")
-                )
-            filas.append(tuple(c if c.strip() != "" else None for c in fila))
+        with _texto_por_partes(contenido, python, desde) as inicio:
+            delimitador = _delimitador(inicio)
+        with _texto_por_partes(contenido, python, desde) as texto:
+            lector = csv.reader(texto, delimiter=delimitador)
+            for fila in lector:
+                fila = fila[:MAX_COLUMNAS_HOJA]  # como en Excel (revisión #11): las columnas que siguen no se leen
+                celdas += max(1, len(fila))
+                if celdas > MAX_CELDAS_LIBRO:
+                    raise ArchivoInvalido(
+                        "ARCHIVO_DEMASIADO_GRANDE", xls.mensaje_libro_grande(tipo).replace("Este Excel", "Este archivo")
+                    )
+                filas.append(tuple(c if c.strip() != "" else None for c in fila))
     except csv.Error:
         # Una comilla sin cerrar vuelve el resto del archivo una sola celda gigante: se dice dónde empieza el problema.
         linea = 1 if lector is None else lector.line_num
@@ -345,11 +373,13 @@ def _revisar_zip(contenido: bytes, tipo: str | None = None) -> None:
         with zipfile.ZipFile(io.BytesIO(contenido)) as zip_:
             nombres = zip_.namelist()
             descomprimido = sum(i.file_size for i in zip_.infolist())
+            textos = sum(i.file_size for i in zip_.infolist() if i.filename.lower().endswith("sharedstrings.xml"))
     except zipfile.BadZipFile:
         raise ArchivoInvalido(
             "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no se pudo abrir como Excel. Súbelo como .xlsx o como .csv."
         ) from None
-    if descomprimido > DESCOMPRIMIDO_MAX_BYTES or descomprimido > RAZON_COMPRESION_MAX * max(1, len(contenido)):
+    grande = descomprimido > DESCOMPRIMIDO_MAX_BYTES or descomprimido > RAZON_COMPRESION_MAX * max(1, len(contenido))
+    if grande or textos > SHARED_STRINGS_MAX_BYTES:
         raise ArchivoInvalido("ARCHIVO_DEMASIADO_GRANDE", xls.mensaje_libro_grande(tipo))
     if any(n == "xl/vbaProject.bin" or n.startswith(("xl/macrosheets/", "xl/dialogsheets/")) for n in nombres):
         raise ArchivoInvalido("ARCHIVO_CON_MACROS", "El libro trae macros. Guárdalo como .xlsx sin macros y súbelo de nuevo.")
@@ -363,17 +393,17 @@ def _revisar_zip(contenido: bytes, tipo: str | None = None) -> None:
 def filas_acotadas(hoja: Any, tipo: str | None = None, celdas_previas: int = 0) -> list[tuple[Any, ...]]:
     """Las filas de la hoja, hasta `MAX_FILAS_HOJA` y `MAX_COLUMNAS_HOJA`: la iteración se corta, no se lee todo para cortar.
 
-    En solo lectura se olvida la dimensión declarada (puede venir mal) y cada fila trae solo hasta su última celda con dato; se
-    corta en `MAX_COLUMNAS_HOJA` y todas se rellenan con vacío hasta el ancho real de la hoja. Las filas vacías del final no se
-    guardan y las del medio comparten una sola tupla. Filas × ancho, más `celdas_previas` (las de las hojas anteriores), no
-    pasa `MAX_CELDAS_LIBRO` (revisión 12-12-2026 #4)."""
+    En solo lectura se olvida la dimensión declarada (puede venir mal) y cada fila llega hasta su última celda con dato, cortada
+    en `MAX_COLUMNAS_HOJA`, sin rellenar hasta el ancho de la hoja: una nota suelta en la columna CV no multiplica la cuenta
+    (revisión 12-12-2026 #14). Las filas vacías del final no se guardan y las del medio comparten una sola tupla. Las celdas
+    guardadas, más `celdas_previas` (las de las hojas anteriores), no pasan `MAX_CELDAS_LIBRO` (#4)."""
     if hasattr(hoja, "reset_dimensions"):
         hoja.reset_dimensions()
         iterador = hoja.iter_rows(values_only=True)
     else:
         iterador = hoja.iter_rows(values_only=True, max_col=min(MAX_COLUMNAS_HOJA, hoja.max_column or MAX_COLUMNAS_HOJA))
     filas: list[tuple[Any, ...]] = []
-    ancho = 0
+    celdas = celdas_previas
     leidas = 0
     vacias_pendientes = 0
     for fila in iterador:
@@ -394,16 +424,14 @@ def filas_acotadas(hoja: Any, tipo: str | None = None, celdas_previas: int = 0) 
             filas.extend([()] * vacias_pendientes)
             vacias_pendientes = 0
         filas.append(acotada[:fin] if fin != len(acotada) else acotada)
-        ancho = max(ancho, fin)
-        exigir_celdas(celdas_previas + len(filas) * ancho, tipo)
-    vacia = (None,) * ancho
-    return [vacia if not f else f if len(f) == ancho else f + (None,) * (ancho - len(f)) for f in filas]
+        celdas += fin
+        exigir_celdas(celdas, tipo)
+    return filas
 
 
 _MERGE_CELL = re.compile(rb'<(?:\w+:)?mergeCell\b[^>]*\bref="([A-Z]{1,3})([0-9]{1,7})(?::([A-Z]{1,3})([0-9]{1,7}))?"')
 _TROZO_XML: Final = 1024 * 1024
-MAX_RANGOS_COMBINADOS: Final = 100_000
-"""Rangos combinados que se leen de una hoja en solo lectura; los que siguen se ignoran."""
+MAX_RANGOS_COMBINADOS: Final = xls.MAX_RANGOS_COMBINADOS
 
 
 def _columna(letras: bytes) -> int:
@@ -452,26 +480,14 @@ def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None, tipo: 
         visibles = [h for h in libro.worksheets if getattr(h, "sheet_state", "visible") == "visible"] or libro.worksheets
         for numero, hoja in enumerate(visibles):
             filas = filas_acotadas(hoja, tipo, celdas)
-            celdas += len(filas) * (len(filas[0]) if filas else 0)
+            celdas += sum(len(f) for f in filas)
             rangos_hoja = _combinadas_del_xml(contenido, str(getattr(hoja, "_worksheet_path", "")))
-            for min_fila, min_col, max_fila, max_col in rangos_hoja:
-                min_col, max_col = min_col, min(max_col, MAX_COLUMNAS_HOJA)
-                if min_col > max_col:
-                    continue
-                valor = (
-                    filas[min_fila - 1][min_col - 1]
-                    if min_fila - 1 < len(filas) and min_col - 1 < len(filas[min_fila - 1])
-                    else None
-                )
-                for fila in range(min_fila - 1, min(max_fila, len(filas))):
-                    lista = list(filas[fila])
-                    if max_col > len(lista):
-                        celdas += max_col - len(lista)
-                        exigir_celdas(celdas, tipo)  # un rango combinado enorme también agranda la hoja
-                    lista.extend([None] * (max_col - len(lista)))
-                    for col in range(min_col - 1, max_col):
-                        lista[col] = valor
-                    filas[fila] = tuple(lista)
+            desde_cero = ((f0 - 1, c0 - 1, f1 - 1, c1 - 1) for f0, c0, f1, c1 in rangos_hoja)
+            try:  # lo que escriben los rangos tiene tope (revisión #11); lo que alargan también suma a las celdas
+                celdas += xls.rellenar_combinados(filas, desde_cero, MAX_COLUMNAS_HOJA, MAX_CELDAS_LIBRO)
+            except xls.XlsInvalido:
+                raise ArchivoInvalido("ARCHIVO_DEMASIADO_GRANDE", xls.mensaje_libro_grande(tipo)) from None
+            exigir_celdas(celdas, tipo)
             hojas.append(Hoja(hoja.title, filas, len(rangos_hoja)))
             if progreso is not None:
                 progreso(int(40 * (numero + 1) / len(visibles)))
@@ -535,7 +551,7 @@ def _alias(tipo: TipoPlanilla) -> dict[str, Campo]:
 
 def similitud(encabezado: str, campo: Campo) -> float:
     """0 a 1: lo mejor entre la razón de difflib y la inclusión de un alias de 4 o más letras en el encabezado."""
-    texto = normalizar(encabezado)
+    texto = normalizar(encabezado[: LARGO_ENCABEZADO_COMPARADO * 2])[:LARGO_ENCABEZADO_COMPARADO]
     if not texto:
         return 0.0
     mejor = 0.0
