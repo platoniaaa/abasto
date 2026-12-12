@@ -99,3 +99,14 @@ def test_un_pedido_de_soporte_vence_en_su_plazo() -> None:
     assert not pedido_vencido(ahora + timedelta(hours=1), ahora)
     assert not pedido_vencido(None, ahora)
     assert "solicitud_vence_en <= now()" in str(VENCER_ACCESOS_SOPORTE)
+
+
+def test_reenviar_la_invitacion_pasa_la_reautenticacion() -> None:
+    """Revisión 12-12-2026 #38: la ruta ya no descarta la reautenticación que calcula."""
+    import inspect
+
+    from abasto_api.equipo.invitaciones import reenviar_invitacion
+    from abasto_api.rutas import invitaciones
+
+    assert "reautenticacion" in inspect.signature(reenviar_invitacion).parameters
+    assert "_reautenticacion" not in inspect.getsource(invitaciones.reenviar)

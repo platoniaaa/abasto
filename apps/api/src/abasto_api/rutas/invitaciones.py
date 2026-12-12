@@ -222,9 +222,11 @@ async def reenviar(
     """Reenvía la invitación con otro enlace y otro vencimiento: 200 con la misma fila, o 201 con una nueva si ya estaba
     `vencida` en la base (T12-6)."""
     identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
-    claves, _reautenticacion = await _claves_y_reautenticacion(solicitud)
+    claves, reautenticacion = await _claves_y_reautenticacion(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        destino, es_nueva = await reenviar_invitacion(sesion, invitacion_id, revision, _consumidor_de_tasa(solicitud, claves))
+        destino, es_nueva = await reenviar_invitacion(
+            sesion, invitacion_id, revision, _consumidor_de_tasa(solicitud, claves), reautenticacion
+        )
         salida = await leer_invitacion(sesion, destino)
     await _encolar(solicitud, destino)
     return _con_etag(salida, f"/api/v1/invitaciones/{destino}" if es_nueva else None)

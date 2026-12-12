@@ -296,11 +296,17 @@ async def crear_invitacion(
 
 
 async def reenviar_invitacion(
-    sesion: AsyncSession, invitacion_id: UUID, revision: int, consumir_tasa: Callable[[], None]
+    sesion: AsyncSession,
+    invitacion_id: UUID,
+    revision: int,
+    consumir_tasa: Callable[[], None],
+    reautenticacion: Reautenticacion | None = None,
 ) -> tuple[UUID, bool]:
     """Reenvía la invitación: la misma fila con otro vencimiento y otro token, o una nueva si ya estaba `vencida` en la base.
 
-    Devuelve el id y si es una fila nueva (T12-6). Aceptada o revocada, 409 `TRANSICION_NO_PERMITIDA`.
+    Devuelve el id y si es una fila nueva (T12-6). Aceptada o revocada, 409 `TRANSICION_NO_PERMITIDA`. Una invitación de
+    Administrador pide la misma reautenticación que crearla (T12-3; revisión 12-12-2026 #38): reenviarla abre otra vez la
+    puerta al rol más alto.
     """
     fila = (await sesion.execute(_BLOQUEAR, {"id": invitacion_id})).first()
     if fila is None:
@@ -309,12 +315,18 @@ async def reenviar_invitacion(
     efectivo = _estado_efectivo(fila.estado, fila.vencida_ahora)
     if efectivo in ("aceptada", "revocada"):
         raise _transicion_no_permitida(efectivo, "reenviar")
+    detalle = None
+    if fila.rol == ROL_ADMINISTRADOR:
+        if reautenticacion is None:
+            raise ErrorAbasto(CodigoError.REAUTENTICACION_REQUERIDA)
+        reautenticacion.exigir()
+        detalle = reautenticacion.detalle()
     if fila.estado == "vencida":  # la tarea diaria (B3) ya la cerró: 00 §6.8 no tiene `vencida → pendiente`
         activas = await sucursales_activas(sesion, list(fila.sucursal_ids)) if fila.rol == ROL_ENCARGADO else []
         if fila.rol == ROL_ENCARGADO and not activas:
             raise ErrorAbasto(CodigoError.ENCARGADO_SIN_SUCURSAL)
         nueva = await _crear(
-            sesion, correo=fila.correo, rol=fila.rol, sucursal_ids=activas, detalle=None, consumir_tasa=consumir_tasa
+            sesion, correo=fila.correo, rol=fila.rol, sucursal_ids=activas, detalle=detalle, consumir_tasa=consumir_tasa
         )
         return nueva, True
     if efectivo == "vencida":  # `pendiente` con el plazo cumplido: ya no cuenta en el límite, así que vuelve a contar
@@ -335,6 +347,7 @@ async def reenviar_invitacion(
         invitacion_id,
         {"vence_en": fila.vence_en},
         {"vence_en": vence_en},
+        detalle,
     )
     return invitacion_id, False
 
