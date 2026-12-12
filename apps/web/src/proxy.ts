@@ -3,6 +3,7 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 
+import { sinAvisosAjenos } from "./lib/avisos_ajenos";
 import { CABECERA_SOLICITUD, nuevaSolicitud, origenDeEnvio } from "./lib/monitoreo";
 import { cabecerasSeguridad } from "./lib/seguridad";
 import { CABECERA_RUTA } from "./lib/volver_a";
@@ -24,7 +25,9 @@ export function proxy(peticion: NextRequest): NextResponse {
   // La ruta pedida (sin consulta): el marco la usa para llevar a la persona al enlace del correo después de entrar.
   cabecerasPeticion.set(CABECERA_RUTA, peticion.nextUrl.pathname);
 
-  const respuesta = NextResponse.next({ request: { headers: cabecerasPeticion } });
+  // Revisión #36: un enlace de afuera no pone textos propios como aviso de Abasto; se vuelve a pedir la página sin ellos.
+  const limpia = peticion.method === "GET" ? sinAvisosAjenos(peticion.nextUrl, peticion.headers) : null;
+  const respuesta = limpia ? NextResponse.redirect(limpia, 303) : NextResponse.next({ request: { headers: cabecerasPeticion } });
   respuesta.headers.set(CABECERA_SOLICITUD, solicitud);
   for (const [nombre, valor] of Object.entries(seguridad)) respuesta.headers.set(nombre, valor);
   return respuesta;

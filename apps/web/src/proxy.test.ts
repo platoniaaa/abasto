@@ -15,3 +15,20 @@ test("el proxy pone la ruta pedida, sin consulta, para que el marco lleve a la p
   const r = proxy(new NextRequest(`https://web.test/aprobar/${"t".repeat(40)}?canal=whatsapp`));
   expect(r.headers.get("x-middleware-request-x-abasto-ruta")).toBe(`/aprobar/${"t".repeat(40)}`);
 });
+
+test("revisión #36 · un enlace de afuera no pone texto propio como aviso; los de Abasto y los códigos cerrados sí pasan", () => {
+  const falso = "https://web.test/inicio?ok=Tu%20cuenta%20fue%20bloqueada%2C%20llama%20al%20%2B56&vista=semana";
+  const deAfuera = proxy(new NextRequest(falso, { headers: { "sec-fetch-site": "cross-site" } }));
+  expect(deAfuera.status).toBe(303);
+  expect(deAfuera.headers.get("Location")).toBe("https://web.test/inicio?vista=semana");
+  expect(deAfuera.headers.get("Content-Security-Policy")).toBeTruthy();
+  // Sin la cabecera (navegador antiguo, o escrita a mano en la barra) tampoco se confía.
+  expect(proxy(new NextRequest(falso)).status).toBe(303);
+
+  const deAbasto = proxy(new NextRequest(falso, { headers: { "sec-fetch-site": "same-origin" } }));
+  expect(deAbasto.headers.get("Location")).toBeNull();
+  const codigo = proxy(new NextRequest("https://web.test/restablecer?error=INVALID_TOKEN", { headers: { "sec-fetch-site": "cross-site" } }));
+  expect(codigo.headers.get("Location")).toBeNull();
+  const dosVeces = proxy(new NextRequest("https://web.test/plan?error=a&error=b", { headers: { "sec-fetch-site": "none" } }));
+  expect(dosVeces.headers.get("Location")).toBe("https://web.test/plan");
+});

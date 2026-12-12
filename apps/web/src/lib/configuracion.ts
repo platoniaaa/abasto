@@ -39,6 +39,8 @@ export function leerConfiguracionWeb(entorno: Entorno): ConfiguracionWeb {
   if (!esAmbiente(ambiente)) {
     throw new Error(`La variable de entorno ABASTO_AMBIENTE debe ser ${AMBIENTES.slice(0, -1).join(", ")} o ${AMBIENTES.at(-1)}`);
   }
+  // `local` abre /entrar-local, /dev y el correo de mentira: en Vercel (pruebas o producción) nunca puede quedar así.
+  if (ambiente === "local" && valor(entorno, "VERCEL") !== undefined) throw new Error("ABASTO_AMBIENTE=local no se puede usar en Vercel");
   const version = valor(entorno, "ABASTO_VERSION") ?? valor(entorno, "VERCEL_GIT_COMMIT_SHA");
   if (version === undefined) throw new Error("Falta la variable de entorno ABASTO_VERSION");
   const sentryDsn = valor(entorno, "NEXT_PUBLIC_SENTRY_DSN") ?? null;

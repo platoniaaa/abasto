@@ -41,6 +41,11 @@ const RUTAS_CODIGO_SEGUNDA_CLAVE = new Set(["/two-factor/verify-totp", "/two-fac
  * Las rutas que abren una sesión nueva (no las que solo la renuevan o cambian la empresa activa): anotan el dispositivo. Con la
  * segunda clave (B10) la sesión nace al verificar el código, así que esas dos también cuentan.
  */
+/** Revisión #12: la vuelta de Google o Microsoft (`/callback/:id`, también `/oauth2/callback/:id`) abre sesión sin pedir el código. */
+export function esEntradaConProveedor(ruta: string | undefined): boolean {
+  return typeof ruta === "string" && /(^|\/)callback\//.test(ruta);
+}
+
 export const RUTAS_DE_ENTRADA: ReadonlySet<string> = new Set([RUTA_INGRESO, "/callback/:id", "/verify-email", ...RUTAS_CODIGO_SEGUNDA_CLAVE]);
 const PREFIJO_RESTABLECIMIENTO = "reset-password:";
 const SEGUNDOS_POR_MINUTO = 60;
@@ -307,8 +312,8 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       },
       session: {
         create: {
-          // TODO(B10): cuando llegue la 2FA, exigirla también en `callback/:proveedor` (no solo en `/sign-in/email`); hoy una sesión
-          // con Google o Microsoft cuenta como reautenticada y se saltaría la 2FA. Agregar la prueba que lo exija.
+          // Revisión #12: la sesión que abre Google o Microsoft (`/callback/:id`) no pasó por el código. Con la segunda clave activa
+          // nace sin reautenticar y sin `segundo_factor_verificado_en`: la web la manda a `/entrar/segunda-clave` y la API la frena.
           // D15: toda sesión nueva cuenta como reautenticada (acaba de escribir su contraseña o de volver con Google).
           // 14.11: la del super-admin dura `sesion_super_admin_vigencia_horas` desde que se crea.
           // Con la segunda clave activa, la sesión que abre el cambio de contraseña nace vencida: no pasó por el código, así que la
@@ -321,6 +326,9 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
             );
             if (rows[0]?.role === "admin") {
               datos.expiresAt = new Date(Date.now() + CLAVES_AUTH.sesion_super_admin_vigencia_horas * MS_POR_HORA);
+            }
+            if (esEntradaConProveedor(ctx?.path) && rows[0]?.twoFactorEnabled === true) {
+              datos.reautenticado_en = null;
             }
             if (ctx?.path === RUTA_CAMBIO_CONTRASENA && rows[0]?.twoFactorEnabled === true) {
               datos.expiresAt = new Date(Date.now() - 1000);

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CAMPOS_ADICIONALES } from "./campos";
 import { CLAVES_AUTH } from "./claves_auth.generado";
 import { auth as esquema } from "./esquema";
-import { AUDIENCIA_API, crearAuth, payloadDelToken } from "./servidor";
+import { AUDIENCIA_API, crearAuth, esEntradaConProveedor, payloadDelToken } from "./servidor";
 import { REGLAS_TASA_BETTER_AUTH } from "./tasa";
 import { configDePrueba } from "./pruebas/utiles";
 
@@ -93,5 +93,35 @@ describe("RF-SEG-009.CA1 · opciones de Better Auth en el servidor de la web", (
       mfa_en: Math.floor(verificado.getTime() / 1000),
     });
     expect(AUDIENCIA_API).toBe("abasto-api");
+  });
+});
+
+describe("Revisión #12 · entrar con Google o Microsoft no se salta la segunda clave", () => {
+  const conUsuario = (twoFactorEnabled: boolean) => {
+    const pool = sinBase();
+    pool.query = (async () => ({ rows: [{ role: null, twoFactorEnabled }] })) as unknown as Pool["query"];
+    return crearAuth(configDePrueba({}), { pool, correo: buzonNulo });
+  };
+  const crear = async (twoFactorEnabled: boolean, path: string) => {
+    const antes = conUsuario(twoFactorEnabled).options.databaseHooks?.session?.create?.before;
+    if (!antes) throw new Error("falta el gancho session.create.before");
+    const r = await antes({ userId: "u1", token: "t", expiresAt: new Date() } as never, { path } as never);
+    return (r as { data: { reautenticado_en: Date | null } }).data;
+  };
+
+  it("reconoce la vuelta de un proveedor", () => {
+    expect(esEntradaConProveedor("/callback/:id")).toBe(true);
+    expect(esEntradaConProveedor("/oauth2/callback/:providerId")).toBe(true);
+    expect(esEntradaConProveedor("/sign-in/email")).toBe(false);
+    expect(esEntradaConProveedor(undefined)).toBe(false);
+  });
+
+  it("con la segunda clave activa, la sesión de Google nace sin reautenticar", async () => {
+    expect((await crear(true, "/callback/:id")).reautenticado_en).toBeNull();
+  });
+
+  it("sin segunda clave, o entrando con contraseña, la sesión nace reautenticada", async () => {
+    expect((await crear(false, "/callback/:id")).reautenticado_en).toBeInstanceOf(Date);
+    expect((await crear(true, "/sign-in/email")).reautenticado_en).toBeInstanceOf(Date);
   });
 });
