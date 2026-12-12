@@ -1,3 +1,4 @@
+import { diaEnSantiago, fecha, hora24 } from "../../../lib/formato";
 import { descartarCarga } from "./acciones";
 import { NOMBRE, type Tipo } from "./carga";
 
@@ -11,10 +12,15 @@ export type CargaSinTerminar = {
 };
 
 const ESTADO: Record<CargaSinTerminar["estado"], string> = {
-  subiendo: "la subida quedó a medias",
+  subiendo: "subiendo o sin terminar de subir",
   lista: "revisado, sin guardar",
   rechazada: "con problemas, sin guardar",
 };
+
+/** Cuarta vuelta (T52): cuándo cambió por última vez. Sin la hora, la subida en curso de un colega parecía abandonada. */
+function cuando(iso: string): string {
+  return `cambió el ${fecha(diaEnSantiago(iso))} a las ${hora24(iso)}`;
+}
 
 function tamano(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toLocaleString("es-CL", { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -34,7 +40,7 @@ export function SinTerminar({ cargas }: { cargas: CargaSinTerminar[] }) {
         {cargas.map((c) => (
           <li key={c.id}>
             <span>
-              <strong>{c.nombre_archivo}</strong> · {NOMBRE[c.tipo] ?? c.tipo} · {tamano(c.tamano_bytes)} · {ESTADO[c.estado] ?? c.estado}
+              <strong>{c.nombre_archivo}</strong> · {NOMBRE[c.tipo] ?? c.tipo} · {tamano(c.tamano_bytes)} · {ESTADO[c.estado] ?? c.estado} · {cuando(c.actualizado_en)}
             </span>{" "}
             <form action={descartarCarga}>
               <input type="hidden" name="id" value={c.id} />

@@ -33,6 +33,7 @@ test("lista cada archivo sin terminar con su botón Descartar", () => {
   expect(html).toContain("ventas_marzo.xlsx");
   expect(html).toContain("60 MB");
   expect(html).toContain("revisado, sin guardar");
+  expect(html).toContain("cambió el 12-12-2026 a las 07:00"); // cuarta vuelta (T52): la hora de Santiago
   expect(html).toContain(`value="${ID}"`);
   expect(html.match(/<button/g)).toHaveLength(1);
 });
