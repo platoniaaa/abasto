@@ -617,7 +617,7 @@ async def _guardar_archivos(sesion: AsyncSession, archivos: Sequence[ArchivoReci
         resumen.avisos.append(f"Archivo {recibido.nombre}.")
         tipo_planilla: TipoPlanilla = recibido.tipo  # type: ignore[assignment]
         ya_tomado = stock and _tomado_otro_dia(vistas, recibido.huella)
-        await norm.cargar_archivo(sesion, tipo_planilla, recibido.contenido, recibido.nombre, resumen, hoy, ya_tomado=ya_tomado)
+        await norm.cargar_archivo(sesion, tipo_planilla, recibido.leer(), recibido.nombre, resumen, hoy, ya_tomado=ya_tomado)
         if resumen.repetido:  # anotado antes de este cambio: desde ahora queda como tomado sin fecha
             vistas.append(recibido.huella)
             continue

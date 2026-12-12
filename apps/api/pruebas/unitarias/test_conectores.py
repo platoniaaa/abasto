@@ -409,3 +409,41 @@ def test_el_cliente_real_descomprime_con_tope_y_rechaza_gzip_encadenado(monkeypa
             assert "content-encoding" not in {k.lower() for k in r.encabezados}
 
     correr(probar())
+
+
+def test_las_urls_de_un_conector_tienen_tope_de_lo_que_traen_juntas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tercera vuelta: se piden todas antes de guardar, y 20 fuentes de 20 MB eran 400 MB en memoria."""
+    from abasto_api.conectores import archivo  # noqa: PLC0415
+    from abasto_api.conectores.http import Respuesta  # noqa: PLC0415
+
+    class Exportaciones:
+        def __init__(self) -> None:
+            self.pedidos = 0
+
+        async def pedir(self, metodo: str, url: str, **_kwargs: Any) -> Respuesta:
+            self.pedidos += 1
+            return Respuesta(200, b"codigo;stock\n" + b"P-1;3\n" * 10)
+
+    monkeypatch.setattr(archivo, "URLS_MAX_BYTES", 150)
+    fuentes = [{"tipo": "ventas", "url": f"https://exportaciones.cliente.cl/v{n}.csv"} for n in range(5)]
+    http = Exportaciones()
+    with pytest.raises(ErrorConector, match="suman más de"):
+        correr(ConectorArchivo(http, uuid4(), fuentes).archivos())
+    assert http.pedidos == 3  # 73 bytes cada una: la tercera pasa el tope y no se piden las demás
+    assert len(correr(ConectorArchivo(Exportaciones(), uuid4(), fuentes[:2]).archivos())) == 2
+
+
+def test_los_archivos_de_una_carpeta_se_leen_recien_al_guardarlos(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    empresa = uuid4()
+    monkeypatch.setenv(VARIABLE_CARPETA, str(tmp_path))
+    carpeta = tmp_path / str(empresa) / "ventas"
+    carpeta.mkdir(parents=True)
+    (carpeta / "ventas.csv").write_text("Código producto;Cantidad\nA;1\n", encoding="utf-8")
+    (recibido,) = correr(
+        ConectorArchivo(ClienteGrabado([]), empresa, [{"tipo": "ventas", "carpeta": "ventas", "patron": "*"}]).archivos()
+    )
+    assert recibido.contenido == b"" and recibido.ruta is not None  # no quedó en memoria
+    assert recibido.leer() == (carpeta / "ventas.csv").read_bytes()
+    import hashlib  # noqa: PLC0415
+
+    assert recibido.huella == hashlib.sha256(recibido.leer()).hexdigest()

@@ -16,6 +16,7 @@ import fnmatch
 import hashlib
 import os
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import Any, Final
 from uuid import UUID
@@ -28,17 +29,30 @@ from abasto_api.ubicaciones import RAIZ_REPO
 VARIABLE_CARPETA: Final = "ABASTO_CONECTORES_CARPETA"
 TIPOS_DE_ARCHIVO: Final = ("proveedores", "productos", "stock", "ventas")
 MAX_ARCHIVOS_POR_FUENTE: Final = 50
+URLS_MAX_BYTES: Final = 2 * RESPUESTA_MAX_BYTES
+"""Tope de lo que traen juntas las fuentes por URL de un conector (tercera vuelta, 12-12-2026): se piden todas antes de guardar
+ninguna, así que quedan juntas en memoria. 20 fuentes de 20 MB eran 400 MB y botaban la API."""
 
 
 @dataclass(frozen=True)
 class ArchivoRecibido:
+    """Un archivo de una fuente. El de una carpeta se lee del disco recién al guardarlo (`leer`), de a uno: antes se leían
+    todos los de todas las fuentes juntos (hasta 20 × 50 archivos de 20 MB)."""
+
     tipo: str
     nombre: str
-    contenido: bytes
+    contenido: bytes = b""
+    ruta: Path | None = None
 
-    @property
+    def leer(self) -> bytes:
+        return self.contenido if self.ruta is None else self.ruta.read_bytes()
+
+    @cached_property
     def huella(self) -> str:
-        return hashlib.sha256(self.contenido).hexdigest()
+        if self.ruta is None:
+            return hashlib.sha256(self.contenido).hexdigest()
+        with self.ruta.open("rb") as archivo:
+            return hashlib.file_digest(archivo, "sha256").hexdigest()
 
 
 def carpeta_base(empresa_id: UUID) -> Path:
@@ -90,9 +104,17 @@ class ConectorArchivo:
 
     async def archivos(self) -> list[ArchivoRecibido]:
         salida: list[ArchivoRecibido] = []
+        traido = 0
         for fuente in self._fuentes:
             if "url" in fuente:
-                salida.append(await self._de_url(fuente))
+                recibido = await self._de_url(fuente)
+                traido += len(recibido.contenido)
+                if traido > URLS_MAX_BYTES:
+                    raise ErrorConector(
+                        f"Las exportaciones de las URLs suman más de {URLS_MAX_BYTES // (1024 * 1024)} MB juntas. Deja menos "
+                        "fuentes por conector o que cada exportación traiga menos días."
+                    )
+                salida.append(recibido)
             else:
                 salida.extend(self._de_carpeta(fuente))
         return salida
@@ -123,7 +145,7 @@ class ConectorArchivo:
         for p in archivos:
             if lector.extension(p.name) not in lector.EXTENSIONES or p.stat().st_size > RESPUESTA_MAX_BYTES:
                 continue
-            salida.append(ArchivoRecibido(fuente["tipo"], p.name[:255], p.read_bytes()))
+            salida.append(ArchivoRecibido(fuente["tipo"], p.name[:255], ruta=p))
         if fuente["tipo"] == "stock":
             # El stock es una foto: vale solo la más reciente, no las de días anteriores que quedan en la carpeta.
             return salida[-1:]
