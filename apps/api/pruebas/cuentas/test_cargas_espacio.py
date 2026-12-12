@@ -43,10 +43,15 @@ def test_las_cargas_abandonadas_se_descartan_y_pierden_sus_partes(cuentas: Any) 
     vieja = _crear(cuentas, cab, 10).json()["id"]
     assert cuentas.cliente.post(f"/api/v1/cargas/previas/{vieja}/partes/0", content=b"0123456789", headers=cab).status_code == 200
     horas = cargas_previas.HORAS_CARGA_ABANDONADA + 1
-    cuentas.ejecutar(
-        f"UPDATE abasto.carga_previa SET actualizado_en = now() - interval '{horas} hours' WHERE id = %(c)s",  # noqa: S608
-        c=vieja,
-    )
+    # Sin disparadores: `app.marcar_actualizacion` volvería a poner `actualizado_en` en `now()`.
+    cuentas.ejecutar("SET session_replication_role = replica")
+    try:
+        cuentas.ejecutar(
+            f"UPDATE abasto.carga_previa SET actualizado_en = now() - interval '{horas} hours' WHERE id = %(c)s",  # noqa: S608
+            c=vieja,
+        )
+    finally:
+        cuentas.ejecutar("SET session_replication_role = origin")
     assert _crear(cuentas, cab, 10).status_code == 201  # crear otra limpia las abandonadas de la empresa
     assert cuentas.valor("SELECT estado FROM abasto.carga_previa WHERE id = %(c)s", c=vieja) == "descartada"
     assert cuentas.valor("SELECT count(*) FROM abasto.carga_parte WHERE carga_previa_id = %(c)s", c=vieja) == 0

@@ -394,11 +394,20 @@ def test_portal_no_disponible_fuera_del_plan_corporativo(cuentas: Any, encolador
 
 @pytest.mark.bd
 def test_enlace_publico_con_limite_de_tasa_por_token_y_por_ip(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from uuid import uuid4  # noqa: PLC0415
+
     from abasto_api.autenticacion.tasa import LimitadorTasa  # noqa: PLC0415
     from abasto_api.claves import ClavesSolicitud  # noqa: PLC0415
+    from abasto_api.compras import enlace_proveedor  # noqa: PLC0415
     from abasto_api.rutas import proveedor_publico  # noqa: PLC0415
 
-    token = "a" * 43 + "." + "b" * 43
+    # Un token inventado no tiene contador propio (revisión #18): no pasa la firma y cuenta solo por IP.
+    inventado = "a" * 43 + "." + "b" * 43
+    assert {_publica(cuentas, "consultar", inventado).status_code for _ in range(21)} == {404}
+    monkeypatch.setattr(cuentas.cliente.app.state, "limitador", LimitadorTasa())
+    # Uno firmado (de una orden que no existe) sí cuenta por token: 20 y el 21 es 429.
+    clave = enlace_proveedor.clave_de(cuentas.cliente.app.state.config.clave_enlaces_proveedor)
+    token, _ = enlace_proveedor.emitir(clave, uuid4(), uuid4())
     estados = [_publica(cuentas, "consultar", token).status_code for _ in range(21)]
     assert estados == [404] * 20 + [429]
     r = _publica(cuentas, "consultar", token)

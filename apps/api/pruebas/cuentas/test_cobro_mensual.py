@@ -541,8 +541,15 @@ def test_si_cancela_con_la_transferencia_por_confirmar_el_fundador_la_registra(c
 
 
 @pytest.mark.bd
-def test_pago_recibido_de_la_cancelada_no_dice_gratis_si_volvio_a_contratar(cuentas: Any) -> None:
-    # La cancelada no cuenta como abierta: el cliente vuelve a contratar «1 sucursal» y después llega la transferencia vieja.
+def test_pago_recibido_de_la_cancelada_no_dice_gratis_si_volvio_a_contratar(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # La cancelada no cuenta como abierta: el cliente vuelve a tener «1 sucursal» y después llega la transferencia vieja.
+    # Desde la revisión #29 el cliente no puede contratarlo solo; aquí se abre esa puerta para armar el caso que se prueba.
+    from abasto_api.planes import PLANES_OFRECIDOS  # noqa: PLC0415
+    from abasto_api.plataforma import de_la_empresa  # noqa: PLC0415
+
+    monkeypatch.setattr(de_la_empresa, "PLANES_OFRECIDOS", (*PLANES_OFRECIDOS, "una_sucursal"))
     fundador, empresa, solicitud, ana = _cancela_sin_pagar(cuentas)
     cuerpo = {
         "plan_codigo": "una_sucursal",

@@ -257,7 +257,7 @@ def test_el_cliente_real_corta_una_respuesta_gigante_sin_tenerla_entera_en_memor
     leidos: list[int] = []
 
     class Gigante(httpx.AsyncByteStream):
-        async def __aiter__(self):  # type: ignore[no-untyped-def,override]
+        async def __aiter__(self):
             for _ in range(10_000):  # 10.000 trozos de 1 KB: nunca debería llegar al final
                 leidos.append(1)
                 yield b"x" * 1024

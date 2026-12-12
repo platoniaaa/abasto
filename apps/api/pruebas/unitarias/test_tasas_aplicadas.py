@@ -51,7 +51,7 @@ def test_consultar_invitacion_cuenta_por_ip() -> None:
 
 def test_una_sucursal_no_se_contrata_sola() -> None:
     """Revisión 12-12-2026 #29: se rechaza antes de tocar la base."""
-    import anyio
+    import asyncio
 
     from abasto_api.errores import ErrorAbasto
     from abasto_api.plataforma import de_la_empresa
@@ -71,7 +71,7 @@ def test_una_sucursal_no_se_contrata_sola() -> None:
         )
 
     with pytest.raises(ErrorAbasto) as error:
-        anyio.run(contratar)
+        asyncio.run(contratar(), loop_factory=asyncio.SelectorEventLoop)
     assert error.value.codigo.value == "VALIDACION"
 
 

@@ -1,9 +1,9 @@
 """Un «dale» por WhatsApp no se pierde si la base falla al procesarlo: el reintento de Meta lo vuelve a procesar (revisión
 12-12-2026 #47), sin base de datos."""
 
+import asyncio
 from typing import Any
 
-import anyio
 import pytest
 
 from abasto_api.canales import entrante, whatsapp_cloud
@@ -34,5 +34,5 @@ def test_el_reintento_de_meta_se_procesa_si_el_primer_intento_fallo(monkeypatch:
         # Ya procesado: un tercer envío del mismo wamid se salta.
         assert await canales_webhook.procesar_whatsapp(None, [mensaje], None) == {"recibidos": 1, "aplicados": 0}  # type: ignore[arg-type]
 
-    anyio.run(correr)
+    asyncio.run(correr(), loop_factory=asyncio.SelectorEventLoop)
     assert llamadas == ["dale 12", "dale 12"]
