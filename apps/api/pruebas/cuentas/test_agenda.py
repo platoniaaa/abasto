@@ -287,3 +287,47 @@ def test_la_reunion_tiene_su_propio_cupo_diario(cuentas: Any, monkeypatch: pytes
     assert 429 not in estados[:6] and estados[6] == 429, estados
     contadas = {clave for clave, _ in limitador._instantes}  # noqa: SLF001
     assert "tasa_reuniones_por_dia" in contadas and "tasa_invitaciones_por_dia" not in contadas
+
+
+@pytest.mark.bd
+def test_el_cambio_va_a_un_administrador_vigente(cuentas: Any) -> None:
+    """Tercera vuelta (N13): si el invitado ya no es Administrador, reprogramar o cancelar no le manda el cambio a su correo."""
+    fundador = cuentas.persona("fundador.vigente@abasto.test", "Fundador", super_admin=True)
+    ana = cuentas.persona("ana.vigente@abasto.test", "Ana")
+    beto = cuentas.persona("beto.vigente@abasto.test", "Beto")
+    a = cuentas.empresa(ana, "Ferretería Vigente", plan="prueba")
+    membresia_beto = cuentas.miembro(a, beto, "administrador")
+    _configurar(cuentas, fundador)
+    _contratar(cuentas, ana, a)
+    libres = _libres(cuentas, ana, a)
+    r = cuentas.cliente.post(
+        "/api/v1/reunion_puesta_en_marcha",
+        json={"inicia_en": libres[-1], "persona_nombre": "Beto", "persona_correo": beto.correo},
+        headers=cuentas.cabeceras(ana, a),
+    )
+    assert r.status_code == 201, r.text
+    reunion = r.json()["id"]
+    correo = "SELECT persona_correo FROM abasto.reunion WHERE id = %(i)s"
+    assert cuentas.valor(correo, i=reunion) == beto.correo
+
+    # Beto deja de ser Administrador: Ana reprograma y el cambio le llega a ella.
+    cuentas.ejecutar("UPDATE abasto.membresia SET rol = 'comprador' WHERE id = %(m)s", m=membresia_beto)
+    r = cuentas.cliente.post(
+        f"/api/v1/reunion_puesta_en_marcha/{reunion}/reprogramar",
+        json={"inicia_en": libres[-2]},
+        headers={**cuentas.cabeceras(ana, a), **_rev(cuentas, "reunion", reunion)},
+    )
+    assert r.status_code == 200, r.text
+    assert cuentas.valor(correo, i=reunion) == ana.correo
+
+    # Beto vuelve a ser Administrador y queda invitado; deja la empresa y el fundador cancela: va al Administrador que queda.
+    cuentas.ejecutar("UPDATE abasto.membresia SET rol = 'administrador' WHERE id = %(m)s", m=membresia_beto)
+    cuentas.ejecutar("UPDATE abasto.reunion SET persona_correo = %(c)s WHERE id = %(i)s", c=beto.correo, i=reunion)
+    cuentas.ejecutar("UPDATE abasto.membresia SET estado = 'desactivada' WHERE id = %(m)s", m=membresia_beto)
+    r = cuentas.cliente.post(
+        f"/api/v1/plataforma/reuniones/{reunion}/cancelar",
+        json={"motivo": "Lo pidió por teléfono"},
+        headers={**cuentas.cabeceras(fundador), **_rev(cuentas, "reunion", reunion)},
+    )
+    assert r.status_code == 204, r.text
+    assert cuentas.valor(correo, i=reunion) == ana.correo

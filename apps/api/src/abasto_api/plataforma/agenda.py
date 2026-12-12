@@ -236,6 +236,21 @@ async def _correo_invitado(sesion: AsyncSession, empresa_id: UUID, usuario_id: U
     return str(elegido.correo)
 
 
+async def _al_dia_el_invitado(sesion: AsyncSession, fila: Mapping[str, Any], usuario_id: UUID) -> None:
+    """Antes de reprogramar o cancelar, el invitado vuelve a ser un Administrador activo (tercera vuelta de seguridad, N13).
+
+    El correo se eligió al agendar; si esa persona dejó la empresa o ya no es Administradora, el cambio (con los datos de la
+    reunión y el enlace de la videollamada) iba igual a su correo. Va a quien hace el cambio, si es Administrador, o al primero.
+    Sin ningún Administrador activo (solo lo puede hacer el fundador) se deja el de antes: ver el plan de seguridad."""
+    administradores = (await sesion.execute(_ADMINISTRADORES, {"e": fila["empresa_id"]})).all()
+    correos = {str(f.correo).lower() for f in administradores}
+    if not administradores or str(fila["persona_correo"]).lower() in correos:
+        return
+    propio = next((f for f in administradores if f.id == usuario_id), None)
+    nuevo = str((propio or administradores[0]).correo)
+    await sesion.execute(text("UPDATE abasto.reunion SET persona_correo = :c WHERE id = :id"), {"c": nuevo, "id": fila["id"]})
+
+
 async def agendar(
     sesion: AsyncSession, usuario_id: UUID, *, inicia_en: datetime, persona_nombre: str, persona_correo: str | None
 ) -> UUID:
@@ -322,6 +337,7 @@ async def reprogramar(
         if int(fila["secuencia"]) >= TOPE_REPROGRAMACIONES:
             raise _limite("Ya cambiaste varias veces esta reunión. Escríbenos y la movemos contigo.")
     termina_en = await _exigir_libre(sesion, inicia_en, con_anticipacion=not por_fundador, propia=reunion_id)
+    await _al_dia_el_invitado(sesion, fila, usuario_id)
     margen = int((await sesion.execute(text("SELECT margen_minutos FROM abasto.agenda_configuracion"))).scalar_one())
     await _con_exclusion(
         sesion,
@@ -346,6 +362,7 @@ async def reprogramar(
 
 
 async def _marcar_cancelada(sesion: AsyncSession, fila: Mapping[str, Any], usuario_id: UUID, motivo: str | None) -> None:
+    await _al_dia_el_invitado(sesion, fila, usuario_id)
     await sesion.execute(
         text(
             "UPDATE abasto.reunion SET estado = 'cancelada', cancelada_en = now(), cancelada_por = :u, motivo_cancelacion = :m, "
