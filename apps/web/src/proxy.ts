@@ -3,7 +3,7 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 
-import { sinAvisosAjenos } from "./lib/avisos_ajenos";
+import { NOMBRE_AVISO, sinAvisosAjenos } from "./lib/avisos_ajenos";
 import { CABECERA_SOLICITUD, nuevaSolicitud, origenDeEnvio } from "./lib/monitoreo";
 import { cabecerasSeguridad } from "./lib/seguridad";
 import { CABECERA_RUTA } from "./lib/volver_a";
@@ -29,6 +29,9 @@ export function proxy(peticion: NextRequest): NextResponse {
   const limpia = peticion.method === "GET" ? sinAvisosAjenos(peticion.nextUrl, peticion.headers) : null;
   const respuesta = limpia ? NextResponse.redirect(limpia, 303) : NextResponse.next({ request: { headers: cabecerasPeticion } });
   respuesta.headers.set(CABECERA_SOLICITUD, solicitud);
+  // Cuarta vuelta (T45): el aviso que deja una acción se ve una vez. La página lo lee de esta petición y la respuesta lo borra:
+  // en un computador compartido, quien abre la página después no ve el error ni los datos de la persona anterior.
+  if (!limpia && peticion.method === "GET" && peticion.cookies.has(NOMBRE_AVISO)) respuesta.cookies.delete(NOMBRE_AVISO);
   for (const [nombre, valor] of Object.entries(seguridad)) respuesta.headers.set(nombre, valor);
   return respuesta;
 }

@@ -61,15 +61,16 @@ async function crear(datos: FormData) {
   redirect("/verificar-correo");
 }
 
-type Busqueda = { plan?: string; correo?: string; invitado?: string; corregir?: string };
+type Busqueda = { plan?: string; correo?: string; invitado?: string };
 
 export default async function CrearCuenta({ searchParams }: { searchParams: Promise<Busqueda> }) {
-  const { plan: planUrl, correo: correoInvitacion, invitado, corregir } = await searchParams;
-  const { error } = await tomarAviso("/registro");
+  const { plan: planUrl, correo: correoInvitacion, invitado } = await searchParams;
+  const { error, corregir } = await tomarAviso("/registro");
   const plan = planElegido(planUrl);
   const deInvitacion = Boolean(correoInvitacion) || invitado === "1";
-  // Lo escrito antes vuelve solo cuando hace falta: tras un error o al corregir el correo. Así, en un computador compartido, quien
-  // abre /registro después no ve los datos de otra persona.
+  // Lo escrito antes vuelve solo cuando hace falta: tras un error o al corregir el correo, los dos con el aviso de una acción (no
+  // con la dirección: `?corregir=1` mostraba por una hora los datos de quien se registró antes, cuarta vuelta T50). Así, en un
+  // computador compartido, quien abre /registro después no ve los datos de otra persona.
   const borrador = error || corregir ? leerBorrador((await cookies()).get(COOKIE_BORRADOR_REGISTRO)?.value) : null;
   const correo = correoInvitacion ?? borrador?.correo ?? "";
   const activos = proveedoresActivos(obtenerAuth().config);

@@ -32,3 +32,13 @@ test("revisión #36 · un enlace de afuera no pone texto propio como aviso; los 
   const dosVeces = proxy(new NextRequest("https://web.test/plan?error=a&error=b", { headers: { "sec-fetch-site": "none" } }));
   expect(dosVeces.headers.get("Location")).toBe("https://web.test/plan");
 });
+
+test("cuarta vuelta (T45) · la página lee el aviso de la petición y la respuesta lo borra; un envío o un enlace ajeno no lo borra", () => {
+  const conAviso = { cookie: `abasto_aviso=${encodeURIComponent(JSON.stringify({ ruta: "/registro", error: "x" }))}` };
+  const r = proxy(new NextRequest("https://web.test/registro", { headers: conAviso }));
+  expect(r.headers.get("x-middleware-request-cookie")).toContain("abasto_aviso=");
+  expect(r.headers.getSetCookie().some((c) => /^abasto_aviso=;/.test(c) && /Expires=Thu, 01 Jan 1970/i.test(c))).toBe(true);
+  expect(proxy(new NextRequest("https://web.test/registro", { method: "POST", headers: conAviso })).headers.getSetCookie()).toEqual([]);
+  expect(proxy(new NextRequest("https://web.test/registro")).headers.getSetCookie()).toEqual([]);
+});
+

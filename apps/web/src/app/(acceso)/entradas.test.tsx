@@ -128,7 +128,10 @@ describe("/registro no pierde lo escrito", () => {
     galletas.set("abasto_registro", JSON.stringify({ nombre: "Otra", correo: "otra@ejemplo.cl" }));
     const pagina = await html(await CrearCuenta(sinBusqueda));
     expect(pagina).not.toContain("otra@ejemplo.cl");
-    expect(await html(await CrearCuenta({ searchParams: Promise.resolve({ corregir: "1" }) }))).toContain('value="otra@ejemplo.cl"');
+    // Cuarta vuelta (T50): `?corregir=1` en la dirección ya no lo muestra; solo el aviso que deja «Corregir mi correo».
+    expect(await html(await CrearCuenta({ searchParams: Promise.resolve({ corregir: "1" } as never) }))).not.toContain("otra@ejemplo.cl");
+    galletas.set("abasto_aviso", encodeURIComponent(JSON.stringify({ ruta: "/registro", corregir: "1" })));
+    expect(await html(await CrearCuenta(sinBusqueda))).toContain('value="otra@ejemplo.cl"');
   });
 
   it("el correo sale con el enlace que deja a la persona dentro", async () => {
