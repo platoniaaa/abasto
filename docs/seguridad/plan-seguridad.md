@@ -200,4 +200,53 @@ Ver la sección 5.
 
 ## 6. Qué quedó hecho en el código y en qué commit
 
-(Se completa al final de la fase 2.)
+Todo está en la rama `claude/seguridad-maxima-073717`, **sin subir** a GitHub. Cada cambio trae su prueba.
+
+| Fila | Qué se arregló | Commit |
+|------|----------------|--------|
+| F | El limitador de tasa olvida a quien ya no pide nada y tiene tope de 100.000 personas en memoria; las tasas por IP funcionan en rutas públicas | `f631fd83` |
+| G, O | Se aplican `tasa_cargas_por_hora` (subir planillas, ventas, stock, productos y proveedores), `tasa_recalculo_por_hora` (recalcular y revisión de Abastín), `tasa_solicitudes_plan_por_dia` (pedir y contratar plan) y la tasa del enlace en `/invitaciones/consultar`; el enlace del proveedor se limita por IP antes de revisar la firma | `e39709ae` |
+| H | Contratar solo acepta planes ofrecidos: «1 sucursal» ya no se activa solo desde la API | `e39709ae` |
+| I | Los avisos de contratar y retirar plan van a los Administradores de la empresa, no al correo que escribe el cliente | `e39709ae` |
+| M | El nombre del proveedor y del producto entran a las instrucciones de Abastín limpios y entre «», marcados como dato | `e39709ae` |
+| N | Si procesar un mensaje de WhatsApp falla, el wamid se olvida y el reintento de Meta sí se procesa | `e39709ae` |
+| C | Tope de 2 millones de celdas al leer Excel, .xls y CSV (y 40 MB de CSV): un archivo chico que se infla ya no bota la API | `81b0536f` |
+| D | El conector por URL lee por partes y corta apenas pasa los 20 MB (también si el servidor miente el tamaño) | `f1c25de2` |
+| B | Tope de 100 MB sin confirmar por empresa; las cargas abandonadas (24 h) o listas sin usar (40 días) se borran al crear una nueva | `9ca3ab21` |
+| K | El pedido de acceso de soporte vence a su plazo: no se puede autorizar ni entrar con uno vencido | `b0ded5c4` |
+| L | Reenviar una invitación de Administrador pide reautenticación, como invitarlo | `8a8f6488`, `aa566a24` |
+| P | La API responde con encabezados de seguridad (HSTS, nosniff, no se deja enmarcar, CSP cerrada) | `13f0b839` |
+| I | El correo «entraste desde un dispositivo nuevo» sale máximo 5 veces al día por persona | `13f0b839` |
+| A | Quien activó la segunda clave la necesita en cada sesión: la API frena la sesión de Google o Microsoft que no trae el código | `13f0b839` |
+| A | La web manda a escribir el código a quien entró con Google o Microsoft teniendo segunda clave, y esa sesión nace sin reautenticar | `9ea2eec5` |
+| J | Un enlace de afuera ya no puede poner textos propios como aviso (`?ok=`, `?error=`, `?mensaje=`): solo pasan los de Abasto y códigos cortos | `9ea2eec5` |
+| J | `soporte-terminado` muestra un texto fijo y solo funciona para el super-admin | `9ea2eec5` |
+| P2 | La web se niega a arrancar si alguien pone `ABASTO_AMBIENTE=local` en Vercel | `9ea2eec5` |
+| 1 | `CONECTORES_CLAVE_CIFRADO=` agregado a `.env.example` | `9ea2eec5` |
+
+**Cómo se probó.** Pruebas de la API sin base de datos: 833 pasan; `ruff` y `mypy` limpios. Web: 1.349 pruebas de vitest pasan
+(una lenta, `ejemplo.test.ts`, se pasó de 5 s una vez con el computador cargado y pasa sola), `tsc`, `eslint` y `next build` limpios. **Las pruebas que necesitan base de datos no se pudieron correr** en este computador
+(Postgres local apagado y `psql`/`initdb` bloqueados por Windows): quedaron escritas o ajustadas (contratación, espacio de cargas,
+invitaciones, reautenticación, canales) y van a correr en CI cuando subas la rama.
+
+### Lo que falta (código, para otra rama)
+
+- **Purga global de cargas abandonadas:** hoy se limpian cuando la misma empresa sube otra. Una purga diaria de todas pide una
+  migración (el rol `abasto_worker` no puede borrar partes).
+- **Cifrar teléfonos y claves de avisos push** (punto 5): pide migración y recifrado con base de datos.
+- **Modelos de respuesta** en unas 76 rutas (punto 17): cambia el contrato con la web; ruta por ruta.
+- **Protección contra bots** (punto 12): Cloudflare Turnstile en entrar, crear cuenta y recuperar clave, cuando tengas las claves.
+- **Análisis estático en CI** (punto 39): semgrep o bandit.
+- **Revisión #50:** columnas que el borrado final de una empresa no limpia; migración aparte.
+- Mover los avisos de las páginas a la cookie (`dejarAviso`/`tomarAviso`) página por página. El filtro del proxy ya cierra el
+  hueco; esto sería solo orden.
+
+### Lo que tienes que hacer tú
+
+1. **Decidir** si haces privado el repositorio y, si lo haces, rotar las claves (sección 4.1).
+2. **Activar 2FA** en GitHub, Render, Vercel, Supabase, Google, NIC Chile, Sentry y UptimeRobot (sección 5).
+3. **Respaldos reales:** elegir Supabase Pro o el respaldo diario por GitHub Actions, y probar restaurar una vez al mes.
+4. **Correo:** SPF, DKIM y DMARC de abastoapp.cl (sección 5).
+5. **Supabase:** apagar la Data API.
+6. **Vercel:** confirmar que `ABASTO_AMBIENTE` es `produccion`, y proteger las vistas previas.
+7. **Revisar y aprobar** esta rama; después me dices si la subo.
