@@ -479,21 +479,42 @@ async def anotar(sesion: AsyncSession, solicitud_id: UUID, notas: str | None) ->
 
 VENCER_ACCESOS_SOPORTE = text(
     """
-    UPDATE abasto.acceso_soporte SET estado = 'vencido', terminado_en = now()
-     WHERE empresa_id = coalesce(CAST(:e AS uuid), app.empresa_actual())
-       AND ((estado = 'solicitado' AND solicitud_vence_en IS NOT NULL AND solicitud_vence_en <= now())
-            OR (estado = 'autorizado' AND vence_en <= now()))
+    WITH vencidos AS (
+        SELECT id, estado FROM abasto.acceso_soporte
+         WHERE empresa_id = coalesce(CAST(:e AS uuid), app.empresa_actual())
+           AND ((estado = 'solicitado' AND solicitud_vence_en IS NOT NULL AND solicitud_vence_en <= now())
+                OR (estado = 'autorizado' AND vence_en <= now()))
+           FOR UPDATE
+    )
+    UPDATE abasto.acceso_soporte a SET estado = 'vencido', terminado_en = now()
+      FROM vencidos v WHERE a.id = v.id
+    RETURNING a.id, v.estado AS antes
     """
 )
 """Pasa a `vencido` los pedidos de soporte sin respuesta que pasaron su plazo y los accesos que ya terminaron, de la empresa
-`:e` (o, si es nulo, la del contexto)."""
+`:e` (o, si es nulo, la del contexto). Devuelve cada id con su estado anterior."""
+
+
+async def vencer_accesos(sesion: AsyncSession) -> None:
+    """Vence lo que pasó su plazo (`VENCER_ACCESOS_SOPORTE`) y deja `acceso_soporte.vencido` en la auditoría de cada uno
+    (tercera vuelta de seguridad, N11: antes el acceso terminaba sin rastro)."""
+    for acceso_id, antes in (await sesion.execute(VENCER_ACCESOS_SOPORTE, {"e": None})).all():
+        await registrar_auditoria(
+            sesion,
+            Accion.ACCESO_SOPORTE_VENCIDO,
+            "acceso_soporte",
+            acceso_id,
+            {"estado": antes},
+            {"estado": "vencido"},
+            {"motivo": "plazo_cumplido"},
+        )
 
 
 async def vencer_accesos_como_sistema(motor: AsyncEngine, empresa_id: UUID, traza: str) -> None:
     """Vence los pedidos y accesos de soporte cuyo plazo pasó, con el contexto `sistema` de la empresa (como
     `eliminacion.ajustar_como_sistema`): la única política UPDATE de la plataforma solo deja revocar (revisión 12-12-2026 #2)."""
     async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, traza, None)) as sesion:
-        await sesion.execute(VENCER_ACCESOS_SOPORTE, {"e": None})
+        await vencer_accesos(sesion)
 
 
 async def pedir_acceso(

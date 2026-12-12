@@ -26,7 +26,7 @@ from abasto_api.planes import (
     plan_efectivo,
 )
 from abasto_api.plataforma import agenda, precios
-from abasto_api.plataforma.panel import ABIERTAS, VENCER_ACCESOS_SOPORTE, validar_duracion_soporte
+from abasto_api.plataforma.panel import ABIERTAS, validar_duracion_soporte, vencer_accesos
 
 ORDEN_DE_ALCANCE: Final = {"lectura": 0, "lectura_escritura": 1}
 
@@ -340,7 +340,7 @@ async def autorizar(
 async def dar_acceso_directo(sesion: AsyncSession, usuario_id: UUID, alcance: str, duracion_horas: int, motivo: str) -> UUID:
     """01 RF-PLAT-090.CA3: nace `autorizado`, sin pedido previo."""
     await validar_duracion_soporte(sesion, duracion_horas)
-    await sesion.execute(VENCER_ACCESOS_SOPORTE, {"e": None})  # revisión 12-12-2026 #32
+    await vencer_accesos(sesion)  # revisión 12-12-2026 #32; con auditoría (tercera vuelta, N11)
     abierto = await sesion.execute(text("SELECT 1 FROM abasto.acceso_soporte WHERE estado IN ('solicitado', 'autorizado')"))
     if abierto.first() is not None:
         raise ErrorAbasto(

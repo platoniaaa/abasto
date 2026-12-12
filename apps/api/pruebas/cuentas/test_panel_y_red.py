@@ -399,3 +399,11 @@ def test_un_acceso_de_soporte_vencido_no_impide_pedir_otro(cuentas: Any, columna
     r = _pedir_soporte(cuentas, fundador, a)
     assert r.status_code == 201, r.text
     assert cuentas.valor("SELECT estado FROM abasto.acceso_soporte WHERE id = %(i)s", i=viejo) == "vencido"
+    # Tercera vuelta (N11): el vencimiento queda en la auditoría, con el estado de antes.
+    filas = cuentas.filas(
+        "SELECT antes ->> 'estado', despues ->> 'estado', detalle ->> 'motivo' FROM abasto.auditoria "
+        "WHERE accion = 'acceso_soporte.vencido' AND entidad_id = %(i)s",
+        i=viejo,
+    )
+    antes = "autorizado" if columna == "vence_en" else "solicitado"
+    assert [tuple(f) for f in filas] == [(antes, "vencido", "plazo_cumplido")]
