@@ -3,7 +3,10 @@
 Los datos son sintéticos.
 """
 
+import threading
+import time
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -93,7 +96,112 @@ def test_un_archivo_que_no_se_puede_leer_no_sigue_ocupando_espacio(cuentas: Any,
     assert rechazada["estado"] == "rechazada"
     assert cuentas.valor("SELECT count(*) FROM abasto.carga_parte WHERE carga_previa_id = %(c)s", c=carga) == 0
     assert _crear(cuentas, cab, len(contenido)).status_code == 201
-    # Una subida a medias sí ocupa espacio, y se libera sola a las 2 horas.
+    # Una subida a medias sí ocupa espacio: el 413 manda a la lista de Datos, donde se descarta.
     r = _crear(cuentas, cab, len(contenido))
     assert r.status_code == 413
-    assert "Datos" not in r.json()["error"]["mensaje"]
+    assert "Archivos sin terminar" in r.json()["error"]["mensaje"]
+
+
+def _envejecer(cuentas: Any, carga: str, horas: float) -> None:
+    """Deja `actualizado_en` de la carga en el pasado (sin disparadores, que lo volverían a poner en `now()`)."""
+    cuentas.ejecutar("SET session_replication_role = replica")
+    try:
+        cuentas.ejecutar(
+            "UPDATE abasto.carga_previa SET actualizado_en = now() - make_interval(secs => %(s)s) WHERE id = %(c)s",
+            s=horas * 3600,
+            c=carga,
+        )
+    finally:
+        cuentas.ejecutar("SET session_replication_role = origin")
+
+
+def _estado(cuentas: Any, carga: str) -> str:
+    return str(cuentas.valor("SELECT estado FROM abasto.carga_previa WHERE id = %(c)s", c=carga))
+
+
+@pytest.mark.bd
+def test_una_subida_cortada_se_libera_a_las_2_horas_y_una_rechazada_a_las_24(cuentas: Any) -> None:
+    """Tercera vuelta: la prueba anterior envejecía 25 horas y no distinguía la regla de 2 horas de la de 24."""
+    persona = cuentas.persona("eli.espacio@abasto.test")
+    empresa = cuentas.empresa(persona, "Ferretería Plazos")
+    cab = cuentas.cabeceras(persona, empresa)
+    cortada, reciente, rechazada = (_crear(cuentas, cab, 10).json()["id"] for _ in range(3))
+    assert (
+        cuentas.cliente.post(f"/api/v1/cargas/previas/{rechazada}/partes/0", content=b"0123456789", headers=cab).status_code
+        == 200
+    )
+    cuentas.ejecutar("UPDATE abasto.carga_previa SET estado = 'analizando' WHERE id = %(c)s", c=rechazada)
+    cuentas.ejecutar("UPDATE abasto.carga_previa SET estado = 'rechazada' WHERE id = %(c)s", c=rechazada)
+    _envejecer(cuentas, cortada, cargas_previas.HORAS_SUBIDA_ABANDONADA + 0.5)
+    _envejecer(cuentas, reciente, cargas_previas.HORAS_SUBIDA_ABANDONADA - 0.5)
+    _envejecer(cuentas, rechazada, cargas_previas.HORAS_SUBIDA_ABANDONADA + 0.5)  # rechazada con su archivo: 24 h
+    assert _crear(cuentas, cab, 10).status_code == 201
+    assert (_estado(cuentas, cortada), _estado(cuentas, reciente), _estado(cuentas, rechazada)) == (
+        "descartada",
+        "subiendo",
+        "rechazada",
+    )
+    _envejecer(cuentas, rechazada, cargas_previas.HORAS_CARGA_ABANDONADA + 0.5)
+    assert _crear(cuentas, cab, 10).status_code == 201
+    assert _estado(cuentas, rechazada) == "descartada"
+    assert cuentas.valor("SELECT count(*) FROM abasto.carga_parte WHERE carga_previa_id = %(c)s", c=rechazada) == 0
+
+
+@pytest.mark.bd
+def test_cada_parte_renueva_el_plazo_de_una_subida_lenta(cuentas: Any) -> None:
+    """Tercera vuelta: las 2 horas se contaban desde que se creó la carga y una subida lenta pero viva se descartaba."""
+    persona = cuentas.persona("fran.espacio@abasto.test")
+    empresa = cuentas.empresa(persona, "Ferretería Lenta")
+    cab = cuentas.cabeceras(persona, empresa)
+    lenta = _crear(cuentas, cab, cargas_previas.PARTE_MAX_BYTES + 5).json()["id"]
+    _envejecer(cuentas, lenta, cargas_previas.HORAS_SUBIDA_ABANDONADA + 1)
+    parte = b"x" * cargas_previas.PARTE_MAX_BYTES
+    assert cuentas.cliente.post(f"/api/v1/cargas/previas/{lenta}/partes/0", content=parte, headers=cab).status_code == 200
+    assert _crear(cuentas, cab, 10).status_code == 201  # otra carga de la empresa corre la limpieza
+    assert _estado(cuentas, lenta) == "subiendo"
+    assert cuentas.cliente.post(f"/api/v1/cargas/previas/{lenta}/partes/1", content=b"x" * 5, headers=cab).status_code == 200
+
+
+@pytest.mark.bd
+def test_las_cargas_sin_terminar_se_listan_y_se_descartan(cuentas: Any) -> None:
+    """Revisión #13 y tercera vuelta: una carga `lista` dejada a medias ocupaba el espacio 40 días sin forma de descartarla."""
+    persona = cuentas.persona("gabi.espacio@abasto.test")
+    empresa = cuentas.empresa(persona, "Ferretería Lista")
+    cab = cuentas.cabeceras(persona, empresa)
+    contenido = "Código;Descripción\nP-1;Martillo\n".encode()
+    r = cuentas.cliente.post(
+        "/api/v1/cargas/previas",
+        json={"tipo": "productos", "nombre_archivo": "productos.csv", "tamano_bytes": len(contenido)},
+        headers=cab,
+    )
+    lista = r.json()["id"]
+    assert cuentas.cliente.post(f"/api/v1/cargas/previas/{lista}/partes/0", content=contenido, headers=cab).status_code == 200
+    assert cuentas.cliente.post(f"/api/v1/cargas/previas/{lista}/analizar", json={}, headers=cab).json()["estado"] == "lista"
+    otra_persona = cuentas.persona("hugo.espacio@abasto.test")
+    otra = cuentas.empresa(otra_persona, "Ferretería Ajena")
+    ajena = _crear(cuentas, cuentas.cabeceras(otra_persona, otra), 10).json()["id"]
+    abiertas = cuentas.cliente.get("/api/v1/cargas/previas", headers=cab)
+    assert abiertas.status_code == 200, abiertas.text
+    assert [(c["id"], c["estado"], c["nombre_archivo"]) for c in abiertas.json()] == [(lista, "lista", "productos.csv")]
+    assert ajena not in {c["id"] for c in abiertas.json()}  # la RLS: solo las de la empresa
+    assert cuentas.cliente.post(f"/api/v1/cargas/previas/{lista}/descartar", headers=cab).status_code == 204
+    assert cuentas.cliente.get("/api/v1/cargas/previas", headers=cab).json() == []
+
+
+@pytest.mark.bd
+def test_crear_cargas_a_la_vez_espera_el_candado_de_la_empresa(cuentas: Any) -> None:
+    """Tercera vuelta: sin candado, varias creaciones a la vez leían el mismo espacio libre y pasaban juntas el tope."""
+    persona = cuentas.persona("ines.espacio@abasto.test")
+    empresa: UUID = cuentas.empresa(persona, "Ferretería Carrera")
+    cab = cuentas.cabeceras(persona, empresa)
+    cuentas.ejecutar("SELECT pg_advisory_lock(hashtext('carga_previa:' || %(e)s))", e=str(empresa))
+    respuesta: list[Any] = []
+    hilo = threading.Thread(target=lambda: respuesta.append(_crear(cuentas, cab, 60 * _MB)))
+    try:
+        hilo.start()
+        time.sleep(1.5)
+        assert respuesta == []  # espera el candado de la empresa
+    finally:
+        cuentas.ejecutar("SELECT pg_advisory_unlock(hashtext('carga_previa:' || %(e)s))", e=str(empresa))
+    hilo.join(timeout=30)
+    assert respuesta and respuesta[0].status_code == 201, respuesta

@@ -371,9 +371,19 @@ _PENDIENTE = text(
     "'confirmando') OR (estado = 'rechazada' AND EXISTS (SELECT 1 FROM abasto.carga_parte p WHERE p.carga_previa_id = c.id))"
 )
 """Lo subido sin confirmar. Una `rechazada` sin partes (el archivo no se podía leer, `_rechazar`) ya no ocupa espacio."""
+_ABIERTAS = text(
+    "SELECT id, tipo, nombre_archivo, tamano_bytes, estado, actualizado_en FROM abasto.carga_previa c "
+    "WHERE estado IN ('subiendo', 'lista') "
+    "OR (estado = 'rechazada' AND EXISTS (SELECT 1 FROM abasto.carga_parte p WHERE p.carga_previa_id = c.id)) "
+    "ORDER BY actualizado_en DESC LIMIT 50"
+)
+"""Las cargas que ocupan espacio y se pueden descartar (`descartar`), para la lista «Archivos sin terminar» de Datos."""
+_CANDADO_DE_CARGAS = text("SELECT pg_advisory_xact_lock(hashtext('carga_previa:' || CAST(app.empresa_actual() AS text)))")
+"""Crear una carga se hace de a una por empresa (tercera vuelta): sin candado, diez creaciones a la vez leían el mismo espacio
+libre antes de que las otras insertaran y pasaban juntas el tope (cerca de 1 GB en vez de 100 MB)."""
 TEXTO_PENDIENTE: Final = (
-    "Tienes otros archivos subidos sin terminar que ya ocupan el espacio disponible. Termina o descarta esas cargas; si se "
-    "cortó una subida, en 2 horas se libera sola y puedes volver a subir este."
+    "Tienes otros archivos subidos sin terminar que ya ocupan el espacio disponible. Descártalos en Datos, en «Archivos "
+    "sin terminar», y vuelve a subir este. Una subida que se cortó se libera sola en 2 horas."
 )
 _CODIGOS_QUE_DEPENDEN_DE_LAS_OPCIONES: Final = frozenset({"HOJA_NO_ENCONTRADA"})
 
@@ -408,6 +418,7 @@ async def crear(sesion: AsyncSession, tipo: str, nombre: str, tamano: int) -> di
         raise ErrorAbasto(CodigoError.FORMATO_NO_SOPORTADO, mensaje="Sube un Excel (.xlsx o .xls) o un CSV (.csv o .txt).")
     if tamano > TAMANO_MAX_BYTES:
         raise ErrorAbasto(CodigoError.ARCHIVO_DEMASIADO_GRANDE, detalle={"maximo_mb": TAMANO_MAX_MB})
+    await sesion.execute(_CANDADO_DE_CARGAS)
     await purgar_abandonadas(sesion)
     exigir_espacio(int((await sesion.execute(_PENDIENTE)).scalar_one()), tamano)
     partes = max(1, -(-tamano // PARTE_MAX_BYTES))
@@ -454,10 +465,19 @@ async def guardar_parte(sesion: AsyncSession, carga_id: UUID, numero: int, conte
         ),
         {"c": carga_id, "n": numero, "b": contenido},
     )
+    # Cada parte renueva `actualizado_en` (el disparador lo marca): las 2 horas de una subida cortada se cuentan desde la última
+    # parte, no desde que se creó (tercera vuelta: una subida lenta pero viva se descartaba a la mitad).
+    await sesion.execute(text("UPDATE abasto.carga_previa SET progreso = progreso WHERE id = :c"), {"c": carga_id})
     recibidas = (
         await sesion.execute(text("SELECT count(*) FROM abasto.carga_parte WHERE carga_previa_id = :c"), {"c": carga_id})
     ).scalar_one()
     return {"recibidas": recibidas, "partes": previa.partes_esperadas}
+
+
+async def abiertas(sesion: AsyncSession) -> list[dict[str, Any]]:
+    """Las cargas de la empresa que ocupan espacio sin confirmarse (revisión #13): sin esta lista, una carga `lista` que se
+    dejó a medias ocupaba el espacio 40 días sin forma de descartarla."""
+    return [dict(f) for f in (await sesion.execute(_ABIERTAS)).mappings()]
 
 
 async def _contenido(sesion: AsyncSession, previa: Any) -> bytes:

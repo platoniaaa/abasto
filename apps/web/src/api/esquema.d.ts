@@ -790,7 +790,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Abiertas
+         * @description Las cargas que ocupan espacio sin confirmarse (subiendo, listas o rechazadas con su archivo), para descartarlas.
+         */
+        get: operations["abiertas_api_v1_cargas_previas_get"];
         put?: never;
         /**
          * Crear
@@ -11202,6 +11206,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    abiertas_api_v1_cargas_previas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
         };

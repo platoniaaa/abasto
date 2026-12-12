@@ -18267,6 +18267,31 @@
       }
     },
     "/api/v1/cargas/previas": {
+      "get": {
+        "description": "Las cargas que ocupan espacio sin confirmarse (subiendo, listas o rechazadas con su archivo), para descartarlas.",
+        "operationId": "abiertas_api_v1_cargas_previas_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Abiertas Api V1 Cargas Previas Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Abiertas",
+        "tags": [
+          "cargas"
+        ]
+      },
       "post": {
         "description": "Declara el archivo que se va a subir; responde el id y en cuántas partes mandarlo.",
         "operationId": "crear_api_v1_cargas_previas_post",
