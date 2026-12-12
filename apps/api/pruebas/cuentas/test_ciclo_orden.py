@@ -224,9 +224,13 @@ def test_armar_no_vuelve_a_pedir_lo_que_ya_esta_en_una_orden_que_no_sale(cuentas
     assert r.status_code == 200, r.text
     (nueva,) = r.json()["ordenes"]
     assert [x["codigo"] for x in _orden(cuentas, cab, nueva)["detalle"]] == ["B1"]
-    # Ni eligiéndola: la respuesta dice en qué OC ya está.
+    assert r.json()["ya_en_otra_orden"] == [antes["orden"]["numero"]]  # la pantalla avisa que A1 no se agregó
+    # Ni eligiéndola: la respuesta dice en qué OC ya está. Elegida junto a B1, B1 se arma y A1 vuelve en el aviso.
     r = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sug["A1"]["id"]]})
     assert r.status_code == 422 and f"OC N° {antes['orden']['numero']}" in r.text, r.text
+    r = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sug["A1"]["id"], sug["B1"]["id"]]})
+    assert r.status_code == 200, r.text
+    assert r.json()["ordenes"] == [nueva] and r.json()["ya_en_otra_orden"] == [antes["orden"]["numero"]]
     lineas_a1 = (
         "SELECT count(*) FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id "
         "WHERE p.codigo = 'A1' AND l.empresa_id = %(e)s"
@@ -252,6 +256,7 @@ def test_armar_no_vuelve_a_pedir_lo_enviado_despues_del_calculo(cuentas: Any) ->
     assert r.status_code == 200, r.text
     (nueva,) = r.json()["ordenes"]
     assert [x["codigo"] for x in _orden(cuentas, cab, nueva)["detalle"]] == ["B1"]
+    assert r.json()["ya_en_otra_orden"] == [enviada["orden"]["numero"]]
     r = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sug["A1"]["id"]]})
     assert r.status_code == 422 and f"OC N° {enviada['orden']['numero']}" in r.text, r.text
     lineas_a1 = (

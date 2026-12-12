@@ -305,6 +305,8 @@ class OrdenesArmadas(BaseModel):
     ordenes: list[UUID]
     pendientes_provisional: list[UUID] = []
     """Sugerencias referenciales que no entraron porque falta marcar «Entiendo que es provisional»."""
+    ya_en_otra_orden: list[int] = []
+    """El número de la OC de cada producto que ya estaba en otra y no se agregó, uno por producto (04 RF-COM-001.CA3)."""
 
 
 class ArmarEntrada(ModeloEntrada):
@@ -599,7 +601,9 @@ async def armar(solicitud: Request, cuerpo: ArmarEntrada | None = None) -> Orden
     entendidas = [] if cuerpo is None else cuerpo.provisionales_entendidas
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         armado = await servicio.armar_ordenes(sesion, seleccion, provisionales_entendidas=entendidas)
-    return OrdenesArmadas(ordenes=armado.ordenes, pendientes_provisional=armado.pendientes_provisional)
+    return OrdenesArmadas(
+        ordenes=armado.ordenes, pendientes_provisional=armado.pendientes_provisional, ya_en_otra_orden=armado.ya_en_otra_orden
+    )
 
 
 def _resumen(fila: Any) -> OrdenResumen:

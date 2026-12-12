@@ -1352,10 +1352,12 @@ def _mensaje_ya_en_otra_orden(numeros: Sequence[int]) -> str:
 
 @dataclass(frozen=True)
 class ResultadoArmado:
-    """Lo que dejó `armar_ordenes`: las órdenes tocadas y las sugerencias referenciales que quedaron fuera sin la marca."""
+    """Lo que dejó `armar_ordenes`: las órdenes tocadas, las sugerencias referenciales que quedaron fuera sin la marca y el
+    número de la OC de cada producto que ya estaba en otra y no se agregó (04 RF-COM-001.CA3)."""
 
     ordenes: list[UUID]
     pendientes_provisional: list[UUID]
+    ya_en_otra_orden: list[int]
 
 
 async def armar_ordenes(
@@ -1381,8 +1383,9 @@ async def armar_ordenes(
     Un producto × sucursal que ya está en otra OC que todavía no sale (`comprador.ESTADOS_RESERVAN`: por aprobar, aprobada o
     un borrador del otro origen) no se pide dos veces (04 RF-COM-001.CA3): el motor solo cuenta lo enviado como tránsito y lo
     vuelve a sugerir. Tampoco el que está en una OC enviada después de que empezó la corrida vigente (RF-SUG-008.CA2), que esa
-    corrida no cuenta como tránsito: pasa al aprobar y enviar sin volver a calcular. Si una persona elige solo productos así,
-    la respuesta es un error de validación que nombra la OC.
+    corrida no cuenta como tránsito: pasa al aprobar y enviar sin volver a calcular. Los que quedan fuera así vuelven en
+    `ya_en_otra_orden`, para que la pantalla lo diga aunque se arme el resto o no quede nada que armar. Si una persona elige
+    solo productos así, la respuesta es un error de validación que nombra la OC.
     """
     from abasto_api.compras.comprador import ESTADOS_RESERVAN  # noqa: PLC0415 -- comprador importa este módulo
 
@@ -1492,7 +1495,7 @@ async def armar_ordenes(
         from abasto_api.compras import solicitudes  # noqa: PLC0415 -- solicitudes llega a ordenes, que importa este módulo
 
         await solicitudes.enganchar_pendientes(sesion)
-    return ResultadoArmado(creadas, pendientes)
+    return ResultadoArmado(creadas, pendientes, sorted(en_otra_orden))
 
 
 _ORDENES = """

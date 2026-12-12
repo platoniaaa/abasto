@@ -9308,6 +9308,14 @@
             },
             "title": "Pendientes Provisional",
             "type": "array"
+          },
+          "ya_en_otra_orden": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Ya En Otra Orden",
+            "type": "array"
           }
         },
         "required": [

@@ -7726,6 +7726,11 @@ export interface components {
              * @default []
              */
             pendientes_provisional: string[];
+            /**
+             * Ya En Otra Orden
+             * @default []
+             */
+            ya_en_otra_orden: number[];
         };
         /**
          * Pagina

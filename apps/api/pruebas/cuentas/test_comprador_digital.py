@@ -157,7 +157,10 @@ def test_la_revision_arma_propuestas_con_los_numeros_del_motor(cuentas: Any) -> 
     dos = propuestas["Proveedor Dos"]
     r = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sugerencias["B1"]["id"]]})
     assert r.status_code == 422 and f"OC N° {dos['numero']}" in r.text, r.text
-    assert _post(cuentas, cab, "ordenes").json()["ordenes"] == []
+    # Con todo lo sugerido no queda nada que armar, y la respuesta dice en qué OC estaba cada producto para avisarlo.
+    r = _post(cuentas, cab, "ordenes")
+    assert r.status_code == 200, r.text
+    assert r.json()["ordenes"] == [] and r.json()["ya_en_otra_orden"] == sorted(p["numero"] for p in propuestas.values())
 
     # Lo que una persona ya puso en su propia OC no se vuelve a proponer: descarta la propuesta y arma la suya.
     r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{dos['id']}/rechazar", json={"motivo": "La armo yo"}, headers=cab)

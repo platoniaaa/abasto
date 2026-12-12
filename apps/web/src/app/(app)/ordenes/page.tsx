@@ -6,6 +6,7 @@ import { EstadoVacio } from "../../../componentes/EstadoVacio";
 import { type ColumnaTabla, Tabla } from "../../../componentes/Tabla";
 import { PieHistorial } from "../../../componentes/app/PieHistorial";
 import { llamarApi } from "../../../lib/api";
+import { tomarAviso } from "../../../lib/aviso_pagina";
 import { clp } from "../../../lib/flujo";
 import { ANCLA_POR_CONFIRMAR, type PreguntaRecepcion, TITULO_POR_CONFIRMAR } from "../../../lib/recepcion";
 import { puedo } from "../../../lib/rol";
@@ -56,6 +57,8 @@ export default async function Ordenes() {
     puedo("ordenes_compra.descargar_sistema"),
   ]);
   if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
+  // Lo deja «Crear OC» en una cookie, nunca la dirección: los productos que ya estaban en otra OC y no se agregaron.
+  const { ok, error } = await tomarAviso("/ordenes");
   // Las OC con la pregunta «¿Llegó el pedido?» de hoy (04 RF-COM-035), las mismas de la tarjeta de Inicio.
   const rPreguntas = puedeRecibir ? await llamarApi<{ preguntas: PreguntaRecepcion[] }>("/api/v1/recepciones/preguntas") : null;
   const conPregunta = new Set(rPreguntas?.ok ? rPreguntas.datos.preguntas.map((p) => p.orden_id) : []);
@@ -88,6 +91,8 @@ export default async function Ordenes() {
           </div>
         )}
       </div>
+      {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
+      {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
       {r.datos.length === 0 && (
         <EstadoVacio
           titulo="Todavía no tienes órdenes de compra"
