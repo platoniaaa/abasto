@@ -447,3 +447,57 @@ def test_los_archivos_de_una_carpeta_se_leen_recien_al_guardarlos(tmp_path: Any,
     import hashlib  # noqa: PLC0415
 
     assert recibido.huella == hashlib.sha256(recibido.leer()).hexdigest()
+
+
+class _ExportacionLenta:
+    """Responde después de `espera` s y anota cuántas descargas corrían a la vez."""
+
+    def __init__(self, espera: float = 0.05) -> None:
+        self.espera = espera
+        self.a_la_vez = 0
+        self.maximo = 0
+
+    async def pedir(self, metodo: str, url: str, **_kwargs: Any) -> Any:
+        from abasto_api.conectores.http import Respuesta  # noqa: PLC0415
+
+        self.a_la_vez += 1
+        self.maximo = max(self.maximo, self.a_la_vez)
+        try:
+            await asyncio.sleep(self.espera)
+        finally:
+            self.a_la_vez -= 1
+        return Respuesta(200, b"codigo;stock\nP-1;3\n")
+
+
+def test_las_descargas_por_url_van_de_a_una_en_todo_el_proceso() -> None:
+    """Cuarta vuelta (T1): cada /probar tenía su tope de 40 MB, y 8 llamadas a la vez retenían 320 MB."""
+    http = _ExportacionLenta()
+    fuentes = [{"tipo": "ventas", "url": f"https://exportaciones.cliente.cl/v{n}.csv"} for n in range(2)]
+
+    async def varias() -> list[Any]:
+        return await asyncio.gather(*(ConectorArchivo(http, uuid4(), fuentes).archivos() for _ in range(6)))
+
+    resultados = correr(varias())
+    assert http.maximo == 1
+    assert all(len(r) == 2 for r in resultados)
+
+
+def test_una_descarga_por_url_queda_en_disco_y_no_en_memoria() -> None:
+    (recibido,) = correr(
+        ConectorArchivo(_ExportacionLenta(0), uuid4(), [{"tipo": "ventas", "url": "https://x.cliente.cl/v.csv"}]).archivos()
+    )
+    assert recibido.contenido == b"" and recibido.ruta is not None
+    assert recibido.leer() == b"codigo;stock\nP-1;3\n" and recibido.tamano == len(recibido.leer())
+    carpeta = recibido.ruta.parent
+    del recibido
+    assert not carpeta.exists()  # la carpeta temporal se borra cuando nadie usa el archivo
+
+
+def test_una_descarga_que_gotea_se_corta_por_plazo_total(monkeypatch: pytest.MonkeyPatch) -> None:
+    from abasto_api.conectores import archivo  # noqa: PLC0415
+
+    monkeypatch.setattr(archivo, "PLAZO_DESCARGA_SEGUNDOS", 0.2)
+    conector = ConectorArchivo(_ExportacionLenta(5), uuid4(), [{"tipo": "ventas", "url": "https://x.cliente.cl/v.csv"}])
+    with pytest.raises(ErrorConector, match="tardó más") as error:
+        correr(conector.archivos())
+    assert error.value.transitorio

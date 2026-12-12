@@ -12,10 +12,13 @@ Cada archivo se toma una sola vez, por su huella SHA-256 (RF-DAT-201.CA2); la le
 los de la carga de Excel (`conectores.normalizar.cargar_archivo`).
 """
 
+import asyncio
 import fnmatch
 import hashlib
 import os
-from dataclasses import dataclass
+import tempfile
+import weakref
+from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 from typing import Any, Final
@@ -30,8 +33,22 @@ VARIABLE_CARPETA: Final = "ABASTO_CONECTORES_CARPETA"
 TIPOS_DE_ARCHIVO: Final = ("proveedores", "productos", "stock", "ventas")
 MAX_ARCHIVOS_POR_FUENTE: Final = 50
 URLS_MAX_BYTES: Final = 2 * RESPUESTA_MAX_BYTES
-"""Tope de lo que traen juntas las fuentes por URL de un conector (tercera vuelta, 12-12-2026): se piden todas antes de guardar
-ninguna, así que quedan juntas en memoria. 20 fuentes de 20 MB eran 400 MB y botaban la API."""
+"""Tope de lo que traen juntas las fuentes por URL de un conector (tercera vuelta, 12-12-2026). Desde la cuarta vuelta cada
+descarga va a un temporal en disco apenas llega, así que el tope ya no cuida la memoria sino el disco y el tiempo."""
+PLAZO_DESCARGA_SEGUNDOS: Final = 120.0
+"""Plazo total de una descarga, con sus reintentos: la espera de httpx es por lectura, y un servidor que gotea un byte cada
+25 s retenía la descarga (y su memoria) sin fin (cuarta vuelta, T1)."""
+
+_turnos: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
+
+
+def _turno_de_descarga() -> asyncio.Semaphore:
+    """Una descarga por URL a la vez en todo el proceso (cuarta vuelta, T1): cada `/probar` tenía su propio tope de 40 MB, y 8
+    llamadas a la vez retenían 320 MB. Un semáforo por bucle, como en `compras.hilos` (las pruebas abren uno por prueba)."""
+    turno = _turnos.get(asyncio.get_running_loop())
+    if turno is None:
+        turno = _turnos[asyncio.get_running_loop()] = asyncio.Semaphore(1)
+    return turno
 
 
 @dataclass(frozen=True)
@@ -43,6 +60,12 @@ class ArchivoRecibido:
     nombre: str
     contenido: bytes = b""
     ruta: Path | None = None
+    carpeta: object = field(default=None, compare=False, repr=False)
+    """La carpeta temporal de una descarga: mientras el archivo exista, la carpeta no se borra."""
+
+    @property
+    def tamano(self) -> int:
+        return len(self.contenido) if self.ruta is None else self.ruta.stat().st_size
 
     def leer(self) -> bytes:
         return self.contenido if self.ruta is None else self.ruta.read_bytes()
@@ -108,7 +131,7 @@ class ConectorArchivo:
         for fuente in self._fuentes:
             if "url" in fuente:
                 recibido = await self._de_url(fuente)
-                traido += len(recibido.contenido)
+                traido += recibido.tamano
                 if traido > URLS_MAX_BYTES:
                     raise ErrorConector(
                         f"Las exportaciones de las URLs suman más de {URLS_MAX_BYTES // (1024 * 1024)} MB juntas. Deja menos "
@@ -125,11 +148,24 @@ class ConectorArchivo:
         async def llamada() -> Any:
             return await self._http.pedir("GET", fuente["url"], encabezados=encabezados)
 
-        respuesta = await con_reintentos(llamada, dormir=self._dormir)
         nombre = fuente["url"].rsplit("/", 1)[-1].split("?", 1)[0] or "exportacion.csv"
         if lector.extension(nombre) not in lector.EXTENSIONES:
             nombre += ".csv"
-        return ArchivoRecibido(fuente["tipo"], nombre[:255], respuesta.cuerpo)
+        carpeta = tempfile.TemporaryDirectory(prefix="abasto-descarga-", ignore_cleanup_errors=True)
+        ruta = Path(carpeta.name) / "archivo"
+        async with _turno_de_descarga():
+            try:
+                async with asyncio.timeout(PLAZO_DESCARGA_SEGUNDOS):
+                    respuesta = await con_reintentos(llamada, dormir=self._dormir)
+            except TimeoutError:
+                carpeta.cleanup()
+                raise ErrorConector(
+                    f"La exportación de {fuente['url'][:120]} tardó más de {int(PLAZO_DESCARGA_SEGUNDOS)} s en llegar.",
+                    transitorio=True,
+                ) from None
+            ruta.write_bytes(respuesta.cuerpo)  # a disco apenas llega: la memoria se suelta antes de soltar el turno
+            del respuesta
+        return ArchivoRecibido(fuente["tipo"], nombre[:255], ruta=ruta, carpeta=carpeta)
 
     def _de_carpeta(self, fuente: dict[str, str]) -> list[ArchivoRecibido]:
         carpeta = (self._base / fuente["carpeta"]).resolve()
