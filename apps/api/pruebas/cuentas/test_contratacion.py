@@ -1,11 +1,11 @@
 """Contratación directa (decisión del fundador del 18-11-2026; 01 RF-PLAT-073.CA4).
 
-Premium y Corporativo piden fecha de puesta en marcha y siguen la integración; «1 sucursal» (que la web no ofrece, pero la API
-admite) queda activa al confirmar con la transferencia por confirmar. Cada cambio manda un correo al fundador y al cliente. En
+Premium y Corporativo piden fecha de puesta en marcha y siguen la integración; «1 sucursal» ya no se contrata desde la API
+(revisión 12-12-2026 #29). Cada cambio manda un correo al fundador y a los Administradores del cliente. En
 el panel: confirmar la transferencia, suspender y reactivar, bajar de plan y cambiar condiciones, todo auditado.
 """
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -46,48 +46,15 @@ def _plan(cuentas: Any, empresa: Any) -> str:
 
 
 @pytest.mark.bd
-def test_una_sucursal_queda_activa_y_el_fundador_confirma_la_transferencia(cuentas: Any) -> None:
-    fundador = cuentas.persona("fundador.contrata@abasto.test", "Fundador", super_admin=True)
+def test_una_sucursal_ya_no_se_activa_sola(cuentas: Any) -> None:
+    """Revisión 12-12-2026 #29: «1 sucursal» nacía activa sin pago ni fundador y daba los límites de un plan pagado."""
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
     a = cuentas.empresa(ana, "Ferretería Uno", plan=None)
-    # Con la prueba vencida también se contrata.
-    cuentas.cambiar_plan(a, "prueba", vence_en=(datetime.now(UTC) - timedelta(days=1)).isoformat())
+    cuentas.cambiar_plan(a, "gratis")
     r = _contratar(cuentas, cuentas.cabeceras(ana, a), "una_sucursal", "anual")
-    assert r.status_code == 201, r.text
-    hecha = r.json()
-    assert (hecha["estado"], hecha["periodicidad"], hecha["condiciones"]["mensual_uf"]) == ("activo", "anual", 2)
-    assert _plan(cuentas, a) == "una_sucursal"
-    plan = cuentas.cliente.get("/api/v1/plan", headers=cuentas.cabeceras(ana, a, con_clave=False)).json()
-    assert plan["prueba_vencida"] is False and plan["transferencia_pendiente"]["id"] == hecha["id"]
-    destinos = {c["destinatario"] for c in cuentas.correos() if c["tipo"] == "contratacion"}
-    assert {"ana@abasto.test", "fundador.contrata@abasto.test"} <= destinos
-
-    # Otra contratación mientras hay una en curso no pasa.
-    assert _contratar(cuentas, cuentas.cabeceras(ana, a), "pago", fecha_puesta_en_marcha=MANANA).status_code in (409, 422)
-
-    # El plazo vence: el panel lo avisa.
-    cuentas.ejecutar(
-        "UPDATE abasto.solicitud_plan_pago SET transferencia_confirmar_antes_de = now() - interval '1 hour' WHERE id = %(i)s",
-        i=hecha["id"],
-    )
-    cab_f = cuentas.cabeceras(fundador)
-    avisos = cuentas.cliente.get("/api/v1/plataforma/avisos_contratacion", headers=cab_f).json()
-    assert avisos["transferencias_atrasadas"] >= 1
-    lista = cuentas.cliente.get("/api/v1/plataforma/solicitudes_plan_pago", headers=cab_f).json()
-    assert next(s for s in lista if s["id"] == hecha["id"])["transferencia_atrasada"] is True
-
-    ruta = f"/api/v1/plataforma/solicitudes_plan_pago/{hecha['id']}/confirmar_transferencia"
-    r = cuentas.cliente.post(ruta, headers={**cab_f, **_rev(cuentas, "solicitud_plan_pago", hecha["id"])})
-    assert r.status_code == 204, r.text
-    assert cuentas.valor(
-        "SELECT transferencia_confirmada_en IS NOT NULL FROM abasto.solicitud_plan_pago WHERE id = %(i)s", i=hecha["id"]
-    )
-    otra = cuentas.cliente.post(
-        ruta, headers={**cuentas.cabeceras(fundador), **_rev(cuentas, "solicitud_plan_pago", hecha["id"])}
-    )
-    assert otra.status_code == 409
-    # Solo el fundador confirma.
-    assert cuentas.cliente.post(ruta, headers=cuentas.cabeceras(ana, a)).status_code == 403
+    assert r.status_code == 422, r.text
+    assert _plan(cuentas, a) == "gratis"
+    assert not [c for c in cuentas.correos() if c["tipo"] == "contratacion"]
 
 
 @pytest.mark.bd
@@ -722,11 +689,11 @@ def test_el_monto_corregido_va_por_la_cola_a_los_administradores(cuentas: Any, m
 
 
 @pytest.mark.bd
-def test_contratar_directo_no_manda_los_datos_del_banco_al_contacto(cuentas: Any) -> None:
+def test_contratar_no_le_escribe_al_correo_de_contacto_que_pone_el_cliente(cuentas: Any) -> None:
+    """Revisión 12-12-2026 #30: el aviso de contratar va a los Administradores, no a una dirección escrita en el formulario."""
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
     a = cuentas.empresa(ana, "Ferretería Uno", plan=None)
-    _cargar_transferencia(cuentas)
-    r = _contratar(cuentas, cuentas.cabeceras(ana, a), "una_sucursal", contacto_correo="otra@abasto.test")
+    r = _contratar(cuentas, cuentas.cabeceras(ana, a), "pago", contacto_correo="victima@otro.test")
     assert r.status_code == 201, r.text
-    (m,) = [m for m in _contratacion_desde(cuentas, 0) if m.destinatario == "otra@abasto.test"]
-    assert "000123" not in m.texto and "Plan y soporte" in m.texto
+    destinos = {c["destinatario"] for c in cuentas.correos() if c["tipo"] == "contratacion"}
+    assert "victima@otro.test" not in destinos and "ana@abasto.test" in destinos

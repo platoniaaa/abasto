@@ -16,6 +16,7 @@ from sqlalchemy import text
 from abasto_api.auditoria.acciones import Accion as AccionAuditoria
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
+from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -62,6 +63,10 @@ class Contratar(ModeloEntrada):
     notas_cliente: Annotated[str, Field(max_length=1000)] | None = None
 
 
+_PEDIR_PLAN = [*dependencias_de_empresa(Accion.SOLICITUD_PLAN_GESTIONAR), Depends(exigir_tasa("tasa_solicitudes_plan_por_dia"))]
+"""Pedir o contratar un plan cuenta en `tasa_solicitudes_plan_por_dia` (06 RF-SEG-017). Los correos de contratar y retirar van a
+los Administradores de la empresa, no al correo de contacto que se escribe en el formulario: si no, cualquiera mandaba correos
+con la marca de Abasto a una dirección ajena, una y otra vez (revisión 12-12-2026 #30)."""
 NOMBRE_PLAN = {"una_sucursal": "1 sucursal", "pago": "Premium", "corporativo": "Corporativo"}
 
 
@@ -160,7 +165,7 @@ async def listar_solicitudes(solicitud: Request) -> list[dict[str, Any]]:
         return await de_la_empresa.mis_solicitudes(sesion)
 
 
-@enrutador.post("/solicitudes_plan_pago", status_code=201, dependencies=dependencias_de_empresa(Accion.SOLICITUD_PLAN_GESTIONAR))
+@enrutador.post("/solicitudes_plan_pago", status_code=201, dependencies=_PEDIR_PLAN)
 async def pedir_pago(
     solicitud: Request, cuerpo: NuevaSolicitud, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, Any]:
@@ -179,9 +184,7 @@ async def pedir_pago(
     return {"solicitud": {"id": nueva, "estado": "solicitada"}, "enlace_agenda": enlace}
 
 
-@enrutador.post(
-    "/solicitudes_plan_pago/contratar", status_code=201, dependencies=dependencias_de_empresa(Accion.SOLICITUD_PLAN_GESTIONAR)
-)
+@enrutador.post("/solicitudes_plan_pago/contratar", status_code=201, dependencies=_PEDIR_PLAN)
 async def contratar(solicitud: Request, cuerpo: Contratar, _clave: Annotated[ClaveRegistrada, Depends(_idem)]) -> dict[str, Any]:
     """01 RF-PLAT-073.CA4. Responde con los datos de transferencia («1 sucursal») o el enlace de agenda («Multisucursal»)."""
     identidad = _identidad(solicitud)
@@ -235,7 +238,6 @@ async def contratar(solicitud: Request, cuerpo: Contratar, _clave: Annotated[Cla
             al_fundador=titulos[0],
             al_cliente=titulos[1],
             detalle=detalle,
-            correo_cliente=str(cuerpo.contacto_correo),
             entidad_id=hecha["id"],
         )
     return hecha
@@ -263,7 +265,6 @@ async def retirar(
             al_fundador="El cliente retiró su solicitud",
             al_cliente="Retiraste tu solicitud de plan",
             detalle=f"Plan {NOMBRE_PLAN.get(str(fila['plan_codigo']), fila['plan_codigo'])}.",
-            correo_cliente=str(fila["contacto_correo"]),
             entidad_id=solicitud_id,
         )
     await correos_reunion.avisar(solicitud, fila["reunion_cancelada_id"], "cancelada")

@@ -97,21 +97,27 @@ def _clave(solicitud: Request) -> bytes:
     return enlace_proveedor.clave_de(solicitud.app.state.config.clave_enlaces_proveedor)
 
 
-async def _limitar(solicitud: Request, token: str) -> None:
-    """Cuenta la petición por IP y por token (huella SHA-256, el token no queda en memoria) o responde 429. Los topes son
-    claves `tasa_*` de `configuracion_plataforma`: el fundador los cambia sin código."""
+async def _limitar(solicitud: Request, token: str | None) -> None:
+    """Cuenta la petición por IP y, si viene, por token (huella SHA-256, el token no queda en memoria) o responde 429. Los
+    topes son claves `tasa_*` de `configuracion_plataforma`: el fundador los cambia sin código."""
     claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
     limitador = solicitud.app.state.limitador
-    limitador.consumir(claves.limite(CLAVE_TASA_POR_IP), ip_del_cliente(solicitud))
-    limitador.consumir(claves.limite(CLAVE_TASA_POR_TOKEN), hashlib.sha256(token.encode()).hexdigest())
+    if token is None:
+        limitador.consumir(claves.limite(CLAVE_TASA_POR_IP), ip_del_cliente(solicitud))
+    else:
+        limitador.consumir(claves.limite(CLAVE_TASA_POR_TOKEN), hashlib.sha256(token.encode()).hexdigest())
 
 
 async def _enlace(solicitud: Request, token: str) -> Enlace:
-    await _limitar(solicitud, token)
+    """Primero el tope por IP; el tope por token se cuenta solo con la firma ya verificada: un token inventado no deja un
+    contador propio en memoria (revisión 12-12-2026 #18)."""
+    await _limitar(solicitud, None)
     try:
-        return enlace_proveedor.verificar(_clave(solicitud), token)
+        enlace = enlace_proveedor.verificar(_clave(solicitud), token)
     except EnlaceInvalido:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=proveedor_confirma.TEXTO_ENLACE_NO_SIRVE) from None
+    await _limitar(solicitud, token)
+    return enlace
 
 
 def _contexto(enlace: Enlace) -> ContextoC7:

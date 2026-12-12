@@ -20,6 +20,7 @@ from abasto_api.planes import (
     FILA_PLAN_ASIGNADO,
     PLAN_DE_INTEGRACION,
     PLANES_CON_INTEGRACION,
+    PLANES_OFRECIDOS,
     activar_plan_pago,
     es_plan_sin_pago,
     plan_efectivo,
@@ -158,6 +159,10 @@ async def contratar(
     los portales B2B se coordina en la puesta en marcha (TODO(definitiva): la carga real en portales).
     TODO(definitiva): precio en pesos con la UF del día al facturar; hoy `precio_acordado_clp` queda nulo y manda la UF.
     """
+    if plan_codigo not in PLANES_OFRECIDOS:
+        # Revisión 12-12-2026 #29: «1 sucursal» se activaba sola, sin pago ni fundador, y daba los límites de un plan pagado.
+        # Hasta que el fundador lo vuelva a ofrecer (y defina cómo se activa), la API solo contrata lo que la web ofrece.
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Ese plan no se puede contratar desde Abasto. Escríbenos y lo vemos.")
     await _abierta_o_error(sesion)
     condiciones = await precios.vigentes(sesion)
     # Sin precio fijado (Corporativo «a conversar»), la copia queda con `mensual_uf` nulo.

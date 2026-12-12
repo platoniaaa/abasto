@@ -50,6 +50,10 @@ from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
 enrutador = APIRouter(tags=["compras"])
 
 TEXTO_RECALCULA = "Recalcula para ver el detalle completo."
+_CARGAR = [*dependencias_de_empresa(Accion.PRODUCTOS_EDITAR), Depends(exigir_tasa("tasa_cargas_por_hora"))]
+_RECALCULAR = [*dependencias_de_empresa(Accion.PRODUCTOS_EDITAR), Depends(exigir_tasa("tasa_recalculo_por_hora"))]
+"""Las cargas en un paso y el cálculo a pedido cuentan en su límite de 06 RF-SEG-017 (revisión 12-12-2026 #1 y #16): diez
+`POST /calculos` seguidos tomaban las 10 conexiones del pool de toda la API."""
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -480,20 +484,22 @@ async def descargar_plantilla(tipo: Literal["productos", "proveedores", "ventas"
 
 
 @enrutador.post(
-    "/cargas/proveedores", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PROVEEDORES_EDITAR)
+    "/cargas/proveedores",
+    response_model=CargaSalida,
+    dependencies=[*dependencias_de_empresa(Accion.PROVEEDORES_EDITAR), Depends(exigir_tasa("tasa_cargas_por_hora"))],
 )
 async def cargar_proveedores(solicitud: Request) -> CargaSalida:
     """Sube la planilla de proveedores; el cuerpo es el .xlsx."""
     return await _cargar(solicitud, "proveedores")
 
 
-@enrutador.post("/cargas/productos", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+@enrutador.post("/cargas/productos", response_model=CargaSalida, dependencies=_CARGAR)
 async def cargar_productos(solicitud: Request) -> CargaSalida:
     """Sube la planilla de productos; el cuerpo es el .xlsx."""
     return await _cargar(solicitud, "productos")
 
 
-@enrutador.post("/cargas/ventas", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+@enrutador.post("/cargas/ventas", response_model=CargaSalida, dependencies=_CARGAR)
 async def cargar_ventas(solicitud: Request, reemplazar: Literal["periodo", "pares"] | None = None) -> CargaSalida:
     """Sube la planilla de ventas; reemplaza el período que trae.
 
@@ -505,7 +511,7 @@ async def cargar_ventas(solicitud: Request, reemplazar: Literal["periodo", "pare
     return await _cargar(solicitud, "ventas", politica)
 
 
-@enrutador.post("/cargas/stock", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+@enrutador.post("/cargas/stock", response_model=CargaSalida, dependencies=_CARGAR)
 async def cargar_stock(solicitud: Request) -> CargaSalida:
     """Sube la planilla de stock."""
     return await _cargar(solicitud, "stock")
@@ -518,7 +524,7 @@ async def resumen(solicitud: Request) -> ResumenDatos:
         return ResumenDatos(**await servicio.resumen_de_datos(sesion))
 
 
-@enrutador.post("/calculos", response_model=CalculoSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+@enrutador.post("/calculos", response_model=CalculoSalida, dependencies=_RECALCULAR)
 async def calcular(solicitud: Request, cuerpo: CalculoEntrada) -> CalculoSalida:
     """Calcula con lo cargado; la corrida nueva pasa a ser la vigente."""
     parametros = Parametros(cuerpo.nivel_servicio, cuerpo.dias_recientes, cuerpo.dias_cobertura)

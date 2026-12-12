@@ -12,10 +12,11 @@ from datetime import date
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.compras import cargas_previas, ejemplo
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.esquemas.base import ModeloEntrada
@@ -24,6 +25,9 @@ from abasto_api.permisos import Accion, verificar_permiso
 enrutador = APIRouter(tags=["cargas"])
 
 _EDITAR = dependencias_de_empresa(Accion.PRODUCTOS_EDITAR)
+_CREAR = [*_EDITAR, Depends(exigir_tasa("tasa_cargas_por_hora"))]
+"""Crear una carga cuenta en `tasa_cargas_por_hora` (06 RF-SEG-017; revisión 12-12-2026 #1): sin tope, una cuenta Gratis llenaba
+la base de Supabase Free con cargas sin confirmar."""
 
 
 class CargaNueva(ModeloEntrada):
@@ -71,7 +75,7 @@ def _cuerpo(opciones: OpcionesCarga | None) -> dict[str, Any]:
     return (opciones or OpcionesCarga()).model_dump(mode="json")
 
 
-@enrutador.post("/cargas/previas", status_code=201, dependencies=_EDITAR)
+@enrutador.post("/cargas/previas", status_code=201, dependencies=_CREAR)
 async def crear(solicitud: Request, cuerpo: CargaNueva) -> dict[str, Any]:
     """Declara el archivo que se va a subir; responde el id y en cuántas partes mandarlo."""
     identidad = _identidad(solicitud)

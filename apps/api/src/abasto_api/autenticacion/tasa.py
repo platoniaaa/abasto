@@ -202,13 +202,12 @@ def exigir_tasa(clave: str) -> Callable[[Request], Awaitable[None]]:
         raise ValueError(f"La clave {clave!r} no es un límite de tasa de la API")
 
     async def dependencia(solicitud: Request) -> None:
-        resuelto = solicitud.state.contexto_solicitud
         sujeto_de = SUJETO_POR_CLAVE[clave]
         if sujeto_de == "usuario":
-            sujeto = str(resuelto.usuario_id)
+            sujeto = str(solicitud.state.contexto_solicitud.usuario_id)
         elif sujeto_de == "empresa":
-            sujeto = str(resuelto.contexto.empresa_id)
-        else:
+            sujeto = str(solicitud.state.contexto_solicitud.contexto.empresa_id)
+        else:  # por origen sirve también en rutas públicas, sin sesión
             sujeto = ip_del_cliente(solicitud)
         claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
         solicitud.app.state.limitador.consumir(claves.limite(clave), sujeto)

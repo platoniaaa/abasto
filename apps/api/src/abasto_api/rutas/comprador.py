@@ -13,10 +13,11 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.compras import comprador, proveedor_confirma, rebotes_oc, seguimiento
 from abasto_api.compras import proveedores as fichas_proveedor
 from abasto_api.controles import dependencias_de_empresa
@@ -257,7 +258,11 @@ async def bandeja(solicitud: Request) -> Bandeja:
     )
 
 
-@enrutador.post("/abastin/revision", response_model=RevisionSalida, dependencies=_EDITAR)
+@enrutador.post(
+    "/abastin/revision",
+    response_model=RevisionSalida,
+    dependencies=[*_EDITAR, Depends(exigir_tasa("tasa_recalculo_por_hora"))],  # corre el cálculo: mismo límite que /calculos
+)
 async def revisar_ahora(solicitud: Request) -> RevisionSalida:
     """«Revisar ahora»: la misma revisión del trabajador, con los datos vigentes (05 RF-ABA-140.CA4)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:

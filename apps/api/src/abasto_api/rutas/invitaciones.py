@@ -22,7 +22,7 @@ from abasto_api.autenticacion.contexto import (
     registrar_ruta_publica_con_token,
 )
 from abasto_api.autenticacion.reautenticacion import segunda_clave_obligatoria
-from abasto_api.autenticacion.tasa import LimitadorTasa
+from abasto_api.autenticacion.tasa import LimitadorTasa, exigir_tasa
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa
 from abasto_api.claves import ClavesSolicitud
 from abasto_api.controles import dependencias_de_empresa
@@ -151,7 +151,12 @@ async def crear(
     return _con_etag(salida, f"/api/v1/invitaciones/{nueva}")
 
 
-@enrutador.post("/consultar", response_model=InvitacionPublica)
+@enrutador.post(
+    "/consultar",
+    response_model=InvitacionPublica,
+    # Pública: el tope por IP de los enlaces públicos se cuenta antes de abrir la sesión (revisión 12-12-2026 #37).
+    dependencies=[Depends(exigir_tasa("tasa_enlace_proveedor_por_minuto"))],
+)
 async def consultar(solicitud: Request, datos: TokenInvitacion) -> InvitacionPublica:
     """Los datos de la página de la invitación, para quien aún no tiene cuenta. Solo `POST`: el token no va en la URL (T12-1)."""
     anonimo = ContextoC7(

@@ -67,6 +67,13 @@ def _wamid_repetido(wamid: str, ahora: float) -> bool:
     return False
 
 
+def _olvidar_wamid(wamid: str) -> None:
+    """Si procesar el mensaje falló por algo que no es del mensaje (base caída, sin conexiones), el reintento de Meta debe
+    volver a procesarlo: si no, el «dale» se pierde sin rastro (revisión 12-12-2026 #47)."""
+    if wamid:
+        _wamid_vistos.pop(personas.hash_de(f"wamid:{wamid}"), None)
+
+
 def _variable(nombre: str) -> str:
     return os.environ.get(nombre, "").strip()
 
@@ -151,7 +158,13 @@ async def procesar_whatsapp(
             continue
         palabra, referencia = entrante.desde_payload(m.payload)
         respuesta = entrante.Respuesta("whatsapp", numero, m.texto, referencia, palabra, m.id)
-        aplicados += await entrante.procesar(solicitud, respuesta, correo) in _APLICADOS_WHATSAPP
+        try:
+            aplicados += await entrante.procesar(solicitud, respuesta, correo) in _APLICADOS_WHATSAPP
+        except ErrorAbasto:
+            raise  # un error del propio mensaje: repetirlo daría lo mismo
+        except Exception:
+            _olvidar_wamid(m.id)
+            raise
     if mensajes:
         obtener_registrador("api").info(f"webhook de WhatsApp: {len(mensajes)} recibidos, {aplicados} aplicados")
     return {"recibidos": len(mensajes), "aplicados": aplicados}
