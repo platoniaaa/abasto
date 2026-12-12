@@ -165,6 +165,33 @@ def test_seleccion_parcial_edicion_aprobacion_y_recepcion(cuentas: Any) -> None:
 
 
 @pytest.mark.bd
+@pytest.mark.criterio("RF-API-006.CA3", "RF-API-006.CA4")
+def test_dos_recepciones_con_la_misma_revision_sobre_una_oc_parcial_la_segunda_recibe_412(cuentas: Any) -> None:
+    """La OC ya está en `recepcion_parcial` y sigue parcial: la recepción igual sube su revisión. Así, quien anota la misma
+    entrega con la pantalla vieja (otra persona, otra clave de idempotencia) recibe 412 y no la cuenta dos veces."""
+    _empresa_id, cab = _empresa(cuentas, "Recepción doble", "recepcion.doble@abasto.test")
+    (orden_id,) = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [_sugerencias(cuentas, cab)["A1"]["id"]]}).json()["ordenes"]
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/aprobar").status_code == 204
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/marcar_enviada").status_code == 204
+    linea = _orden(cuentas, cab, orden_id)["detalle"][0]["id"]
+    recepcion = {
+        "orden_compra_id": orden_id,
+        "fecha_recepcion": HOY.isoformat(),
+        "lineas": [{"linea_id": linea, "cantidad": "10"}],
+    }
+    assert _post(cuentas, cab, "recepciones", recepcion).json()["estado"] == "recepcion_parcial"
+
+    vista = cuentas.valor("SELECT revision FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id)
+    dos_pantallas = [{**cab, "Idempotency-Key": str(uuid4()), "If-Match": f'"{vista}"'} for _ in range(2)]
+    primera = cuentas.cliente.post("/api/v1/recepciones", json=recepcion, headers=dos_pantallas[0])
+    assert (primera.status_code, primera.json()["estado"]) == (201, "recepcion_parcial")
+    segunda = cuentas.cliente.post("/api/v1/recepciones", json=recepcion, headers=dos_pantallas[1])
+    assert segunda.status_code == 412 and "REVISION_DESACTUALIZADA" in segunda.text, segunda.text
+    detalle = _orden(cuentas, cab, orden_id)["detalle"][0]
+    assert (detalle["cantidad_recibida"], detalle["saldo"]) == (20, 28)  # 48 pedidas: la misma entrega se cuenta una vez
+
+
+@pytest.mark.bd
 def test_cerrar_con_faltante_saca_el_saldo_del_transito(cuentas: Any) -> None:
     _empresa_id, cab = _empresa(cuentas, "Faltante", "faltante@abasto.test")
     orden_id = _post(cuentas, cab, "ordenes").json()["ordenes"][0]

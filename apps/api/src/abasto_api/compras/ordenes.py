@@ -466,6 +466,10 @@ async def registrar_recepcion(
         await sesion.execute(
             text(f"UPDATE abasto.orden_compra SET estado = :e{extra} WHERE id = :o"), {"e": estado, "o": orden_id}
         )
+    else:
+        # 07 RF-API-006.CA4: la recepción cambió las líneas aunque la OC siga parcial; tocar la cabecera sube su revisión y otra
+        # pantalla que anote la misma entrega con la revisión vieja recibe 412 en vez de contarla dos veces.
+        await sesion.execute(text("UPDATE abasto.orden_compra SET revision = revision WHERE id = :o"), {"o": orden_id})
     await registrar_auditoria(
         sesion,
         AccionAuditada.RECEPCION_REGISTRADA,
