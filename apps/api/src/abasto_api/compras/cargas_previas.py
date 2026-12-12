@@ -342,7 +342,10 @@ def _no_encontrada() -> ErrorAbasto:
 
 
 HORAS_CARGA_ABANDONADA: Final = 24
-"""Una carga que sigue `subiendo` o `rechazada` sin cambios por más que esto se da por abandonada: se borran sus partes."""
+"""Una carga `rechazada` sin cambios por más que esto se da por abandonada: se borran sus partes."""
+HORAS_SUBIDA_ABANDONADA: Final = 2
+"""Una carga que sigue `subiendo` después de esto se da por cortada (revisión 12-12-2026 #13): 100 MB en 2 horas son 14 KB/s.
+Con 24 horas, una subida que se cortó dejaba a la empresa sin espacio para reintentarla hasta el día siguiente."""
 DIAS_CARGA_LISTA: Final = 40
 """Una carga `lista` (por ejemplo, guardada para confirmarla el mes siguiente por el cupo del plan) se borra después de esto."""
 PENDIENTE_MAX_MB: Final = 100
@@ -353,7 +356,8 @@ _PURGAR_ABANDONADAS = text(
     """
     WITH viejas AS (
         SELECT id FROM abasto.carga_previa
-         WHERE (estado IN ('subiendo', 'rechazada') AND actualizado_en < now() - make_interval(hours => :horas))
+         WHERE (estado = 'subiendo' AND actualizado_en < now() - make_interval(hours => :horas_subida))
+            OR (estado = 'rechazada' AND actualizado_en < now() - make_interval(hours => :horas))
             OR (estado = 'lista' AND actualizado_en < now() - make_interval(days => :dias))
          FOR UPDATE SKIP LOCKED
     ), partes AS (
@@ -363,18 +367,31 @@ _PURGAR_ABANDONADAS = text(
     """
 )
 _PENDIENTE = text(
-    "SELECT coalesce(sum(tamano_bytes), 0) FROM abasto.carga_previa WHERE estado IN ('subiendo', 'analizando', 'lista', "
-    "'confirmando', 'rechazada')"
+    "SELECT coalesce(sum(tamano_bytes), 0) FROM abasto.carga_previa c WHERE estado IN ('subiendo', 'analizando', 'lista', "
+    "'confirmando') OR (estado = 'rechazada' AND EXISTS (SELECT 1 FROM abasto.carga_parte p WHERE p.carga_previa_id = c.id))"
 )
+"""Lo subido sin confirmar. Una `rechazada` sin partes (el archivo no se podía leer, `_rechazar`) ya no ocupa espacio."""
 TEXTO_PENDIENTE: Final = (
-    "Tienes otros archivos subidos sin confirmar que ya ocupan el espacio disponible. Confírmalos o descártalos en Datos y "
-    "vuelve a subir este."
+    "Tienes otros archivos subidos sin terminar que ya ocupan el espacio disponible. Termina o descarta esas cargas; si se "
+    "cortó una subida, en 2 horas se libera sola y puedes volver a subir este."
 )
+_CODIGOS_QUE_DEPENDEN_DE_LAS_OPCIONES: Final = frozenset({"HOJA_NO_ENCONTRADA"})
+
+
+async def _rechazar(sesion: AsyncSession, carga_id: UUID, error: lector.ArchivoInvalido, **otros: Any) -> None:
+    """Deja la carga `rechazada`. Si el archivo mismo no se puede leer (grande, con macros, roto), reintentarlo con otras
+    opciones no sirve: se borran sus partes para que no siga ocupando el espacio de la empresa (revisión 12-12-2026 #13)."""
+    if error.codigo not in _CODIGOS_QUE_DEPENDEN_DE_LAS_OPCIONES:
+        await sesion.execute(text("DELETE FROM abasto.carga_parte WHERE carga_previa_id = :c"), {"c": carga_id})
+    await _cambiar(sesion, carga_id, estado="rechazada", mensaje_error=str(error), progreso=100, **otros)
 
 
 async def purgar_abandonadas(sesion: AsyncSession) -> int:
     """Descarta las cargas abandonadas de la empresa (la RLS la acota) y borra sus partes; devuelve cuántas."""
-    filas = await sesion.execute(_PURGAR_ABANDONADAS, {"horas": HORAS_CARGA_ABANDONADA, "dias": DIAS_CARGA_LISTA})
+    filas = await sesion.execute(
+        _PURGAR_ABANDONADAS,
+        {"horas": HORAS_CARGA_ABANDONADA, "horas_subida": HORAS_SUBIDA_ABANDONADA, "dias": DIAS_CARGA_LISTA},
+    )
     return len(filas.all())
 
 
@@ -423,8 +440,13 @@ async def guardar_parte(sesion: AsyncSession, carga_id: UUID, numero: int, conte
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Este archivo ya se terminó de subir.")
     if not 0 <= numero < previa.partes_esperadas:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Esa parte no corresponde a este archivo.")
-    if not contenido or len(contenido) > PARTE_MAX_BYTES:
-        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Cada parte debe traer entre 1 byte y 1 MB.")
+    # Cada parte pesa exactamente lo que le toca del tamaño declarado (revisión 12-12-2026 #12): el tope de espacio de la
+    # empresa suma lo declarado, así que una carga de 10 bytes no puede guardar 100 partes de 1 MB.
+    esperado = previa.tamano_bytes - numero * PARTE_MAX_BYTES if numero == previa.partes_esperadas - 1 else PARTE_MAX_BYTES
+    if not contenido or len(contenido) != esperado:
+        raise ErrorAbasto(
+            CodigoError.VALIDACION, mensaje="Esa parte no calza con el tamaño del archivo. Recarga la página y súbelo de nuevo."
+        )
     await sesion.execute(
         text(
             "INSERT INTO abasto.carga_parte (carga_previa_id, numero, contenido) VALUES (:c, :n, :b) "
@@ -568,7 +590,7 @@ async def _analizar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dict
             await _codigos_existentes(sesion, tipo), hoy,
         )  # fmt: skip
     except lector.ArchivoInvalido as error:
-        await _cambiar(sesion, carga_id, estado="rechazada", mensaje_error=str(error), progreso=100, analisis=None)
+        await _rechazar(sesion, carga_id, error, analisis=None)
         return {"estado": "rechazada", "mensaje_error": str(error), "codigo": error.codigo}
     if not analisis.faltantes and analisis.lectura.filas and not analisis.lectura.errores:
         await _probar_guardado(sesion, tipo, analisis.lectura, quedarse=False)
@@ -617,7 +639,7 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
             await _codigos_existentes(sesion, tipo), hoy,
         )  # fmt: skip
     except lector.ArchivoInvalido as error:
-        await _cambiar(sesion, carga_id, estado="rechazada", mensaje_error=str(error), progreso=100)
+        await _rechazar(sesion, carga_id, error)
         return {"estado": "rechazada", "mensaje_error": str(error)}
     lectura = analisis.lectura
     modo: Modo | None = "periodo"

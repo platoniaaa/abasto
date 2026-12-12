@@ -55,3 +55,45 @@ def test_las_cargas_abandonadas_se_descartan_y_pierden_sus_partes(cuentas: Any) 
     assert _crear(cuentas, cab, 10).status_code == 201  # crear otra limpia las abandonadas de la empresa
     assert cuentas.valor("SELECT estado FROM abasto.carga_previa WHERE id = %(c)s", c=vieja) == "descartada"
     assert cuentas.valor("SELECT count(*) FROM abasto.carga_parte WHERE carga_previa_id = %(c)s", c=vieja) == 0
+
+
+@pytest.mark.bd
+def test_cada_parte_pesa_lo_que_le_toca_del_tamano_declarado(cuentas: Any) -> None:
+    """Revisión #12: el tope suma lo declarado, así que una carga de 10 bytes no puede guardar partes de 1 MB."""
+    persona = cuentas.persona("caro.espacio@abasto.test")
+    empresa = cuentas.empresa(persona, "Ferretería Partes")
+    cab = cuentas.cabeceras(persona, empresa)
+    carga = _crear(cuentas, cab, 10).json()["id"]
+    ruta = f"/api/v1/cargas/previas/{carga}/partes/0"
+    for contenido in (b"x" * 1_000_000, b"x" * 11, b"x" * 9):
+        r = cuentas.cliente.post(ruta, content=contenido, headers=cab)
+        assert (r.status_code, r.json()["error"]["codigo"]) == (422, "VALIDACION"), r.text
+    assert cuentas.cliente.post(ruta, content=b"x" * 10, headers=cab).status_code == 200
+    grande = _crear(cuentas, cab, cargas_previas.PARTE_MAX_BYTES + 5).json()["id"]
+    ruta = f"/api/v1/cargas/previas/{grande}/partes"
+    assert cuentas.cliente.post(f"{ruta}/0", content=b"x" * 5, headers=cab).status_code == 422
+    assert cuentas.cliente.post(f"{ruta}/1", content=b"x" * cargas_previas.PARTE_MAX_BYTES, headers=cab).status_code == 422
+    assert cuentas.cliente.post(f"{ruta}/1", content=b"x" * 5, headers=cab).status_code == 200
+
+
+@pytest.mark.bd
+def test_un_archivo_que_no_se_puede_leer_no_sigue_ocupando_espacio(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Revisión #13: un archivo rechazado (grande, roto) dejaba sus partes contando en el tope y el reintento daba 413."""
+    monkeypatch.setattr(cargas_previas, "PENDIENTE_MAX_MB", 1)
+    persona = cuentas.persona("dani.espacio@abasto.test")
+    empresa = cuentas.empresa(persona, "Ferretería Rechazo")
+    cab = cuentas.cabeceras(persona, empresa)
+    contenido = b"no soy un excel" * 40_000  # 600 KB: dos no caben en 1 MB
+    r = cuentas.cliente.post(
+        "/api/v1/cargas/previas", json={"tipo": "ventas", "nombre_archivo": "v.xlsx", "tamano_bytes": len(contenido)}, headers=cab
+    )
+    carga = r.json()["id"]
+    assert cuentas.cliente.post(f"/api/v1/cargas/previas/{carga}/partes/0", content=contenido, headers=cab).status_code == 200
+    rechazada = cuentas.cliente.post(f"/api/v1/cargas/previas/{carga}/analizar", json={}, headers=cab).json()
+    assert rechazada["estado"] == "rechazada"
+    assert cuentas.valor("SELECT count(*) FROM abasto.carga_parte WHERE carga_previa_id = %(c)s", c=carga) == 0
+    assert _crear(cuentas, cab, len(contenido)).status_code == 201
+    # Una subida a medias sí ocupa espacio, y se libera sola a las 2 horas.
+    r = _crear(cuentas, cab, len(contenido))
+    assert r.status_code == 413
+    assert "Datos" not in r.json()["error"]["mensaje"]
