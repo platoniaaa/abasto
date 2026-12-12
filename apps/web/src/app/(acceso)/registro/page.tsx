@@ -22,6 +22,7 @@ import {
   valorBorrador,
 } from "../../../lib/auth/registro";
 import { obtenerAuth } from "../../../lib/auth/servidor";
+import { dejarAviso, tomarAviso } from "../../../lib/aviso_pagina";
 import { valorPlanInteres } from "../../../lib/plan_interes";
 import { COOKIE_PLAN_INTERES, NOMBRE_PLAN, planElegido } from "../../../lib/planes";
 
@@ -45,7 +46,10 @@ async function crear(datos: FormData) {
   if (!respuesta.ok) {
     const cuerpo = (await respuesta.json().catch(() => null)) as { error?: { mensaje?: string; campos?: { mensaje: string }[] } } | null;
     const mensaje = cuerpo?.error?.campos?.[0]?.mensaje ?? cuerpo?.error?.mensaje ?? "No pudimos crear tu cuenta. Revisa los datos y prueba de nuevo.";
-    redirect(`/registro?error=${encodeURIComponent(mensaje)}${plan ? `&plan=${plan}` : ""}${invitado ? "&invitado=1" : ""}`);
+    // Tercera vuelta (#6): el mensaje va en la cookie del aviso, no en la dirección. Un enlace ajeno con `?error=` no muestra nada.
+    await dejarAviso("/registro", { error: mensaje });
+    const busqueda = new URLSearchParams({ ...(plan ? { plan } : {}), ...(invitado ? { invitado: "1" } : {}) }).toString();
+    redirect(`/registro${busqueda ? `?${busqueda}` : ""}`);
   }
   // Quien llegó desde "Hablemos" del plan Pago: crear-empresa se lo recuerda.
   // TODO(definitiva): registrar la solicitud de paso a Pago (entidad solicitud_plan_pago, 01) en vez de solo recordarla en el navegador.
@@ -57,10 +61,11 @@ async function crear(datos: FormData) {
   redirect("/verificar-correo");
 }
 
-type Busqueda = { error?: string; plan?: string; correo?: string; invitado?: string; corregir?: string };
+type Busqueda = { plan?: string; correo?: string; invitado?: string; corregir?: string };
 
 export default async function CrearCuenta({ searchParams }: { searchParams: Promise<Busqueda> }) {
-  const { error, plan: planUrl, correo: correoInvitacion, invitado, corregir } = await searchParams;
+  const { plan: planUrl, correo: correoInvitacion, invitado, corregir } = await searchParams;
+  const { error } = await tomarAviso("/registro");
   const plan = planElegido(planUrl);
   const deInvitacion = Boolean(correoInvitacion) || invitado === "1";
   // Lo escrito antes vuelve solo cuando hace falta: tras un error o al corregir el correo. Así, en un computador compartido, quien

@@ -114,10 +114,10 @@ describe("/registro no pierde lo escrito", () => {
     llamarAuth.mockResolvedValue(Response.json({ error: { mensaje: "La contraseña es muy corta." } }, { status: 400 }));
     const accion = accionDe(await CrearCuenta({ searchParams: Promise.resolve({ plan: "pago" }) }));
     await expect(accion(datos({ nombre: "Ana Pérez", correo: "Ana@Ejemplo.cl", clave: "secreta-123", terminos: "si", plan: "pago" }))).rejects.toThrow(
-      /REDIRECT:\/registro\?error=.*&plan=pago/,
+      /^REDIRECT:\/registro\?plan=pago$/, // el mensaje va en la cookie del aviso (tercera vuelta, #6)
     );
     expect(galletas.get("abasto_registro")).not.toContain("secreta-123");
-    const pagina = await html(await CrearCuenta({ searchParams: Promise.resolve({ error: "La contraseña es muy corta.", plan: "pago" }) }));
+    const pagina = await html(await CrearCuenta({ searchParams: Promise.resolve({ plan: "pago" }) }));
     expect(pagina).toContain('value="Ana Pérez"');
     expect(pagina).toContain('value="ana@ejemplo.cl"');
     expect(pagina).not.toContain("secreta-123");

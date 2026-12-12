@@ -137,7 +137,7 @@ describe("tercera vuelta · Google con la segunda clave", () => {
       const r = await entrarConGoogle(correo, true, "2000000000004");
       expect(new URL(r.headers.get("location") as string).pathname).toBe("/entrar/segunda-clave");
     } finally {
-      simulado?.restaurar();
+      (simulado as ReturnType<typeof simularGoogle> | null)?.restaurar();
       simulado = null;
       vi.unstubAllGlobals();
     }

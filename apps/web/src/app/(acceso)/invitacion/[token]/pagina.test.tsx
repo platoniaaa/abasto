@@ -11,7 +11,14 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT:${ruta}`);
   },
 }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ set: vi.fn(), delete: (n: string) => galletas.delete(n) }) }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({
+    get: (n: string) => (galletas.has(n) ? { value: galletas.get(n) } : undefined),
+    set: (n: string, v: string) => galletas.set(n, v),
+    delete: (n: string) => galletas.delete(n),
+  }),
+}));
 vi.mock("../../../../lib/auth/sesion", () => ({ sesionActual: () => sesionActual() }));
 vi.mock("../../../../lib/auth/servidor", () => ({ obtenerAuth: () => ({ config: { urlApi: "http://api.test" } }) }));
 vi.mock("../../../../lib/auth/manejador", () => ({ llamarAuth: async () => ({ ok: true }), copiarCookies: vi.fn() }));
@@ -25,8 +32,9 @@ import Invitacion, { maxDuration } from "./page";
 const ANA = { correo: "ana@ejemplo.cl", correoVerificado: true };
 const INVITACION = { correo: "Ana@ejemplo.cl", rol: "comprador", empresa_nombre: "Empresa Invitante", invitada_por_nombre: "Pedro Dueño", vence_en: "2026-12-30T00:00:00Z" };
 const consulta = vi.fn();
-const pagina = (busqueda: { error?: string } = {}) => Invitacion({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve(busqueda) });
-const html = async (busqueda = {}) => renderToStaticMarkup(await pagina(busqueda));
+const pagina = () => Invitacion({ params: Promise.resolve({ token: "tok" }) });
+const html = async () => renderToStaticMarkup(await pagina());
+const avisoDe = (ruta: string, error: string) => galletas.set("abasto_aviso", encodeURIComponent(JSON.stringify({ ruta, error })));
 
 afterEach(() => {
   vi.useRealTimers();
@@ -54,7 +62,8 @@ describe("/invitacion/[token]", () => {
 
   it("desde otra cuenta: mensaje neutro, sin datos de la invitación ni del error, y con las dos salidas", async () => {
     sesionActual.mockResolvedValue({ correo: "otra@ejemplo.cl", correoVerificado: true });
-    const t = await html({ error: "La invitación es para ana@ejemplo.cl" });
+    avisoDe("/invitacion/tok", "La invitación es para ana@ejemplo.cl");
+    const t = await html();
     sinDatosAjenos(t);
     expect(t).toContain("Esta invitación no es para esta cuenta");
     expect(t).toContain("Seguir con mi cuenta");
@@ -139,6 +148,24 @@ describe("/invitacion/[token]", () => {
     const accion = (buscar(await pagina())!.props as { action: () => Promise<void> }).action;
     llamarApi.mockResolvedValue({ ok: false, estado: 403, error: { codigo: "CORREO_NO_COINCIDE", mensaje: "La invitación es para ana@ejemplo.cl" } });
     await expect(accion()).rejects.toThrow(/^REDIRECT:\/invitacion\/tok$/);
+  });
+
+  it("tercera vuelta (#6): el error de unirse vuelve por la cookie del aviso y un ?error= de un enlace no se muestra", async () => {
+    const buscar = (n: ReactNode): ReactElement | undefined => {
+      for (const hijo of Children.toArray(n)) {
+        if (!isValidElement<{ children?: ReactNode }>(hijo)) continue;
+        if (hijo.type === "form") return hijo;
+        const dentro = buscar(hijo.props.children);
+        if (dentro) return dentro;
+      }
+      return undefined;
+    };
+    const accion = (buscar(await pagina())!.props as { action: () => Promise<void> }).action;
+    llamarApi.mockResolvedValue({ ok: false, estado: 409, error: { codigo: "INVITACION_NO_VIGENTE", mensaje: "Esta invitación ya no está vigente." } });
+    await expect(accion()).rejects.toThrow(/^REDIRECT:\/invitacion\/tok$/);
+    expect(await html()).toContain("Esta invitación ya no está vigente.");
+    avisoDe("/invitacion/otro", "Tu cuenta fue bloqueada, llama al 600");
+    expect(await html()).not.toContain("bloqueada");
   });
 
   it("seguir sin unirse olvida el enlace y sigue por la pantalla que le toca", async () => {

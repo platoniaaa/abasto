@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 
 import { CLAVES_AUTH } from "../../../lib/auth/claves_auth.generado";
 import { llamarAuth } from "../../../lib/auth/manejador";
+import { dejarAviso, tomarAviso } from "../../../lib/aviso_pagina";
 
 export const metadata: Metadata = { title: "Crea tu contraseña nueva" };
 
@@ -15,9 +16,13 @@ async function restablecer(datos: FormData) {
   const token = String(datos.get("token") ?? "");
   const clave = String(datos.get("clave") ?? "");
   const repetida = String(datos.get("repetida") ?? "");
-  const volver = (error: string) => redirect(`/restablecer?token=${encodeURIComponent(token)}&error=${encodeURIComponent(error)}`);
+  // Tercera vuelta (#6): el error va en la cookie del aviso; la dirección solo lleva el enlace.
+  const volver = async (error: string): Promise<never> => {
+    await dejarAviso("/restablecer", { error });
+    redirect(`/restablecer?token=${encodeURIComponent(token)}`);
+  };
   if (!token) redirect("/recuperar");
-  if (clave !== repetida) volver("Las dos contraseñas no coinciden.");
+  if (clave !== repetida) await volver("Las dos contraseñas no coinciden.");
   const cabeceras = new Headers(await headers());
   cabeceras.delete("cookie");
   const respuesta = await llamarAuth("/reset-password", { cuerpo: { newPassword: clave, token }, cabeceras });
@@ -25,14 +30,15 @@ async function restablecer(datos: FormData) {
     const cuerpo = (await respuesta.json().catch(() => null)) as { error?: { codigo?: string; mensaje?: string; campos?: { mensaje: string }[] } } | null;
     const codigo = cuerpo?.error?.codigo ?? "";
     if (/TOKEN/.test(codigo)) redirect("/recuperar?error=vencido");
-    volver(cuerpo?.error?.campos?.[0]?.mensaje ?? cuerpo?.error?.mensaje ?? "No pudimos cambiar tu contraseña. Prueba de nuevo.");
+    await volver(cuerpo?.error?.campos?.[0]?.mensaje ?? cuerpo?.error?.mensaje ?? "No pudimos cambiar tu contraseña. Prueba de nuevo.");
   }
   // Better Auth cierra las otras sesiones al restablecer (revokeSessionsOnPasswordReset).
   redirect("/entrar?restablecida=1");
 }
 
-export default async function Restablecer({ searchParams }: { searchParams: Promise<{ token?: string; error?: string }> }) {
-  const { token, error } = await searchParams;
+export default async function Restablecer({ searchParams }: { searchParams: Promise<{ token?: string }> }) {
+  const { token } = await searchParams;
+  const { error } = await tomarAviso("/restablecer");
   if (!token) {
     return (
       <div className="cuenta">
