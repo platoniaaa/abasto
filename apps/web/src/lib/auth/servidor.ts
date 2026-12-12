@@ -163,6 +163,18 @@ export function sinCodigo(
   return verificada ? null : { id: sesion.user.id, correo: sesion.user.email };
 }
 
+/**
+ * Cuarta vuelta (T34): la persona de cualquier sesión con la segunda clave activa, haya escrito o no el código. Con una sesión ya
+ * verificada el plugin no cuenta los códigos errados (solo cuenta los del ingreso), y un acierto marca la reautenticación que
+ * piden las acciones delicadas: sin esto, quien robara la cookie podía probar 3 códigos cada 10 s por IP sin límite real.
+ */
+export function conCodigoPropio(
+  sesion: { user: { id: string; email: string }; session: unknown } | null,
+): { id: string; correo: string } | null {
+  if (!sesion || !conSegundaClave(sesion.user)) return null;
+  return { id: sesion.user.id, correo: sesion.user.email };
+}
+
 function credencialesInvalidas(): APIError {
   return new APIError("UNAUTHORIZED", { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
 }
@@ -401,12 +413,15 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       before: createAuthMiddleware(async (ctx) => {
         const cuerpo = ctx.body as Cuerpo | undefined;
         if (RUTAS_QUE_PIDEN_EL_CODIGO.has(ctx.path) || RUTAS_CODIGO_SEGUNDA_CLAVE.has(ctx.path)) {
-          const pendiente = sinCodigo(await getSessionFromCtx(ctx));
+          const sesion = await getSessionFromCtx(ctx);
+          const pendiente = sinCodigo(sesion);
           if (pendiente && RUTAS_QUE_PIDEN_EL_CODIGO.has(ctx.path)) {
             throw new APIError("FORBIDDEN", { code: "SEGUNDO_FACTOR_REQUERIDO", message: "Primero escribe el código de tu segunda clave." });
           }
-          // Revisión #1: con una sesión ya abierta el plugin no aplica su bloqueo; aquí rige el de la cuenta (14.8).
-          if (pendiente && (await cuentaBloqueada(dependencias.pool, pendiente.id))) {
+          // Revisión #1 y cuarta vuelta (T34): con una sesión abierta, haya escrito o no el código, el plugin no aplica su bloqueo;
+          // aquí rige el de la cuenta (14.8). Bloqueada, un código no se compara (como la contraseña en la reautenticación).
+          const persona = RUTAS_CODIGO_SEGUNDA_CLAVE.has(ctx.path) ? conCodigoPropio(sesion) : pendiente;
+          if (persona && (await cuentaBloqueada(dependencias.pool, persona.id))) {
             throw new APIError("UNAUTHORIZED", { code: "INVALID_CODE", message: "Invalid code" });
           }
         }
@@ -500,10 +515,11 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
           throw ctx.redirect(`${config.urlWeb}${RUTA_CODIGO_AL_ENTRAR}`);
         }
         if (RUTAS_CODIGO_SEGUNDA_CLAVE.has(ctx.path) && esFalla(ctx.context.returned)) {
-          // Revisión #1: un código errado con una sesión abierta sin código suma al bloqueo de la cuenta (14.8).
+          // Revisión #1 y cuarta vuelta (T34): un código errado con cualquier sesión abierta suma al bloqueo de la cuenta (14.8).
+          // Sin sesión (el desafío del ingreso) los cuenta el plugin.
           const devuelto = ctx.context.returned as APIError;
-          const pendiente = devuelto.statusCode === 401 || devuelto.statusCode === 400 ? sinCodigo(await getSessionFromCtx(ctx)) : null;
-          if (pendiente) await sumarIntentoFallido(pendiente.id, pendiente.correo);
+          const persona = devuelto.statusCode === 401 || devuelto.statusCode === 400 ? conCodigoPropio(await getSessionFromCtx(ctx)) : null;
+          if (persona) await sumarIntentoFallido(persona.id, persona.correo);
         }
         if (RUTAS_CODIGO_SEGUNDA_CLAVE.has(ctx.path)) {
           // B10 (06 RF-SEG-011.CA9 y RF-SEG-012): un código válido deja la marca en la sesión que lo verificó (al entrar, la nueva;

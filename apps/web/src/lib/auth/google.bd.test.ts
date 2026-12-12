@@ -144,3 +144,33 @@ describe("tercera vuelta · Google con la segunda clave", () => {
     expect(anotados).toEqual([`${con.config.urlApi}${RUTA_DISPOSITIVO}`]);
   });
 });
+
+describe("cuarta vuelta · códigos errados con una sesión ya verificada (T34)", () => {
+  it("suman al bloqueo de la cuenta, y bloqueada un código correcto no reautentica", async () => {
+    const correo = correoDePrueba("google-2fa-reautenticar");
+    await entrarConGoogle(correo, true, "2000000000005");
+    const [{ id }] = await consulta<{ id: string }>(con.pool, 'SELECT id FROM "user" WHERE email = $1', [correo]);
+    const secreto = await conSegundaClave(id);
+    await consulta(con.pool, 'DELETE FROM session WHERE "userId" = $1', [id]);
+    const vuelta = await entrarConGoogle(correo, true, "2000000000005");
+    const entrada = await pedir(con, "/two-factor/verify-totp", {
+      metodo: "POST", cookie: cookieDe(vuelta), cuerpo: { code: await createOTP(secreto, { period: 30, digits: 6 }).totp() },
+    });
+    expect(entrada.status).toBe(200);
+    const cookie = cookieDe(entrada); // una sesión que ya escribió el código
+    for (const [ruta, codigo] of [["/two-factor/verify-totp", "000000"], ["/two-factor/verify-backup-code", "no-es-un-codigo"]]) {
+      const malo = await pedir(con, ruta, { metodo: "POST", cookie, cuerpo: { code: codigo } });
+      expect(malo.ok).toBe(false);
+    }
+    expect(await consulta(con.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toEqual([{ intentos: 2 }]);
+    await consulta(con.pool, "UPDATE bloqueo_ingreso SET bloqueado_hasta = now() + interval '15 minutes' WHERE auth_user_id = $1", [id]);
+    await consulta(con.pool, 'UPDATE session SET reautenticado_en = NULL WHERE "userId" = $1', [id]);
+    const bueno = await pedir(con, "/two-factor/verify-totp", {
+      metodo: "POST", cookie, cuerpo: { code: await createOTP(secreto, { period: 30, digits: 6 }).totp() },
+    });
+    expect(bueno.ok).toBe(false);
+    const sesiones = await consulta<{ reautenticada: boolean }>(
+      con.pool, 'SELECT reautenticado_en IS NOT NULL AS reautenticada FROM session WHERE "userId" = $1 AND "expiresAt" > now()', [id]);
+    expect(sesiones).toEqual([{ reautenticada: false }]);
+  });
+});
