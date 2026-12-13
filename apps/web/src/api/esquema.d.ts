@@ -2194,7 +2194,7 @@ export interface paths {
         put?: never;
         /**
          * Aprobar
-         * @description `borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007).
+         * @description `borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007). Con `If-Match`, 412 si la OC cambió desde que se vio.
          */
         post: operations["aprobar_api_v1_ordenes__orden_id__aprobar_post"];
         delete?: never;
@@ -13491,7 +13491,9 @@ export interface operations {
     aprobar_api_v1_ordenes__orden_id__aprobar_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path: {
                 orden_id: string;
             };

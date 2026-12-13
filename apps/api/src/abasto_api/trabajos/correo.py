@@ -282,8 +282,12 @@ async def _frenar_si_pausado(
     return ResultadoTrabajoCorreo.OMITIDO_CORREO_OC_PAUSADO
 
 
-def _clave_de_idempotencia(argumentos: ArgumentosCorreo) -> str:
-    return f"{argumentos.tipo}:{argumentos.referencia_id}:{argumentos.revision}"
+def _clave_de_idempotencia(argumentos: ArgumentosCorreo, token_hash: str | None = None) -> str:
+    """La clave que Resend guarda 24 horas. Una invitación lleva además el comienzo del hash de su token: cada envío o reenvío
+    tiene otro enlace, y con la misma clave y otro cuerpo Resend responde 409 y el enlace nuevo nunca llega (revisión
+    12-12-2026 #13)."""
+    base = f"{argumentos.tipo}:{argumentos.referencia_id}:{argumentos.revision}"
+    return base if token_hash is None else f"{base}:{token_hash[:16]}"
 
 
 async def _preparar_invitacion(
@@ -335,7 +339,7 @@ async def _preparar_invitacion(
         entidad="invitacion",
         entidad_id=argumentos.referencia_id,
         empresa_id=argumentos.empresa_id,
-        clave_idempotencia=_clave_de_idempotencia(argumentos),
+        clave_idempotencia=_clave_de_idempotencia(argumentos, token_hash),
     )
     return _Preparado(envio_id, mensaje, token_hash)
 

@@ -43,7 +43,7 @@ from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.ip_cliente import ip_del_cliente
 from abasto_api.permisos import Accion, actor_de, permitido
-from abasto_api.revision_fila import exigir_if_match
+from abasto_api.revision_fila import exigir_if_match, if_match_opcional
 from abasto_api.rutas.comprador import encolar_correo_oc
 from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
 
@@ -777,11 +777,11 @@ async def retirar(solicitud: Request, orden_id: UUID) -> None:
 
 
 @enrutador.post("/ordenes/{orden_id}/aprobar", status_code=204, dependencies=_APROBAR)
-async def aprobar(solicitud: Request, orden_id: UUID) -> None:
-    """`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007)."""
+async def aprobar(solicitud: Request, orden_id: UUID, revision: Annotated[int | None, Depends(if_match_opcional)] = None) -> None:
+    """`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007). Con `If-Match`, 412 si la OC cambió desde que se vio."""
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        await ordenes.aprobar(sesion, orden_id, identidad.usuario_id)
+        await ordenes.aprobar(sesion, orden_id, identidad.usuario_id, revision)
 
 
 @enrutador.post("/ordenes/{orden_id}/rechazar", status_code=204, dependencies=_APROBAR)

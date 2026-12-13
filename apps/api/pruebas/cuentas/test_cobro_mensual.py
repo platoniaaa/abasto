@@ -664,3 +664,45 @@ def test_el_cobro_del_mes_espera_a_la_cancelacion_en_curso(cuentas: Any) -> None
     hilo.join(60)
     assert not hilo.is_alive()
     assert _cobros(cuentas, a) == []
+
+
+@pytest.mark.bd
+def test_cambiar_las_condiciones_el_dia_1_antes_del_trabajo_no_salta_el_cobro_del_mes(cuentas: Any) -> None:
+    """Revisión 12-12-2026 #33: el fundador cambia el precio el día 1 temprano y el trabajo diario corre después. El plan
+    vigente nace ese día, pero la empresa ya tenía un plan de pago al empezar el mes: el mes se cobra igual, una vez."""
+    _ana, a = _premium(cuentas)
+    cambio = datetime.combine(MES, datetime.min.time(), ZONA_SANTIAGO) + timedelta(hours=1)
+    cuentas.ejecutar("UPDATE abasto.plan_asignado SET hasta = %(t)s WHERE empresa_id = %(e)s AND hasta IS NULL", t=cambio, e=a)
+    cuentas.ejecutar(
+        "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde, precio_acordado_clp, forma_cobro, motivo) "
+        "SELECT empresa_id, plan_id, %(t)s, NULL, forma_cobro, 'Nuevas condiciones' FROM abasto.plan_asignado "
+        "WHERE empresa_id = %(e)s AND hasta = %(t)s",
+        t=cambio,
+        e=a,
+    )
+    _encender(cuentas)
+    _diario(cuentas)
+    _diario(cuentas)
+    assert [(periodo, estado) for periodo, *_resto, estado in _cobros(cuentas, a)] == [(MES, "pendiente")]
+
+
+@pytest.mark.bd
+def test_cancelar_con_un_correo_en_el_motivo_no_da_500(cuentas: Any) -> None:
+    """Revisión 12-12-2026 #31: la auditoría no guarda correos; el motivo completo queda en la contratación cancelada."""
+    ana, a = _premium(cuentas)
+    solicitud = cuentas.valor(
+        "INSERT INTO abasto.solicitud_plan_pago (empresa_id, estado, origen, plan_codigo, contacto_nombre, contacto_correo, "
+        "activada_en) VALUES (%(e)s, 'activo', 'desde_abasto', 'pago', 'Ana Prueba', 'ana@abasto.test', now()) RETURNING id",
+        e=a,
+    )
+    motivo = "Cualquier duda escriban a contabilidad@ferreteria.test"
+    r = cuentas.cliente.post("/api/v1/plan/cancelar", json={"motivo": motivo}, headers=cuentas.cabeceras(ana, a))
+    assert r.status_code == 200, r.text
+    assert r.json()["plan_codigo"] == "gratis"
+    assert cuentas.valor("SELECT motivo_cancelacion FROM abasto.solicitud_plan_pago WHERE id = %(s)s", s=solicitud) == motivo
+    detalle = cuentas.valor(
+        "SELECT detalle FROM abasto.auditoria WHERE empresa_id = %(e)s AND accion = 'plan.cancelado' "
+        "ORDER BY instante DESC LIMIT 1",
+        e=a,
+    )
+    assert "@" not in json.dumps(detalle) and "motivo" in detalle

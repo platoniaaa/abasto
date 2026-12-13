@@ -26,6 +26,7 @@ from abasto_api.planes import (
 )
 from abasto_api.plataforma import agenda, precios
 from abasto_api.plataforma.panel import ABIERTAS, validar_duracion_soporte
+from abasto_api.privacidad import contiene_correo
 
 ORDEN_DE_ALCANCE: Final = {"lectura": 0, "lectura_escritura": 1}
 
@@ -459,7 +460,14 @@ async def cancelar_plan(sesion: AsyncSession, usuario_id: UUID, motivo: str | No
         nuevo,
         {"plan_codigo": vigente.codigo},
         {"plan_codigo": PLAN_POR_DEFECTO},
-        {"motivo": texto_motivo, "solicitud_plan_pago_id": None if contratacion is None else str(contratacion.id)},
+        {
+            # La auditoría no guarda correos (06 RF-SEG-023.CA4) y rechazaría el motivo con un 500: el motivo completo queda en
+            # la contratación, y aquí solo se anota que había uno (revisión 12-12-2026 #31).
+            "motivo": "(el motivo trae un correo: está en la contratación)"
+            if texto_motivo is not None and contiene_correo(texto_motivo)
+            else texto_motivo,
+            "solicitud_plan_pago_id": None if contratacion is None else str(contratacion.id),
+        },
     )
     await emitir_evento(
         sesion, "empresa.plan_cambiado", ContenidoEvento(proceso_id=f"plan-cancelado:{nuevo}", texto=TEXTO_CANCELADO)

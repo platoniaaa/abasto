@@ -405,7 +405,15 @@ _CANDIDATO_A_COBRO = text(
      WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL AND e.estado = 'activa'
        AND pa.forma_cobro = 'transferencia'
        AND p.codigo = ANY(CAST(:planes AS text[]))
-       AND pa.desde < (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
+       -- La empresa ya tenía un plan de pago al empezar el mes (no es el primer mes, que no se cobra). Se mira el plan que
+       -- regía ese instante y no el vigente: si el fundador cambia las condiciones el día 1 antes de que corra el trabajo, el
+       -- vigente nace ese día y el mes no se cobraría nunca (revisión 12-12-2026 #33). El precio es el del vigente.
+       AND EXISTS (
+           SELECT 1 FROM abasto.plan_asignado pini JOIN abasto.plan p2 ON p2.id = pini.plan_id
+            WHERE pini.empresa_id = pa.empresa_id AND pini.forma_cobro = 'transferencia'
+              AND p2.codigo = ANY(CAST(:planes AS text[]))
+              AND pini.desde < (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
+              AND (pini.hasta IS NULL OR pini.hasta > (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')))
        AND NOT EXISTS (
            SELECT 1 FROM abasto.solicitud_plan_pago s
             WHERE s.empresa_id = pa.empresa_id AND s.estado = 'activo'

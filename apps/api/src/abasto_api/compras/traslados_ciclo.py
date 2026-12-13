@@ -151,6 +151,9 @@ async def crear_desde_sugeridos(sesion: AsyncSession, seleccion: Sequence[UUID] 
     corrida = await servicio.corrida_vigente(sesion)
     if corrida is None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Calcula las sugerencias antes de armar traslados.")
+    # El candado antes de leer: dos armados a la vez (dos personas o dos pestañas) no pasan los dos el filtro de «ya está en
+    # un traslado que no sale» antes de que exista el borrador del otro (revisión 12-12-2026 #40).
+    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext('traslado' || CAST(app.empresa_actual() AS text)))"))
     ids = None if seleccion is None else [str(x) for x in seleccion]
     filas = (await sesion.execute(_SUGERIDOS, {"corrida": corrida.id, "ids": ids})).all()
     if not filas:
@@ -161,7 +164,6 @@ async def crear_desde_sugeridos(sesion: AsyncSession, seleccion: Sequence[UUID] 
     grupos: dict[tuple[UUID, UUID, str], list[Any]] = {}
     for fila in filas:
         grupos.setdefault((fila.sucursal_origen_id, fila.sucursal_destino_id, fila.tipo), []).append(fila)
-    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext('traslado' || CAST(app.empresa_actual() AS text)))"))
     creados = []
     for (origen, destino, tipo), lineas in grupos.items():
         traslado_id = (

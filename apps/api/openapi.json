@@ -21793,7 +21793,7 @@
     },
     "/api/v1/ordenes/{orden_id}/aprobar": {
       "post": {
-        "description": "`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007).",
+        "description": "`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007). Con `If-Match`, 412 si la OC cambió desde que se vio.",
         "operationId": "aprobar_api_v1_ordenes__orden_id__aprobar_post",
         "parameters": [
           {
@@ -21804,6 +21804,22 @@
               "format": "uuid",
               "title": "Orden Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
             }
           }
         ],

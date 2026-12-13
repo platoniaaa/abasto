@@ -414,3 +414,23 @@ def test_enlace_publico_con_limite_de_tasa_por_token_y_por_ip(cuentas: Any, monk
     monkeypatch.setattr(cuentas.cliente.app.state.claves_solicitud, "vigentes", vigentes)
     otros = [_publica(cuentas, "consultar", f"{n}" * 43 + "." + "c" * 43).status_code for n in range(6)]
     assert otros == [404] * 5 + [429]
+
+
+@pytest.mark.bd
+def test_si_el_whatsapp_al_proveedor_falla_la_oc_sigue_aprobada_y_se_avisa(
+    cuentas: Any, encolador: EncoladorFalso, whatsapp: WhatsAppSimulado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Revisión 12-12-2026 #17: Meta rechaza el mensaje (número sin WhatsApp, plantilla no aprobada). Antes la OC quedaba
+    `enviada`, su saldo contaba como en camino y la pantalla decía «se la mandé». Ahora sigue aprobada y la persona lo sabe."""
+    _empresa, cab, uno = _propuesta_pv1(cuentas, "Confirma Falla", "confirma.falla@abasto.test", con_correo=False)
+    assert _canal(cuentas, cab, uno["proveedor_id"], canal_pedido="whatsapp", whatsapp_pedidos=WSP_PV1).status_code == 200
+
+    async def falla(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("Meta respondió 400")
+
+    monkeypatch.setattr(WhatsAppSimulado, "enviar", falla)  # el canal se crea en cada petición
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers=cab)
+    assert r.status_code == 200, r.text
+    assert r.json()["estado"] == "falta_whatsapp" and "no salió" in r.json()["mensaje"], r.text
+    orden = _orden(cuentas, cab, uno["id"])["orden"]
+    assert orden["estado"] == "aprobada" and orden["medio_envio"] is None

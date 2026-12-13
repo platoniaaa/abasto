@@ -40,6 +40,10 @@ TEXTO_WHATSAPP = "Aprobaste la OC N° {numero}. Se la mandé al proveedor por Wh
 TEXTO_FALTA_WHATSAPP = (
     "La OC N° {numero} quedó aprobada, pero el proveedor no tiene WhatsApp de pedidos. Complétalo para enviarla."
 )
+TEXTO_WHATSAPP_FALLO = (
+    "La OC N° {numero} quedó aprobada, pero el WhatsApp al proveedor no salió. Revisa su número de WhatsApp de pedidos, o "
+    "descárgala y mándasela tú."
+)
 TEXTO_PORTAL = (
     "Aprobaste la OC N° {numero}. Carga este pedido en el portal de {proveedor}: te dejé el Excel y el CSV en la orden."
 )
@@ -290,7 +294,8 @@ async def _responder_envio(solicitud: Request, identidad: ContextoSolicitud, env
     if envio.estado == "whatsapp":
         from abasto_api.rutas.proveedor_publico import enviar_por_whatsapp  # noqa: PLC0415 -- evita el ciclo entre rutas
 
-        await enviar_por_whatsapp(solicitud, identidad, envio.orden_id)
+        if not await enviar_por_whatsapp(solicitud, identidad, envio.orden_id):
+            return EnvioSalida(estado="falta_whatsapp", numero=numero, mensaje=TEXTO_WHATSAPP_FALLO.format(numero=numero))
         return EnvioSalida(estado="whatsapp", numero=numero, mensaje=TEXTO_WHATSAPP.format(numero=numero))
     if envio.estado == "portal":
         from abasto_api.rutas.proveedor_publico import avisar_portal  # noqa: PLC0415
