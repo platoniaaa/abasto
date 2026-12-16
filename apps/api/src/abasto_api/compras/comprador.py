@@ -367,6 +367,11 @@ async def preparar_envio(sesion: AsyncSession, orden_id: UUID) -> Envio:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     if fila.estado != "aprobada":
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Solo una OC aprobada se envía al proveedor.")
+    if fila.correo_estado == "pendiente" and (fila.canal_pedido in ("whatsapp", "portal") or fila.correo_pedidos is None):
+        # La OC estaba en cola para un correo que ya no es el del proveedor: no debe salir a esa dirección.
+        await sesion.execute(
+            text("UPDATE abasto.orden_compra SET correo_estado = NULL, correo_para = NULL WHERE id = :id"), {"id": orden_id}
+        )
     if fila.canal_pedido == "whatsapp":
         return Envio("whatsapp" if fila.whatsapp_pedidos else "falta_whatsapp", orden_id, fila.numero)
     if fila.canal_pedido == "portal":

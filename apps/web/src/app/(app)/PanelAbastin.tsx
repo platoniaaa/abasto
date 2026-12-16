@@ -13,7 +13,7 @@ import { type PropuestaProveedor, TarjetaPropuestaProveedor } from "./proveedore
 import { TarjetaPreguntaRecepcion } from "./TarjetaPreguntaRecepcion";
 
 /** La tarjeta que dejó la herramienta `preparar_aprobacion`: aprobar es este botón, nunca el modelo (05 RF-ABA-145). */
-type Aprobacion = { orden_id: string; revision: number; numero_oc: number; proveedor: string; monto_total_clp_sin_iva: number; proveedor_tiene_correo: boolean };
+type Aprobacion = { orden_id: string; revision?: number | null; numero_oc: number; proveedor: string; monto_total_clp_sin_iva: number; proveedor_tiene_correo: boolean };
 type Mensaje = {
   autor: "persona" | "abastin";
   texto: string;
@@ -91,6 +91,10 @@ function TarjetaAprobacion({ a, envia }: { a: Aprobacion; envia: boolean }) {
   const [estado, setEstado] = useState<"lista" | "enviando" | "hecha">("lista");
   const [mensaje, setMensaje] = useState<string | null>(null);
   async function dale() {
+    if (a.revision == null) {
+      setMensaje("Esta tarjeta es de una conversación anterior. Ábrela en Órdenes para revisarla y aprobarla.");
+      return;
+    }
     setEstado("enviando");
     try {
       const r = await fetch(`/flujo/abastin/propuestas/${a.orden_id}/aprobar`, {

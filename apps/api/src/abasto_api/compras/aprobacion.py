@@ -488,7 +488,7 @@ async def responder_por_aviso(
         await sesion.execute(
             text(
                 "UPDATE abasto.aviso_canal SET respondido_en = now(), respuesta = :r, mensaje_externo = :m "
-                "WHERE id = :id AND usuario_id = :u AND respondido_en IS NULL AND vence_en > now() RETURNING id"
+                "WHERE id = :id AND usuario_id = :u AND respondido_en IS NULL AND vence_en > now() RETURNING id, creado_en"
             ),
             {"id": aviso_id, "u": usuario_id, "r": respuesta, "m": mensaje_externo},
         )
@@ -513,5 +513,6 @@ async def responder_por_aviso(
         "dale" if respuesta == "dale" else "ahora_no",
         puede_aprobar=puede_aprobar,
         canal=canal,
+        preguntado_en=marcado.creado_en,
     )
     return _RESUELTA[hecho.respuesta], hecho.envio, enlace

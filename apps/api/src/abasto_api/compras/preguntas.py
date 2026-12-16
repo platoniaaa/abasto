@@ -21,7 +21,7 @@ Los números salen del motor (monto y líneas de la OC que armó); los textos se
 import secrets
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final, Literal
 from uuid import UUID
@@ -555,7 +555,8 @@ TEXTO_CAMBIO_DESDE_LA_PREGUNTA: Final = (
     "La orden cambió desde que te pregunté y su total ya no es el mismo. Revísala en la app antes de aprobarla."
 )
 _MONTO_PREGUNTADO = text(
-    "SELECT monto_clp FROM abasto.pregunta_compra WHERE orden_compra_id = :o AND usuario_id = :u ORDER BY dia DESC LIMIT 1"
+    "SELECT monto_clp FROM abasto.pregunta_compra WHERE orden_compra_id = :o AND usuario_id = :u "
+    "AND (CAST(:h AS timestamptz) IS NULL OR creado_en <= :h) ORDER BY dia DESC LIMIT 1"
 )
 _ORDEN = text(
     """
@@ -602,6 +603,7 @@ async def responder(
     canal: str = "app",
     hoy: date | None = None,
     revision: int | None = None,
+    preguntado_en: datetime | None = None,
 ) -> Resultado:
     """La respuesta de una persona a la pregunta de hoy por una orden (en la app, por enlace o por el botón del canal).
 
@@ -614,7 +616,8 @@ async def responder(
     aprueba no vuelve a pedir la aprobación).
 
     «dale» vale solo para lo que la persona vio: en la app, la `revision` que mostraba la tarjeta; por el canal, el monto
-    que decía la pregunta.
+    que decía la pregunta. Con `preguntado_en` (cuándo salió el mensaje que se contestó), el de esa pregunta: un botón de ayer
+    no aprueba el total que se preguntó hoy.
     """
     if respuesta not in ("dale", "ajustar", "ahora_no"):
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Responde «Dale, envíala», «Quiero ajustarla» o «Ahora no».")
@@ -635,7 +638,7 @@ async def responder(
         if revision is not None:
             comprobar_revision(orden.revision, revision)
         elif canal != "app":
-            visto = (await sesion.execute(_MONTO_PREGUNTADO, {"o": orden_id, "u": usuario_id})).scalar()
+            visto = (await sesion.execute(_MONTO_PREGUNTADO, {"o": orden_id, "u": usuario_id, "h": preguntado_en})).scalar()
             if visto is not None and visto != orden.monto_total_clp:
                 raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje=TEXTO_CAMBIO_DESDE_LA_PREGUNTA)
     await sesion.execute(

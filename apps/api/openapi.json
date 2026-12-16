@@ -1050,13 +1050,19 @@
             "type": "boolean"
           },
           "revision": {
-            "title": "Revision",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
           }
         },
         "required": [
           "orden_id",
-          "revision",
           "numero_oc",
           "proveedor",
           "monto_total_clp_sin_iva",

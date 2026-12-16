@@ -5003,7 +5003,7 @@ export interface components {
             /** Proveedor Tiene Correo */
             proveedor_tiene_correo: boolean;
             /** Revision */
-            revision: number;
+            revision?: number | null;
         };
         /** AprobarEntrada */
         AprobarEntrada: {
