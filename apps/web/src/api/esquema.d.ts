@@ -2519,9 +2519,29 @@ export interface paths {
         put?: never;
         /**
          * Cancelar Plan
-         * @description El cliente cancela su plan de pago y vuelve a Gratis sin perder datos (spec §3).
+         * @description El cliente cancela: su plan sigue hasta el último día pagado y después es Gratis, sin perder datos (spec 2026-12-16).
          */
         post: operations["cancelar_plan_api_v1_plan_cancelar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan/seguir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Seguir Con El Plan
+         * @description El cliente se arrepiente de cancelar, antes del último día pagado (spec 2026-12-16).
+         */
+        post: operations["seguir_con_el_plan_api_v1_plan_seguir_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14028,6 +14048,39 @@ export interface operations {
                 "application/json": components["schemas"]["abasto_api__rutas__cobro__Cancelar"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    seguir_con_el_plan_api_v1_plan_seguir_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

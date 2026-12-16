@@ -22600,7 +22600,7 @@
     },
     "/api/v1/plan/cancelar": {
       "post": {
-        "description": "El cliente cancela su plan de pago y vuelve a Gratis sin perder datos (spec §3).",
+        "description": "El cliente cancela: su plan sigue hasta el último día pagado y después es Gratis, sin perder datos (spec 2026-12-16).",
         "operationId": "cancelar_plan_api_v1_plan_cancelar_post",
         "parameters": [
           {
@@ -22655,6 +22655,58 @@
           }
         },
         "summary": "Cancelar Plan",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/plan/seguir": {
+      "post": {
+        "description": "El cliente se arrepiente de cancelar, antes del último día pagado (spec 2026-12-16).",
+        "operationId": "seguir_con_el_plan_api_v1_plan_seguir_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Seguir Con El Plan Api V1 Plan Seguir Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Seguir Con El Plan",
         "tags": [
           "plan_y_soporte"
         ]

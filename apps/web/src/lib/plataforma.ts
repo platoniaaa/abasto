@@ -90,6 +90,8 @@ export type PlanHistoria = {
   desde: string;
   hasta: string | null;
   vence_en: string | null;
+  /** El cliente canceló: el último día de este plan (spec 2026-12-16). */
+  ultimo_dia?: string | null;
   precio_acordado_clp: number | null;
   forma_cobro: string | null;
   limites_propios: Record<string, number>;

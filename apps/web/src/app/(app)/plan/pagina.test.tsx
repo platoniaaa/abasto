@@ -125,6 +125,34 @@ describe("/plan con una transferencia por confirmar", () => {
     expect(gratis).not.toContain("Cancelar el plan");
   });
 
+  it("antes de cancelar dice hasta qué día seguiría el plan, o que vuelve a Gratis al instante", async () => {
+    const pagado = await pagina({ puede_cancelar: true, si_cancela_hasta: "2026-12-31" });
+    expect(pagado).toContain("Si cancelas hoy, tu plan sigue activo hasta el <strong>31-12-2026</strong>");
+    expect(pagado).toContain("Entiendo que mi plan termina el 31-12-2026 y vuelvo a Gratis");
+    expect(pagado).not.toContain("al instante");
+    const sinPagar = await pagina({ puede_cancelar: true, si_cancela_hasta: null });
+    expect(sinPagar).toContain("tu empresa vuelve al plan Gratis al instante");
+    expect(sinPagar).not.toContain("¿Ya transferiste?");
+  });
+
+  it("con la transferencia por confirmar pide escribir antes de cancelar", async () => {
+    const html = await pagina({
+      puede_cancelar: true,
+      si_cancela_hasta: null,
+      transferencia_pendiente: { id: "s1", plan_codigo: "pago", periodicidad: "mensual", transferencia_confirmar_antes_de: "2026-12-20T12:00:00Z" },
+      transferencia_comprobante: "contacto@abasto.test",
+    });
+    expect(html).toContain("¿Ya transferiste? Escríbenos a contacto@abasto.test antes de cancelar");
+  });
+
+  it("ya cancelado muestra hasta cuándo sigue y deja arrepentirse, sin ofrecer cancelar otra vez", async () => {
+    const html = await pagina({ puede_cancelar: false, cancelado_hasta: "2026-12-31" });
+    expect(html).toContain("Cancelaste tu plan. Sigue activo hasta el <strong>31-12-2026</strong>");
+    expect(html).toContain("Seguir con mi plan");
+    expect(html).not.toContain("Cancelar mi plan");
+    expect(await pagina({ puede_cancelar: true, cancelado_hasta: null })).not.toContain("Seguir con mi plan");
+  });
+
   it("el cobro mensual se ve solo si hay algo pendiente (con el cobro apagado viene nulo)", async () => {
     expect(await pagina({ cobro_mensual: null })).not.toContain("Cobro mensual");
     const html = await pagina({

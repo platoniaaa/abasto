@@ -1,6 +1,7 @@
 """Rutas del cobro mensual, la cancelación del plan y los avisos de pago (docs/superpowers/specs/2026-11-27-cobro.md).
 
-- Empresa (Administrador): `GET /plan/avisos` (la franja de pago atrasado y de correos rebotados) y `POST /plan/cancelar`.
+- Empresa (Administrador): `GET /plan/avisos` (la franja de pago atrasado y de correos rebotados), `POST /plan/cancelar` y
+  `POST /plan/seguir` (se arrepiente antes del último día pagado).
 - Fundador: `GET`/`PUT /plataforma/cobro` (monto, descuento y plazos), `GET /plataforma/cobros`, y marcar pagado o anular uno.
 
 El cobro está apagado mientras el fundador no configure un monto: entonces `/plan/avisos` no trae ningún cobro.
@@ -80,7 +81,7 @@ class Cancelar(ModeloEntrada):
 async def cancelar_plan(
     solicitud: Request, cuerpo: Cancelar, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, Any]:
-    """El cliente cancela su plan de pago y vuelve a Gratis sin perder datos (spec §3)."""
+    """El cliente cancela: su plan sigue hasta el último día pagado y después es Gratis, sin perder datos (spec 2026-12-16)."""
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         hecho = await de_la_empresa.cancelar_plan(sesion, identidad.usuario_id, cuerpo.motivo)
@@ -90,7 +91,25 @@ async def cancelar_plan(
             identidad.contexto.empresa_id,
             al_fundador="El cliente canceló su plan",
             al_cliente="Cancelaste tu plan de Abasto",
-            detalle=de_la_empresa.TEXTO_CANCELADO,
+            detalle=de_la_empresa.texto_cancelado(hecho["ultimo_dia"]),
+            entidad=planes.FILA_PLAN_ASIGNADO,
+        )
+    return hecho
+
+
+@enrutador.post("/seguir", dependencies=dependencias_de_empresa(Accion.SOLICITUD_PLAN_GESTIONAR))
+async def seguir_con_el_plan(solicitud: Request, _clave: Annotated[ClaveRegistrada, Depends(_idem)]) -> dict[str, Any]:
+    """El cliente se arrepiente de cancelar, antes del último día pagado (spec 2026-12-16)."""
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        hecho = await de_la_empresa.seguir_con_el_plan(sesion)
+    if identidad.contexto.empresa_id is not None:
+        await correos.avisar(
+            solicitud,
+            identidad.contexto.empresa_id,
+            al_fundador="El cliente sigue con su plan",
+            al_cliente="Sigues con tu plan de Abasto",
+            detalle=de_la_empresa.TEXTO_SIGUE,
             entidad=planes.FILA_PLAN_ASIGNADO,
         )
     return hecho

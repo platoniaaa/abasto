@@ -36,6 +36,7 @@ from abasto_api.planes import (
     plan_asignado_de,
 )
 from abasto_api.plataforma import agenda, precios
+from abasto_api.plataforma.cobro import ultimo_dia_antes_de
 from abasto_api.revision_fila import comprobar_revision
 from abasto_api.trabajos.correos_ciclo import monto_primer_pago, puesta_en_marcha_a_pagar
 
@@ -198,7 +199,10 @@ async def ficha(sesion: AsyncSession, empresa_id: UUID) -> dict[str, Any]:
         "administradores": [dict(f) for f in (await sesion.execute(_ADMINISTRADORES, {"id": empresa_id})).mappings()],
         "compradores": roles["compradores"],
         "encargados": roles["encargados"],
-        "planes": [dict(f) for f in await historial_de_planes(sesion, empresa_id)],
+        "planes": [
+            {**f, "ultimo_dia": None if f["termina_en"] is None else ultimo_dia_antes_de(f["termina_en"])}
+            for f in await historial_de_planes(sesion, empresa_id)
+        ],
         "solicitudes": await listar_solicitudes(sesion, empresa_id=empresa_id),
         "accesos_soporte": await listar_accesos(sesion, empresa_id=empresa_id),
         "alertas": [dict(f) for f in (await sesion.execute(_ALERTAS, {"id": empresa_id})).mappings()],
@@ -937,6 +941,9 @@ async def cambiar_plan(
         activado_por=usuario_id,
         precio_acordado_clp=precio,
         forma_cobro=cobro,
+        # Si el cliente ya canceló, cambiar las condiciones no le renueva el plan (spec 2026-12-16).
+        termina_en=actual["termina_en"],
+        termino_pedido_en=actual["termino_pedido_en"],
     )
     await registrar_auditoria(
         sesion,

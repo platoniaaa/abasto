@@ -49,6 +49,10 @@ type Plan = {
   /** Cobro mensual (spec 2026-11-27-cobro): nulo con el cobro apagado y sin nada pendiente. */
   cobro_mensual?: CobroMensual | null;
   puede_cancelar?: boolean;
+  /** Cancelar (spec 2026-12-16): el último día que seguiría el plan si cancela hoy; nulo si vuelve a Gratis al instante. */
+  si_cancela_hasta?: string | null;
+  /** Ya canceló: el último día de su plan. */
+  cancelado_hasta?: string | null;
 };
 type Acceso = {
   id: string;
@@ -96,12 +100,24 @@ async function retirar(id: string, revision: number) {
   volver(await llamarApi(`/api/v1/solicitudes_plan_pago/${id}/retirar`, { metodo: "POST", revision, idempotencia: randomUUID() }), "Retiramos tu solicitud.");
 }
 
-/** El cliente cancela su plan de pago y vuelve a Gratis sin perder datos (spec 2026-11-27-cobro, §3). */
+/** El cliente cancela: su plan sigue hasta el último día pagado y después es Gratis, sin perder datos (spec 2026-12-16). */
 async function cancelarPlan(datos: FormData) {
   "use server";
-  if (datos.get("confirmo") !== "si") redirect(`/plan?error=${encodeURIComponent("Marca la casilla para confirmar que quieres volver a Gratis.")}`);
-  const r = await llamarApi("/api/v1/plan/cancelar", { metodo: "POST", idempotencia: randomUUID(), cuerpo: { motivo: texto(datos, "motivo") } });
-  volver(r, "Listo: tu empresa volvió al plan Gratis. Tus datos y tu configuración quedan guardados.");
+  if (datos.get("confirmo") !== "si") redirect(`/plan?error=${encodeURIComponent("Marca la casilla para confirmar que quieres cancelar.")}`);
+  const r = await llamarApi<{ ultimo_dia: string | null }>("/api/v1/plan/cancelar", { metodo: "POST", idempotencia: randomUUID(), cuerpo: { motivo: texto(datos, "motivo") } });
+  const hasta = r.ok ? r.datos.ultimo_dia : null;
+  volver(
+    r,
+    hasta
+      ? `Listo, cancelaste tu plan. Sigue activo hasta el ${fecha(hasta)} y no habrá cobros nuevos.`
+      : "Listo: tu empresa volvió al plan Gratis. Tus datos y tu configuración quedan guardados.",
+  );
+}
+
+/** Se arrepiente antes del último día: el plan queda como estaba (spec 2026-12-16). */
+async function seguirConElPlan() {
+  "use server";
+  volver(await llamarApi("/api/v1/plan/seguir", { metodo: "POST", idempotencia: randomUUID() }), "Listo: sigues con tu plan, como antes de cancelar.");
 }
 
 async function decidir(id: string, revision: number, paso: "autorizar" | "rechazar" | "revocar", datos: FormData) {
@@ -171,6 +187,19 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
       {AVISO_PILOTO_PLAN && !plan.transferencia_pendiente && <div className="aviso info" role="note"><p>{AVISO_PILOTO_PLAN}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
+      {plan.cancelado_hasta && (
+        <div className="aviso info" role="status">
+          <p>
+            Cancelaste tu plan. Sigue activo hasta el <strong>{fecha(plan.cancelado_hasta)}</strong>; después tu empresa vuelve al plan Gratis y no habrá
+            cobros nuevos. Tus datos quedan guardados.
+          </p>
+          <form action={seguirConElPlan}>
+            <button className="btn sec2 peq" type="submit">
+              Seguir con mi plan
+            </button>
+          </form>
+        </div>
+      )}
       {pedido && (
         <div className="aviso alerta" role="status">
           <p>
@@ -304,16 +333,31 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         <section className="tarjeta mb" aria-labelledby="t-cancelar">
           <h2 id="t-cancelar">Cancelar el plan</h2>
           <p className="sec">
-            Si cancelas, tu empresa vuelve al plan Gratis. No se borra nada: tus productos, ventas, órdenes, sucursales y usuarios quedan
-            guardados, y puedes volver a contratar cuando quieras. Lo que esté por pagar sigue pendiente.
+            {plan.si_cancela_hasta ? (
+              <>
+                Puedes cancelar cuando quieras. Si cancelas hoy, tu plan sigue activo hasta el <strong>{fecha(plan.si_cancela_hasta)}</strong> y no habrá
+                cobros nuevos. Después tu empresa vuelve al plan Gratis.
+              </>
+            ) : (
+              "Puedes cancelar cuando quieras. Si cancelas hoy, tu empresa vuelve al plan Gratis al instante."
+            )}{" "}
+            No se borra nada: tus productos, ventas, órdenes, sucursales y usuarios quedan guardados, y puedes volver a contratar cuando
+            quieras. Lo que esté por pagar sigue pendiente.
           </p>
+          {plan.transferencia_pendiente && (
+            <p className="sec">
+              ¿Ya transferiste? Escríbenos{plan.transferencia_comprobante && ` a ${plan.transferencia_comprobante}`} antes de cancelar: todavía no
+              confirmamos tu pago.
+            </p>
+          )}
           <form className="form-grid" action={cancelarPlan} aria-label="Cancelar el plan">
             <div className="campo">
               <label htmlFor="mc">¿Por qué cancelas? (opcional)</label>
               <textarea id="mc" name="motivo" rows={2} maxLength={500} />
             </div>
             <label>
-              <input type="checkbox" name="confirmo" value="si" required /> Entiendo que vuelvo al plan Gratis
+              <input type="checkbox" name="confirmo" value="si" required />{" "}
+              {plan.si_cancela_hasta ? `Entiendo que mi plan termina el ${fecha(plan.si_cancela_hasta)} y vuelvo a Gratis` : "Entiendo que vuelvo al plan Gratis"}
             </label>
             <div>
               <button className="btn sec2" type="submit">

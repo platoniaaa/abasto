@@ -150,7 +150,7 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
                 <tr key={p.id}>
                   <td>{p.plan_nombre}</td>
                   <td>{fecha(p.desde)}</td>
-                  <td>{p.hasta ? fecha(p.hasta) : "Vigente"}</td>
+                  <td>{p.hasta ? fecha(p.hasta) : p.ultimo_dia ? `Canceló: hasta el ${fecha(p.ultimo_dia)}` : "Vigente"}</td>
                   <td>{p.vence_en ? fecha(p.vence_en) : "—"}</td>
                   <td className="num">{clp(p.precio_acordado_clp)}</td>
                   <td>{p.forma_cobro ?? "—"}</td>

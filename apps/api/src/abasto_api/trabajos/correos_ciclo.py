@@ -724,14 +724,17 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
             # Canceló con la primera transferencia por confirmar y volvió a Gratis (spec 2026-11-27-cobro, §3): el pago se
             # registra, pero no hay vigencia que prometer. La cancelada no cuenta como abierta, así que pudo volver a
             # contratar: el plan que se nombra es el asignado vigente (C6), no el que supone la solicitud.
-            from abasto_api.planes import precio_acordado_vigente  # noqa: PLC0415
+            from abasto_api.planes import plan_efectivo, precio_acordado_vigente  # noqa: PLC0415
 
             vigente = await precio_acordado_vigente(sesion)
             if vigente is None:
                 vigencia = "Tu plan ya está cancelado y tu empresa sigue en el plan Gratis."
             else:
                 nombre_vigente = NOMBRE_PLAN.get(vigente[0], vigente[0])
-                vigencia = f"Esa contratación ya está cancelada; tu empresa está en el plan {nombre_vigente}."
+                # Canceló con un período pagado: sigue hasta su último día (spec 2026-12-16).
+                termina_en = (await plan_efectivo(sesion)).termina_en
+                cuando = "" if termina_en is None else f" hasta el {_fecha(cobro.ultimo_dia_antes_de(termina_en))}"
+                vigencia = f"Esa contratación ya está cancelada; tu empresa está en el plan {nombre_vigente}{cuando}."
         elif _con_precio_cero(solicitud.condiciones):
             # Con precio 0 se pagó solo la puesta en marcha: no hay un período pagado.
             vigencia = "Tu plan sigue activo."

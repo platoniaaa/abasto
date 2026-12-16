@@ -252,8 +252,6 @@ def _vencer(cuentas: Any, empresa: Any, dia: date) -> None:
 @pytest.mark.bd
 def test_la_mora_avisa_sin_borrar_ni_bloquear(cuentas: Any) -> None:
     ana, a = _premium(cuentas)
-    _encender(cuentas)
-    _diario(cuentas)
     sucursales = cuentas.valor("SELECT count(*) FROM abasto.sucursal WHERE empresa_id = %(e)s", e=a)
     # Venció hace 2 días: un aviso de atraso.
     _vencer(cuentas, a, HOY - timedelta(days=2))
@@ -437,11 +435,11 @@ def test_el_cliente_cancela_y_vuelve_a_gratis_sin_perder_datos(cuentas: Any) -> 
     assert (
         cuentas.valor("SELECT count(*) FROM abasto.membresia WHERE empresa_id = %(e)s AND estado = 'activa'", e=a) == membresias
     )
-    # Lo pendiente sigue a la vista del fundador, pero no hay más recordatorios ni cobros nuevos para una empresa en Gratis.
-    assert [f[5] for f in _cobros(cuentas, a)] == ["pendiente"]
-    _vencer(cuentas, a, HOY - timedelta(days=2))
+    # Sin nada pagado ni cobrado este mes no hay un período que respetar: Gratis al instante, y no se le cobra.
+    assert r.json()["ultimo_dia"] is None
+    _encender(cuentas)
     _diario(cuentas)
-    assert "cobro_atrasado" not in _plantillas(cuentas)
+    assert _cobros(cuentas, a) == []
     acciones = {f[0] for f in cuentas.filas("SELECT accion FROM abasto.auditoria WHERE empresa_id = %(e)s", e=a)}
     assert {"plan.cancelado", "plan_asignado.creado"} <= acciones
     # El aviso llega a los demás Administradores (quien canceló no se avisa a sí mismo; recibe el correo).
