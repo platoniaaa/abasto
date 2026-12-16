@@ -314,8 +314,10 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
         // 3 por hora por correo (decisión 14.6); al pasarse no se envía nada y la respuesta es la misma.
         if (!(await puedeEnviarCorreoCuenta(dependencias.pool, "correo-recuperacion", user.email))) return;
         guardarEnlaceLocal(user.email, url, "recuperacion");
+        // Sin ningún modo de entrar es la cuenta que se confirmó desde otro navegador: su contraseña se borró al confirmar.
+        const { rows } = await dependencias.pool.query('SELECT 1 FROM account WHERE "userId" = $1 LIMIT 1', [user.id]);
         await dependencias.correo.enviar({
-          plantilla: "recuperacion",
+          plantilla: rows.length > 0 ? "recuperacion" : "crea_tu_contrasena",
           destinatario: user.email,
           datos: { nombre: user.name, enlace: url, vigencia: `${CLAVES_AUTH.recuperacion_contrasena_vigencia_minutos} minutos` },
         });

@@ -25,7 +25,7 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual(RESPUESTA_REGISTRO);
     expect(r.headers.getSetCookie()).toHaveLength(1); // la prueba de la contraseña, no una sesión
-    expect(cookieDe(r)).toMatch(/^abasto_registro=[0-9a-f]{64}$/);
+    expect(cookieDe(r)).toMatch(/^abasto_prueba_registro=[0-9a-f]{64}$/);
     const fila = (await consulta<{ emailVerified: boolean; terminos_version: string }>(inst.pool, 'SELECT "emailVerified", terminos_version FROM "user" WHERE email = $1', [correo]))[0];
     expect(fila).toEqual({ emailVerified: false, terminos_version: "2" });
     const entrada = await entrar(inst, correo, CLAVE);
@@ -283,12 +283,12 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     await registrar(correo); // otra persona, en su navegador
     const enlaces = (await esperarCorreo(inst, correo, "verificacion")).enlaces;
     const dueno = await registrar(correo, "contrasena-del-dueno-01"); // el dueño se registra después: misma respuesta, y su cookie no prueba nada  // gitleaks:allow (valor sintético de prueba)
-    expect(cookieDe(dueno)).toMatch(/^abasto_registro=[0-9a-f]{64}$/);
+    expect(cookieDe(dueno)).toMatch(/^abasto_prueba_registro=[0-9a-f]{64}$/);
     const url = new URL(enlaces[0]);
     const verificacion = await pedir(inst, url.pathname + url.search, { cookie: cookieDe(dueno) });
     expect(cookieDe(verificacion)).toMatch(/session_token=/);
     expect((await entrar(inst, correo, CLAVE)).respuesta.status).toBe(401);
-    const token = new URL((await esperarCorreo(inst, correo, "recuperacion")).enlaces[0]).pathname.split("/").at(-1) as string;
+    const token = new URL((await esperarCorreo(inst, correo, "crea_tu_contrasena")).enlaces[0]).pathname.split("/").at(-1) as string;
     expect((await pedir(inst, "/reset-password", { metodo: "POST", cuerpo: { token, newPassword: "contrasena-nueva-0002" } })).status).toBe(200);  // gitleaks:allow (valor sintético de prueba)
     expect((await entrar(inst, correo, "contrasena-nueva-0002")).respuesta.status).toBe(200);  // gitleaks:allow (valor sintético de prueba)
   });

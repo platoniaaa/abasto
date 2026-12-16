@@ -25,6 +25,7 @@ from infra.respaldo.respaldo import (
     cifrar,
     cifrar_volcado,
     descifrar,
+    descifrar_volcado,
     generar_claves,
     principal,
     probar_restauracion,
@@ -78,6 +79,21 @@ def test_cifrar_volcado_borra_la_copia_en_claro(tmp_path: Path) -> None:
     with pytest.raises(ErrorRespaldo):
         cifrar_volcado(entrada, salida, "Y29ydGE=")
     assert not entrada.exists() and not salida.exists()
+
+
+def test_descifrar_volcado_devuelve_el_original_y_no_deja_restos(tmp_path: Path) -> None:
+    entrada, cifrado, vuelta = tmp_path / "v.dump", tmp_path / "v.cifrado", tmp_path / "vuelta.dump"
+    entrada.write_bytes(b"datos" * 1000)
+    cifrar_volcado(entrada, cifrado, PUBLICA)
+    descifrar_volcado(cifrado, vuelta, PRIVADA)
+    assert vuelta.read_bytes() == b"datos" * 1000 and cifrado.exists()
+    with pytest.raises(ErrorRespaldo):  # no pisa un archivo que ya está
+        descifrar_volcado(cifrado, vuelta, PRIVADA)
+    vuelta.unlink()
+    cifrado.write_bytes(cifrado.read_bytes()[:-5])
+    with pytest.raises(Exception):  # noqa: B017 -- cortado: el tipo lo pone la librería de cifrado
+        descifrar_volcado(cifrado, vuelta, PRIVADA)
+    assert not vuelta.exists()
 
 
 def _url_con_rol(url_admin: str, rol: str, clave: str) -> str:

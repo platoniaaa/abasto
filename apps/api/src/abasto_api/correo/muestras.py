@@ -40,6 +40,7 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
     },
     "verificacion": {"nombre": "Ana", "enlace": f"{_WEB}/verificar-correo?token=EJEMPLO", "vigencia": "24 horas"},
     "recuperacion": {"nombre": "Ana", "enlace": f"{_WEB}/recuperar-contrasena?token=EJEMPLO", "vigencia": "1 hora"},
+    "crea_tu_contrasena": {"nombre": "Ana", "enlace": f"{_WEB}/recuperar-contrasena?token=EJEMPLO", "vigencia": "1 hora"},
     "ya_tienes_cuenta": {"enlace_entrar": f"{_WEB}/entrar", "enlace_recuperar": f"{_WEB}/recuperar-contrasena"},
     "contrasena_cambiada": {"nombre": "Ana", "enlace_recuperar": f"{_WEB}/recuperar-contrasena"},
     "cuenta_eliminada": {"nombre": "Ana"},

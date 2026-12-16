@@ -7,7 +7,9 @@ Create Date: 2026-12-16 10:00
 Cada cálculo guarda una fila por producto y sucursal y nada borraba los anteriores: la base se llenaba (revisión del
 16-12-2026). La función trabaja solo con la empresa del contexto y deja enteros los últimos `p_conservar` cálculos y el
 último de cada uno de los tres meses más recientes (la comparación del capital parado con el inicio del mes). De los demás
-conserva solo las filas que cita una línea de orden, un ajuste a mano o un traslado. Es de `abasto_puerta`, que ya tenía
+conserva solo las filas que cita una línea de orden, un ajuste a mano o un traslado, y la sugerencia de compra más nueva de
+cada producto y sucursal en los últimos 30 días (la cuenta `compras/ahorro.py`). Los cálculos de los últimos 7 días siguen en la
+lista aunque ya no tengan filas (los cuenta `plataforma/resumen.py`). Es de `abasto_puerta`, que ya tenía
 `SELECT` y `DELETE` en estas tablas: ni la API ni el trabajador ganan permiso para borrar cálculos, y quien ve solo algunas
 sucursales poda igual.
 """
@@ -61,11 +63,18 @@ def upgrade() -> None:
                                      JOIN abasto.traslado_linea tl ON tl.empresa_id = v_empresa AND tl.traslado_id = t.id
                                     WHERE t.empresa_id = v_empresa AND t.corrida_id = x.corrida_id
                                       AND t.sucursal_destino_id = x.sucursal_id AND tl.producto_id = x.producto_id)
+                   AND x.id NOT IN (SELECT DISTINCT ON (s.producto_id, s.sucursal_id) s.id
+                                      FROM abasto.resultado_motor s
+                                      JOIN abasto.corrida_motor m ON m.empresa_id = v_empresa AND m.id = s.corrida_id
+                                     WHERE s.empresa_id = v_empresa AND s.sugerido > 0
+                                       AND m.creado_en >= now() - interval '30 days'
+                                     ORDER BY s.producto_id, s.sucursal_id, m.creado_en DESC, s.id)
                  LIMIT 200000));
             GET DIAGNOSTICS v_filas = ROW_COUNT;
             DELETE FROM abasto.resultado_traslado rt WHERE rt.empresa_id = v_empresa AND rt.corrida_id = ANY (v_viejas)
                AND NOT EXISTS (SELECT 1 FROM abasto.traslado t WHERE t.empresa_id = v_empresa AND t.corrida_id = rt.corrida_id);
             DELETE FROM abasto.corrida_motor c WHERE c.empresa_id = v_empresa AND c.id = ANY (v_viejas)
+               AND c.creado_en < now() - interval '7 days'
                AND NOT EXISTS (SELECT 1 FROM abasto.resultado_motor r WHERE r.empresa_id = v_empresa AND r.corrida_id = c.id)
                AND NOT EXISTS (SELECT 1 FROM abasto.resultado_traslado x WHERE x.empresa_id = v_empresa AND x.corrida_id = c.id)
                AND NOT EXISTS (SELECT 1 FROM abasto.orden_compra o WHERE o.empresa_id = v_empresa AND o.corrida_id = c.id)

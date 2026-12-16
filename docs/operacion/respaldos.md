@@ -40,11 +40,12 @@ Para el fundador. Cubre 06 RF-OPS-007 (respaldo nocturno) y RF-OPS-008 (simulacr
 ## Simulacro de restauración (antes del primer piloto y cada 3 meses)
 
 El respaldo trae los dueños y los permisos de cada rol. El servidor donde se restaura necesita antes los roles: corre
-`infra/sql/roles.sql` (en Supabase, `roles-supabase.sql`). Los respaldos hechos antes del 16-12-2026 no traen permisos y no aprueban
+`infra/sql/roles.sql`. Los respaldos hechos antes del 16-12-2026 no traen permisos y no aprueban
 el simulacro: haz uno nuevo.
 
 Necesitas: la clave privada, una credencial de **lectura** del depósito (distinta de la del cron) y un Postgres 17 desechable
-(un proyecto temporal de Supabase en `us-east-1`, o el Postgres local de tu worktree para un ensayo con datos de prueba).
+**con un usuario superusuario** (el Postgres local de tu worktree u otro Postgres propio). Un proyecto de Supabase no sirve para el
+simulacro: no entrega superusuario y los dueños de las tablas no se pueden restaurar.
 
 ```powershell
 $env:RESPALDO_DESTINO = "s3://<depósito>/bd"
@@ -57,9 +58,22 @@ Remove-Item Env:RESPALDO_CLAVE_PRIVADA
 El guion baja el respaldo más nuevo, revisa su SHA-256, lo descifra **en memoria** directo hacia `pg_restore` (no queda una copia
 descifrada en el disco), lo restaura en una base nueva `abasto_restauracion_<azar>`, compara filas y revisión con el manifiesto,
 mide el tiempo y **borra la base**. Solo muestra conteos y tiempos: `Simulacro APROBADO: ... en N s`. Si dice `FALLÓ`, no se
-publica nada a producción hasta que un simulacro apruebe. Después del ensayo, borra el proyecto temporal de Supabase.
+publica nada a producción hasta que un simulacro apruebe. Después del ensayo, borra el Postgres desechable.
 
 Anota la fecha y el tiempo del simulacro en `docs/operacion/costos.md` o en el registro de operaciones.
+
+## Volcado previo a una migración (GitHub)
+
+Antes de migrar, GitHub guarda un volcado cifrado con `RESPALDO_CLAVE_PUBLICA` (`volcado.dump.cifrado`). Para abrirlo, bájalo de la
+corrida de GitHub Actions y, en tu computador:
+
+```powershell
+$env:RESPALDO_CLAVE_PRIVADA = "<de tu gestor de contraseñas>"
+powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.respaldo.respaldo descifrar-volcado --entrada volcado.dump.cifrado --salida volcado.dump
+Remove-Item Env:RESPALDO_CLAVE_PRIVADA
+```
+
+`volcado.dump` queda **sin cifrar y con datos de clientes**: restáuralo con `pg_restore` y bórralo apenas termines.
 
 ## Registro de cada corrida y alerta
 

@@ -13,7 +13,7 @@ import { type ConfiguracionAuth, cookiesSeguras } from "./configuracion_auth";
 const SEGUNDOS_POR_HORA = 3600;
 
 export function nombreCookieRegistro(config: ConfiguracionAuth): string {
-  return `${cookiesSeguras(config.ambiente) ? "__Secure-" : ""}abasto_registro`;
+  return `${cookiesSeguras(config.ambiente) ? "__Secure-" : ""}abasto_prueba_registro`;
 }
 
 function firma(config: ConfiguracionAuth, usuarioId: string, hash: string): string {

@@ -71,6 +71,7 @@ describe("RF-SEG-009.CA1 · opciones de Better Auth en el servidor de la web", (
       "/sign-in/email": { window: 60, max: 5 },
       "/sign-up/email": { window: 3600, max: 5 },
       "/request-password-reset": { window: 3600, max: 3 },
+      "/aviso-de-bloqueo": { window: 86_400, max: 3 }, // mantiene viva 24 h la tabla de contadores
     });
   });
 

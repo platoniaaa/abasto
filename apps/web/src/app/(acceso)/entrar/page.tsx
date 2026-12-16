@@ -79,6 +79,10 @@ export default async function Entrar({ searchParams }: { searchParams: Promise<{
         {verificado && !error && (
           <div className="aviso exito" role="status">
             <p>Tu correo quedó confirmado. Ya puedes entrar.</p>
+            <p>
+              Si lo confirmaste en otro equipo, te enviamos un correo para crear tu contraseña. También puedes{" "}
+              <Link href="/recuperar">pedirlo aquí</Link>.
+            </p>
           </div>
         )}
         {restablecida && (

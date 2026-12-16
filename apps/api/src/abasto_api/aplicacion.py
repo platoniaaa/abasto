@@ -190,6 +190,9 @@ async def _servir_trabajador(app: FastAPI, estado: EstadoArranque, vigilante: as
         except Exception as error:  # cualquier caída se registra y se reintenta; cancelarlo (CancelledError) sí lo detiene
             _REGISTRO.error("El trabajador cayó con %s", type(error).__name__)
             capturar_excepcion(error)
+        # Apagar la API con la base caída: la cola puede tapar la cancelación con su propio error y el bucle no terminaría nunca.
+        if (tarea := asyncio.current_task()) is not None and tarea.cancelling():
+            raise asyncio.CancelledError
         if time.monotonic() - inicio >= CORRIDA_ESTABLE_SEGUNDOS:
             pausa = PAUSA_REINICIO_SEGUNDOS
         await asyncio.sleep(pausa)

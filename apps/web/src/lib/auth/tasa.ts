@@ -11,13 +11,15 @@ export const REGLAS_TASA_BETTER_AUTH = {
   "/sign-in/email": { window: 60, max: 5 },
   "/sign-up/email": { window: 3600, max: 5 },
   "/request-password-reset": { window: 3600, max: 3 },
+  // No es una ruta: es el tope del aviso de bloqueo. Está aquí porque Better Auth borra de `rateLimit` lo más viejo que la ventana más
+  // larga que conoce; con solo las de 1 hora, el contador de 24 horas se borraba antes de tiempo.
+  "/aviso-de-bloqueo": { window: 86_400, max: 3 },
 } as const;
 
 export const VENTANA_CORREO_CUENTA_SEGUNDOS = 3600;
 
 /** El aviso de bloqueo: 3 por día y por cuenta. Quien repite claves malas no puede llenarle el buzón ni gastar el cupo de correos. */
-const AVISOS_BLOQUEO_POR_DIA = 3;
-const SEGUNDOS_POR_DIA = 86_400;
+const AVISO_BLOQUEO = REGLAS_TASA_BETTER_AUTH["/aviso-de-bloqueo"];
 
 export type ClaseCorreoCuenta = "correo-cuenta" | "correo-recuperacion" | "correo-bloqueo";
 
@@ -29,7 +31,7 @@ export function claveCorreoCuenta(clase: ClaseCorreoCuenta, correo: string): str
 }
 
 function maximoDe(clase: ClaseCorreoCuenta): number {
-  if (clase === "correo-bloqueo") return AVISOS_BLOQUEO_POR_DIA;
+  if (clase === "correo-bloqueo") return AVISO_BLOQUEO.max;
   return clase === "correo-cuenta"
     ? CLAVES_AUTH.tasa_correo_cuenta_por_destinatario_hora
     : REGLAS_TASA_BETTER_AUTH["/request-password-reset"].max;
@@ -42,7 +44,7 @@ function maximoDe(clase: ClaseCorreoCuenta): number {
 export async function puedeEnviarCorreoCuenta(pool: Pool, clase: ClaseCorreoCuenta, correo: string, ahora: Date = new Date()): Promise<boolean> {
   const clave = claveCorreoCuenta(clase, correo);
   const instante = ahora.getTime();
-  const ventana = clase === "correo-bloqueo" ? SEGUNDOS_POR_DIA : VENTANA_CORREO_CUENTA_SEGUNDOS;
+  const ventana = clase === "correo-bloqueo" ? AVISO_BLOQUEO.window : VENTANA_CORREO_CUENTA_SEGUNDOS;
   const cliente = await pool.connect();
   try {
     await cliente.query("BEGIN");

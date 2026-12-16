@@ -612,6 +612,18 @@ def cifrar_volcado(entrada: Path, salida: Path, clave_publica: str) -> None:
         entrada.unlink(missing_ok=True)
 
 
+def descifrar_volcado(entrada: Path, salida: Path, clave_privada: str) -> None:
+    """Descifra un volcado guardado en GitHub. Si falla a medias no deja el archivo; el cifrado queda donde estaba."""
+    if salida.exists():
+        raise ErrorRespaldo("el archivo de salida ya existe")
+    try:
+        with entrada.open("rb") as origen, salida.open("wb") as destino:
+            descifrar(origen, destino, clave_privada)
+    except BaseException:
+        salida.unlink(missing_ok=True)
+        raise
+
+
 def principal(argumentos: list[str] | None = None) -> int:
     lector = argparse.ArgumentParser(description="Respaldo externo de Abasto y simulacro de restauración.")
     ordenes = lector.add_subparsers(dest="orden", required=True)
@@ -622,6 +634,9 @@ def principal(argumentos: list[str] | None = None) -> int:
     volcado = ordenes.add_parser("cifrar-volcado")  # el volcado previo a migrar, antes de guardarlo en GitHub
     volcado.add_argument("--entrada", type=Path, required=True)
     volcado.add_argument("--salida", type=Path, required=True)
+    legible = ordenes.add_parser("descifrar-volcado")  # en el computador del fundador, para volver atrás una migración
+    legible.add_argument("--entrada", type=Path, required=True)
+    legible.add_argument("--salida", type=Path, required=True)
     opciones = lector.parse_args(argumentos)
     try:
         if opciones.orden == "generar-claves":
@@ -635,6 +650,9 @@ def principal(argumentos: list[str] | None = None) -> int:
         elif opciones.orden == "cifrar-volcado":
             cifrar_volcado(opciones.entrada, opciones.salida, exigir(os.environ, "RESPALDO_CLAVE_PUBLICA"))
             print("Volcado cifrado; la copia sin cifrar se borró.")  # noqa: T201
+        elif opciones.orden == "descifrar-volcado":
+            descifrar_volcado(opciones.entrada, opciones.salida, exigir(os.environ, "RESPALDO_CLAVE_PRIVADA"))
+            print("Volcado descifrado: trae datos de clientes, bórralo apenas termines.")  # noqa: T201
         else:
             r = probar_restauracion(archivo=opciones.archivo)
             estado = "APROBADO" if r.aprobada else f"FALLÓ (tablas distintas: {sorted(r.diferencias)})"

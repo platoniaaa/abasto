@@ -213,6 +213,29 @@ async def test_el_trabajador_que_cae_se_vuelve_a_levantar(monkeypatch: pytest.Mo
     assert pausas == [10, 20, 40]
 
 
+async def test_apagar_con_la_base_caida_detiene_el_trabajador(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La cola tapa la cancelación con su error de conexión: igual hay que terminar, no volver a levantarlo."""
+    vueltas: list[str] = []
+
+    async def servir(*_args: object) -> None:
+        vueltas.append("vuelta")
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            raise ConnectionError("la base no responde") from None
+
+    monkeypatch.setattr(aplicacion, "crear_app_procrastinate", lambda *_a: None)
+    monkeypatch.setattr(aplicacion, "servir_trabajador", servir)
+    estado = SimpleNamespace(claves=ClavesPlataforma.por_defecto(), config=None, motores=SimpleNamespace(trabajador=None))
+    tarea = asyncio.create_task(
+        aplicacion._servir_trabajador(SimpleNamespace(state=estado), SimpleNamespace(lista=True), None)  # type: ignore[arg-type]
+    )
+    await asyncio.sleep(0.05)
+    tarea.cancel()
+    await asyncio.wait({tarea}, timeout=2)
+    assert tarea.cancelled() and vueltas == ["vuelta"]
+
+
 @pytest.mark.bd
 async def test_la_limpieza_borra_solo_los_trabajos_terminados_viejos(
     config_migrada, base_desechable, conexion_desechable
