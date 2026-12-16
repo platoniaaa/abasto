@@ -75,28 +75,31 @@ def test_hasta_cuando_esta_pagado() -> None:
     fin = cobro.fin_del_periodo_pagado
     hoy = date(2026, 12, 16)
     diciembre = date(2026, 12, 31)
-    # Mensual por transferencia: el mes cobrado, la primera transferencia, o lo que llegue más lejos.
-    assert fin(hoy, anual=False, con_factura=False, mes_cobrado=True) == diciembre
-    assert fin(hoy, anual=False, con_factura=False, pagada=date(2026, 12, 10)) == date(2027, 1, 9)
-    assert fin(hoy, anual=False, con_factura=False, pagada=date(2026, 12, 10), mes_cobrado=True) == date(2027, 1, 9)
-    assert fin(hoy, anual=False, con_factura=False, pagada=date(2026, 11, 20), mes_cobrado=True) == diciembre
-    assert fin(hoy, anual=False, con_factura=False, pagada=date(2026, 11, 16)) == hoy  # el último día todavía cuenta
-    assert fin(hoy, anual=False, con_factura=False, pagada=date(2026, 11, 15)) is None
-    # Anual: el aniversario que viene, también después del primer año y el 29 de febrero.
-    assert fin(hoy, anual=True, con_factura=False, pagada=date(2026, 3, 5)) == date(2027, 3, 5)
-    assert fin(hoy, anual=True, con_factura=False, pagada=date(2024, 3, 5)) == date(2027, 3, 5)
-    assert fin(hoy, anual=True, con_factura=False, pagada=date(2025, 12, 16)) == hoy
-    assert fin(hoy, anual=True, con_factura=False, pagada=hoy) == date(2027, 12, 16)
-    assert fin(date(2027, 3, 1), anual=True, con_factura=False, pagada=date(2024, 2, 29)) == date(2028, 2, 29)
-    assert fin(date(2026, 12, 16), anual=True, con_factura=False, pagada=date(2024, 2, 29)) == date(2027, 2, 28)
-    # Con factura no hay transferencia que mirar.
-    assert fin(hoy, anual=False, con_factura=True) == diciembre
-    assert fin(hoy, anual=True, con_factura=True, activada=date(2026, 5, 2)) == date(2027, 5, 2)
-    # Nada pagado: sin confirmar, sin precio o con el cobro apagado.
-    assert fin(hoy, anual=False, con_factura=False) is None
-    assert fin(hoy, anual=True, con_factura=False, activada=date(2026, 5, 2)) is None
-    assert fin(hoy, anual=True, con_factura=True, activada=date(2026, 5, 2), sin_precio=True) is None
-    assert fin(hoy, anual=False, con_factura=True, sin_precio=True) is None
+    # Mensual: el mes cobrado o facturado, la primera transferencia, o lo que llegue más lejos.
+    assert fin(hoy, anual=False, mes_cobrado=True) == diciembre
+    assert fin(hoy, anual=False, facturado=True) == diciembre
+    assert fin(hoy, anual=False, pagada=date(2026, 12, 10)) == date(2027, 1, 9)
+    assert fin(hoy, anual=False, pagada=date(2026, 12, 10), mes_cobrado=True) == date(2027, 1, 9)
+    assert fin(hoy, anual=False, pagada=date(2026, 11, 20), mes_cobrado=True) == diciembre
+    assert fin(hoy, anual=False, pagada=date(2026, 11, 16)) == hoy  # el último día todavía cuenta
+    assert fin(hoy, anual=False, pagada=date(2026, 11, 15)) is None
+    # Anual: la renovación que viene, también después del primer año y el 29 de febrero.
+    marzo = date(2026, 3, 5)
+    assert fin(hoy, anual=True, activada=marzo, pagada=marzo) == date(2027, 3, 5)
+    assert fin(hoy, anual=True, activada=marzo.replace(year=2024), pagada=marzo.replace(year=2024)) == date(2027, 3, 5)
+    assert fin(hoy, anual=True, activada=date(2026, 5, 2), facturado=True) == date(2027, 5, 2)
+    assert fin(hoy, anual=True, activada=hoy, pagada=hoy) == date(2027, 12, 16)
+    bisiesto = date(2024, 2, 29)
+    assert fin(date(2027, 3, 1), anual=True, activada=bisiesto, pagada=bisiesto) == date(2028, 2, 29)
+    assert fin(hoy, anual=True, activada=bisiesto, pagada=bisiesto) == date(2027, 2, 28)
+    # Transferencia confirmada una semana después de activar: el primer año dura lo que prometió el correo del pago, y quien
+    # ya renovó (lo avisado fue el aniversario de la activación) tiene el año nuevo entero.
+    tarde = {"anual": True, "activada": date(2027, 1, 5), "pagada": date(2027, 1, 12)}
+    assert fin(date(2027, 12, 1), **tarde) == date(2028, 1, 12)
+    assert fin(date(2028, 1, 8), **tarde) == date(2029, 1, 5)
+    # Nada pagado: sin confirmar, solo la puesta en marcha o el cobro apagado.
+    assert fin(hoy, anual=False) is None
+    assert fin(hoy, anual=True, activada=marzo) is None
 
 
 def test_el_plan_termina_a_medianoche_de_santiago_tambien_con_cambio_de_hora() -> None:
@@ -142,7 +145,7 @@ def test_cancelar_un_mes_cobrado_mantiene_el_plan_hasta_fin_de_mes_y_no_cobra_ma
     avisos = cuentas.filas(
         "SELECT usuario_id, texto FROM abasto.notificacion WHERE empresa_id = %(e)s AND evento = 'empresa.plan_cambiado'", e=a
     )
-    assert [(u, dia in t) for u, t in avisos] == [(otro_admin.usuario_id, True)]
+    assert [(u, dia in t and "Se canceló" in t) for u, t in avisos] == [(otro_admin.usuario_id, True)]
     assert any(c["tipo"] == "contratacion" and c["destinatario"] == "ana@abasto.test" for c in cuentas.correos())
     # Cancelar otra vez no cambia nada.
     otra = _cancelar(cuentas, ana, a)
@@ -240,6 +243,83 @@ def test_contratar_de_nuevo_el_mismo_mes_no_cobra_ese_mes_dos_veces(cuentas: Any
     assert _cobros(cuentas, a) == []
 
 
+@pytest.mark.bd
+@pytest.mark.parametrize("caso", ["al_instante", "cambio_de_condiciones"])
+def test_cancelar_y_volver_el_mismo_mes_tampoco_se_cobra_dos_veces_si(cuentas: Any, caso: str) -> None:
+    """Las otras dos formas de dejar el plan a mitad de mes: canceló sin nada pagado (pasó por Gratis), o el fundador cambió las
+    condiciones de un plan ya cancelado (la fila de antes se cierra por ese cambio y no por el término)."""
+    _ana, a = _premium(cuentas)
+    inicio = datetime.combine(MES, datetime.min.time(), ZONA_SANTIAGO)
+    t1, t2 = inicio + timedelta(minutes=20), inicio + timedelta(minutes=40)
+    con_termino = caso == "cambio_de_condiciones"
+    cuentas.ejecutar(
+        "UPDATE abasto.plan_asignado SET hasta = %(t1)s, termina_en = %(fin)s, termino_pedido_en = %(pedido)s "
+        "WHERE empresa_id = %(e)s AND hasta IS NULL",
+        t1=t1,
+        fin=t2 if con_termino else None,
+        pedido=inicio - timedelta(days=2) if con_termino else None,
+        e=a,
+    )
+    for codigo, desde, hasta, forma in (
+        ("pago" if con_termino else "gratis", t1, t2, "transferencia" if con_termino else None),
+        ("pago", t2, None, "transferencia"),
+    ):
+        cuentas.ejecutar(
+            "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde, hasta, termina_en, termino_pedido_en, forma_cobro) "
+            "SELECT %(e)s, id, %(d)s, %(h)s, %(f)s, %(p)s, %(c)s FROM app.plan_vigente(%(codigo)s)",
+            e=a,
+            d=desde,
+            h=hasta,
+            f=hasta if con_termino else None,
+            p=inicio - timedelta(days=2) if con_termino and hasta is not None else None,
+            c=forma,
+            codigo=codigo,
+        )
+    _encender(cuentas)
+    _diario(cuentas)
+    assert _cobros(cuentas, a) == []
+
+
+def _cobrar_con(cuentas: Any, empresa: UUID, forma: str, precio: int | None) -> None:
+    """El fundador cambia el precio y la forma de cobro, como desde la ficha de la empresa."""
+    fundador = cuentas.persona("fundador.cobro@abasto.test", "Fundador", super_admin=True)
+    r = cuentas.cliente.post(
+        f"/api/v1/plataforma/empresas/{empresa}/plan",
+        json={"forma_cobro": forma, "precio_acordado_clp": precio, "motivo": "Cambio de cobro"},
+        headers=cuentas.cabeceras(fundador),
+    )
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.bd
+def test_un_piloto_que_paso_a_pagar_con_factura_no_pierde_el_mes(cuentas: Any) -> None:
+    """La transferencia del piloto (precio 0) pagó solo la puesta en marcha; desde que paga con factura, el mes es suyo."""
+    ana, a = _premium(cuentas)
+    solicitud = _activar(cuentas, a, pagada_hace=39)
+    cuentas.ejecutar(
+        "UPDATE abasto.solicitud_plan_pago SET condiciones = '{\"precio_acordado_clp\": 0}' WHERE id = %(i)s", i=solicitud
+    )
+    assert _plan(cuentas, ana, a)["si_cancela_hasta"] is None  # todavía no paga nada
+    _cobrar_con(cuentas, a, "factura", 150000)
+    assert _plan(cuentas, ana, a)["si_cancela_hasta"] == FIN_DE_MES.isoformat()
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize("periodicidad", ["mensual", "anual"])
+def test_pasar_de_factura_a_transferencia_no_borra_lo_facturado(cuentas: Any, periodicidad: str) -> None:
+    ana, a = _premium(cuentas)
+    cuentas.ejecutar("UPDATE abasto.plan_asignado SET forma_cobro = 'factura' WHERE empresa_id = %(e)s AND hasta IS NULL", e=a)
+    solicitud = _activar(cuentas, a, periodicidad=periodicidad, hace=39)
+    cuentas.ejecutar(
+        "UPDATE abasto.solicitud_plan_pago SET transferencia_confirmar_antes_de = NULL WHERE id = %(i)s", i=solicitud
+    )
+    antes = _plan(cuentas, ana, a)["si_cancela_hasta"]
+    activada = (datetime.now(ZONA_SANTIAGO) - timedelta(days=39)).date()
+    assert antes == (FIN_DE_MES if periodicidad == "mensual" else activada.replace(year=activada.year + 1)).isoformat()
+    _cobrar_con(cuentas, a, "transferencia", 150000)
+    assert _plan(cuentas, ana, a)["si_cancela_hasta"] == antes
+
+
 # ---------------------------------------------------------------- arrepentirse
 
 
@@ -309,7 +389,8 @@ def test_cambiar_las_condiciones_no_renueva_un_plan_cancelado_y_la_ficha_muestra
     assert r.status_code == 200, r.text
     assert _plan(cuentas, ana, a)["cancelado_hasta"] == ultimo
     ficha = cuentas.cliente.get(f"/api/v1/plataforma/empresas/{a}", headers=cuentas.cabeceras(fundador, con_clave=False)).json()
-    assert [p["ultimo_dia"] for p in ficha["planes"] if p["hasta"] is None] == [ultimo]
+    # Solo el vigente dice que se canceló; el de antes se cerró por el cambio de precio.
+    assert [(p["hasta"] is None, p["ultimo_dia"]) for p in ficha["planes"]][:2] == [(True, ultimo), (False, None)]
     assert _seguir(cuentas, ana, a).status_code == 200
 
 

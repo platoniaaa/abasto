@@ -189,6 +189,11 @@ _HISTORIA = text(
 )
 
 
+def _ultimo_dia_si_cancelo(termina_en: datetime | None, hasta: datetime | None) -> date | None:
+    """El último día de un plan que el cliente canceló. Nulo si no canceló, o si la fila se cerró antes por otro cambio."""
+    return None if termina_en is None or (hasta is not None and hasta < termina_en) else ultimo_dia_antes_de(termina_en)
+
+
 async def ficha(sesion: AsyncSession, empresa_id: UUID) -> dict[str, Any]:
     """01 RF-ADM-003, sin datos comerciales: identificación, Administradores, plan e historia, uso, solicitudes, soporte."""
     empresa = await _empresa(sesion, empresa_id)
@@ -200,7 +205,7 @@ async def ficha(sesion: AsyncSession, empresa_id: UUID) -> dict[str, Any]:
         "compradores": roles["compradores"],
         "encargados": roles["encargados"],
         "planes": [
-            {**f, "ultimo_dia": None if f["termina_en"] is None else ultimo_dia_antes_de(f["termina_en"])}
+            {**f, "ultimo_dia": _ultimo_dia_si_cancelo(f["termina_en"], f["hasta"])}
             for f in await historial_de_planes(sesion, empresa_id)
         ],
         "solicitudes": await listar_solicitudes(sesion, empresa_id=empresa_id),

@@ -391,12 +391,12 @@ async def precio_acordado_vigente(sesion: AsyncSession) -> tuple[str, Decimal | 
 # --- cobro mensual y cancelación (docs/superpowers/specs/2026-11-27-cobro.md): el plan se lee aquí, en C6 (RF-PLAT-061.CA6)
 
 _ASIGNADO_PARA_CANCELAR = text(
-    f"SELECT pa.id, {_CODIGO_VIGENTE} AS codigo, pa.forma_cobro, pa.precio_acordado_clp, pa.termina_en, "  # noqa: S608 -- constantes
+    f"SELECT pa.id, {_CODIGO_VIGENTE} AS codigo, pa.termina_en, "  # noqa: S608 -- solo constantes
     "pa.termino_pedido_en FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
     "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL FOR UPDATE OF pa"
 )
 _COBRO_VIGENTE = text(
-    f"SELECT {_CODIGO_VIGENTE} AS codigo, pa.forma_cobro, pa.precio_acordado_clp, pa.termina_en "  # noqa: S608 -- solo constantes
+    f"SELECT {_CODIGO_VIGENTE} AS codigo, pa.forma_cobro, pa.termina_en "  # noqa: S608 -- solo constantes
     "FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
     "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL"
 )
@@ -435,8 +435,14 @@ _CANDIDATO_A_COBRO = text(
               AND p2.codigo = ANY(CAST(:planes AS text[]))
               AND pini.desde < (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
               AND (pini.hasta IS NULL OR pini.hasta > (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago'))
-              -- Uno que terminó porque lo cancelaron no cuenta: si vuelve a contratar ese mes, su primera transferencia lo paga.
-              AND (pini.termina_en IS NULL OR pini.hasta < pini.termina_en))
+           )
+       -- …y no lo ha dejado desde entonces: si canceló (al instante o al fin de lo pagado) y volvió a contratar este mes, su
+       -- primera transferencia ya lo paga.
+       AND NOT EXISTS (
+           SELECT 1 FROM abasto.plan_asignado corte JOIN abasto.plan p3 ON p3.id = corte.plan_id
+            WHERE corte.empresa_id = pa.empresa_id AND corte.hasta <= pa.desde
+              AND corte.hasta > (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
+              AND (corte.hasta = corte.termina_en OR p3.codigo <> ALL(CAST(:planes AS text[]))))
        AND NOT EXISTS (
            SELECT 1 FROM abasto.solicitud_plan_pago s
             WHERE s.empresa_id = pa.empresa_id AND s.estado = 'activo'
@@ -457,10 +463,23 @@ async def bloquear_plan_de_la_empresa(sesion: AsyncSession) -> None:
 
 
 async def asignado_vigente_para_cancelar(sesion: AsyncSession) -> Row[Any] | None:
-    """El plan asignado vigente de la empresa del contexto (código, cobro, precio y término), bloqueado para que el cliente lo
-    cancele o se arrepienta."""
+    """El plan asignado vigente de la empresa del contexto (código y término), bloqueado para que el cliente lo cancele o se
+    arrepienta."""
     await bloquear_plan_de_la_empresa(sesion)
     return (await sesion.execute(_ASIGNADO_PARA_CANCELAR)).first()
+
+
+_HUBO_FACTURA = text(
+    "SELECT EXISTS (SELECT 1 FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = app.empresa_actual() AND (pa.hasta IS NULL OR pa.hasta > :desde) AND pa.forma_cobro = 'factura' "
+    "AND pa.precio_acordado_clp IS DISTINCT FROM 0 AND p.codigo = ANY(CAST(:planes AS text[])))"
+)
+
+
+async def hubo_factura_desde(sesion: AsyncSession, desde: datetime) -> bool:
+    """Si desde `desde` la empresa del contexto tuvo algún plan de pago cobrado con factura (y con precio)."""
+    parametros = {"desde": desde, "planes": list(PLANES_ELEGIBLES)}
+    return bool((await sesion.execute(_HUBO_FACTURA, parametros)).scalar_one())
 
 
 _PROGRAMAR_TERMINO = text(
@@ -478,8 +497,8 @@ async def programar_termino(sesion: AsyncSession, plan_asignado_id: UUID, termin
 
 
 async def cobro_vigente(sesion: AsyncSession) -> Row[Any] | None:
-    """`codigo`, `forma_cobro`, `precio_acordado_clp` y `termina_en` del plan asignado vigente de la empresa del contexto (los
-    avisos del cobro mensual y la pantalla de cancelar). Sin bloquear."""
+    """`codigo`, `forma_cobro` y `termina_en` del plan asignado vigente de la empresa del contexto, sin bloquear (los avisos del
+    cobro mensual y la pantalla de cancelar)."""
     return (await sesion.execute(_COBRO_VIGENTE)).first()
 
 

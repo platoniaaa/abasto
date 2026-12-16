@@ -16,6 +16,7 @@ _TRANSICION = (
     "AND hacia = 'activo'"
 )
 _EMPRESA = "00000000-0000-0000-0000-0000000000e6"
+_CONTEXTO = "SELECT app.fijar_contexto(%s::uuid, NULL, 'sistema', 'todas', NULL, false, 'sistema', gen_random_uuid()::text)"
 
 
 @pytest.mark.bd
@@ -28,10 +29,7 @@ def test_el_termino_del_plan_sube_valida_y_baja(base_vacia) -> None:
         ]
         assert con.execute(_TRANSICION).fetchone() == (1,)
         with con.transaction(force_rollback=True):
-            con.execute(
-                "SELECT app.fijar_contexto(%s::uuid, NULL, 'sistema', 'todas', NULL, false, 'sistema', gen_random_uuid()::text)",
-                (_EMPRESA,),
-            )
+            con.execute(_CONTEXTO, (_EMPRESA,))
             con.execute("INSERT INTO abasto.empresa (id, nombre_fantasia) VALUES (%s, 'Ferretería Demo')", (_EMPRESA,))
             con.execute(
                 "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde) "
@@ -55,3 +53,33 @@ def test_el_termino_del_plan_sube_valida_y_baja(base_vacia) -> None:
         assert con.execute(_COLUMNAS).fetchall() == []
         assert con.execute(_TRANSICION).fetchone() == (0,)
     aplicar_migraciones(base_vacia.migraciones, REVISION)
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize(
+    ("termina", "queda"),
+    [("-1 day", [("gratis", False, 0)]), ("10 days", [("pago", False, 0)])],
+    ids=["ya_termino", "sigue_corriendo"],
+)
+def test_la_bajada_no_deja_a_un_cancelado_listo_para_cobrar(base_vacia, termina: str, queda: list[tuple[str, bool, int]]) -> None:
+    """El código anterior no conoce el término y cobraría cada mes a quien canceló."""
+    aplicar_migraciones(base_vacia.migraciones, REVISION)
+    with psycopg.connect(base_vacia.admin) as con:
+        con.execute(_CONTEXTO, (_EMPRESA,))
+        con.execute("INSERT INTO abasto.empresa (id, nombre_fantasia) VALUES (%s, 'Ferretería Demo')", (_EMPRESA,))
+        con.execute(
+            "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde, forma_cobro, termina_en, termino_pedido_en) "
+            "SELECT %s, id, now() - interval '40 days', 'transferencia', now() + CAST(%s AS interval), now() - interval '5 days' "
+            "FROM app.plan_vigente('pago')",
+            (_EMPRESA, termina),
+        )
+    bajar_migraciones(base_vacia.migraciones, ANTERIOR)
+    with psycopg.connect(base_vacia.admin, autocommit=True) as con:
+        assert (
+            con.execute(
+                "SELECT p.codigo, pa.hasta IS NOT NULL, pa.precio_acordado_clp FROM abasto.plan_asignado pa "
+                "JOIN abasto.plan p ON p.id = pa.plan_id WHERE pa.empresa_id = %s ORDER BY pa.desde",
+                (_EMPRESA,),
+            ).fetchall()
+            == queda
+        )

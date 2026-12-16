@@ -12,7 +12,8 @@ Decisión del fundador del 16-12-2026:
   las filas de hoy no tienen término.
 - Transición `cancelada → activo` de `solicitud_plan_pago`: el cliente se arrepiente antes del término.
 - Sin cambios de RLS ni de permisos: son columnas de una tabla que ya los tiene.
-- Bajada: los planes con término quedan sin él (siguen de pago: no se le quita a nadie lo que pagó) y las columnas se borran.
+- Bajada: los planes que ya terminaron quedan en Gratis (la misma fila: se pierde que antes eran de pago) y los cancelados que
+  siguen corriendo quedan de pago con precio acordado 0, para que el código anterior no les cobre. Después se borran las columnas.
 
 Al unir con la rama de seguridad (`c4e6a8b0d2f1`) hay que reencadenar `down_revision`.
 """
@@ -46,6 +47,10 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("RESET ROLE")
     try:
+        op.execute(
+            "UPDATE abasto.plan_asignado SET plan_id = (SELECT id FROM app.plan_vigente('gratis')), limites_propios = '{}', forma_cobro = NULL WHERE hasta IS NULL AND termina_en <= now()"
+        )
+        op.execute("UPDATE abasto.plan_asignado SET precio_acordado_clp = 0 WHERE hasta IS NULL AND termina_en IS NOT NULL")
         op.execute(
             "DELETE FROM abasto.transicion_permitida WHERE entidad = 'solicitud_plan_pago' AND desde = 'cancelada' AND hacia = 'activo'"
         )

@@ -252,6 +252,8 @@ def _vencer(cuentas: Any, empresa: Any, dia: date) -> None:
 @pytest.mark.bd
 def test_la_mora_avisa_sin_borrar_ni_bloquear(cuentas: Any) -> None:
     ana, a = _premium(cuentas)
+    _encender(cuentas)
+    _diario(cuentas)
     sucursales = cuentas.valor("SELECT count(*) FROM abasto.sucursal WHERE empresa_id = %(e)s", e=a)
     # Venció hace 2 días: un aviso de atraso.
     _vencer(cuentas, a, HOY - timedelta(days=2))
@@ -413,8 +415,6 @@ def test_el_cliente_cancela_y_vuelve_a_gratis_sin_perder_datos(cuentas: Any) -> 
     )
     otro_admin = cuentas.persona("otro.admin@abasto.test", "Otra Admin")
     cuentas.miembro(a, otro_admin, "administrador")
-    _encender(cuentas)
-    _diario(cuentas)
     sucursales = cuentas.valor("SELECT count(*) FROM abasto.sucursal WHERE empresa_id = %(e)s AND activa", e=a)
     membresias = cuentas.valor("SELECT count(*) FROM abasto.membresia WHERE empresa_id = %(e)s AND estado = 'activa'", e=a)
     r = cuentas.cliente.post("/api/v1/plan/cancelar", json={"motivo": "Por ahora no"}, headers=cuentas.cabeceras(ana, a))

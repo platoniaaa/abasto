@@ -400,7 +400,9 @@ _CONTRATACION_ACTIVA = text(
     "SELECT id, plan_codigo FROM abasto.solicitud_plan_pago WHERE estado = 'activo' "
     "ORDER BY activada_en DESC NULLS LAST FOR UPDATE"
 )
-TEXTO_CANCELADO: Final = "Tu empresa volvió al plan Gratis. Tus datos y tu configuración quedan guardados."
+TEXTO_CANCELADO: Final = (
+    "Se canceló el plan de pago y la empresa volvió al plan Gratis. Los datos y la configuración quedan guardados."
+)
 
 
 def texto_cancelado(ultimo_dia: date | None) -> str:
@@ -408,8 +410,9 @@ def texto_cancelado(ultimo_dia: date | None) -> str:
     if ultimo_dia is None:
         return TEXTO_CANCELADO
     return (
-        f"El plan sigue activo hasta el {ultimo_dia:%d-%m-%Y}. Después la empresa vuelve al plan Gratis y no habrá cobros "
-        "nuevos. Los datos y la configuración quedan guardados."
+        f"Se canceló el plan de pago: sigue activo hasta el {ultimo_dia:%d-%m-%Y} y después la empresa vuelve al plan Gratis. "
+        "No habrá cobros nuevos, y los datos y la configuración quedan guardados. Antes de esa fecha, un Administrador puede "
+        "deshacerlo en Plan y soporte."
     )
 
 
@@ -445,7 +448,7 @@ async def cancelar_plan(sesion: AsyncSession, usuario_id: UUID, motivo: str | No
         )
     empresa_id = (await sesion.execute(text("SELECT app.empresa_actual()"))).scalar_one()
     texto_motivo = (motivo or "").strip() or None
-    ultimo_dia = await cobro.ultimo_dia_pagado(sesion, vigente.forma_cobro, vigente.precio_acordado_clp, cobro.hoy_en_santiago())
+    ultimo_dia = await cobro.ultimo_dia_pagado(sesion, cobro.hoy_en_santiago())
     if ultimo_dia is None:
         fila = await asignar_plan(sesion, empresa_id, PLAN_POR_DEFECTO, "Cancelación del cliente", activado_por=usuario_id)
         await registrar_auditoria(
@@ -571,5 +574,5 @@ async def cancelacion_del_plan(sesion: AsyncSession) -> dict[str, Any]:
             "si_cancela_hasta": None,
             "cancelado_hasta": cobro.ultimo_dia_antes_de(vigente.termina_en),
         }
-    hasta = await cobro.ultimo_dia_pagado(sesion, vigente.forma_cobro, vigente.precio_acordado_clp, cobro.hoy_en_santiago())
+    hasta = await cobro.ultimo_dia_pagado(sesion, cobro.hoy_en_santiago())
     return {"puede_cancelar": True, "si_cancela_hasta": hasta, "cancelado_hasta": None}
