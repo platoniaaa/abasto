@@ -110,7 +110,10 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         efectivo = await plan_efectivo(sesion)
         solicitudes = await de_la_empresa.mis_solicitudes(sesion)
         puede = await de_la_empresa.puede_pedir_pago(sesion)
-        catalogo = await planes_elegibles(sesion)
+        # El que canceló y todavía corre no se ofrece: para conservarlo está «Seguir con mi plan» (spec 2026-12-16).
+        catalogo = [
+            p for p in await planes_elegibles(sesion) if efectivo.termina_en is None or p["codigo"] != efectivo.codigo_asignado
+        ]
         condiciones = await precios.vigentes(sesion)
         cobro_mensual = cobro.resumen(await cobro.pendientes(sesion, cobro.hoy_en_santiago()))
         cancelacion = await de_la_empresa.cancelacion_del_plan(sesion)

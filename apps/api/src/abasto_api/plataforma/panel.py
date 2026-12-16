@@ -33,12 +33,13 @@ from abasto_api.planes import (
     es_plan_sin_pago,
     extender_prueba,
     historial_de_planes,
+    nivel_de_plan,
     plan_asignado_de,
 )
-from abasto_api.plataforma import agenda, precios
-from abasto_api.plataforma.cobro import ultimo_dia_antes_de
+from abasto_api.plataforma import agenda, cambio_de_plan, precios
+from abasto_api.plataforma.cobro import hoy_en_santiago, ultimo_dia_antes_de
 from abasto_api.revision_fila import comprobar_revision
-from abasto_api.trabajos.correos_ciclo import monto_primer_pago, puesta_en_marcha_a_pagar
+from abasto_api.trabajos.correos_ciclo import monto_primer_pago, precio_del_primer_pago, puesta_en_marcha_a_pagar
 
 ABIERTAS: Final = ("solicitada", "llamada_agendada", "integrando")
 SOPORTE_DURACION_DEFECTO_HORAS: Final = 72
@@ -235,6 +236,13 @@ async def listar_solicitudes(
         fila["transferencia_monto"] = (
             monto_primer_pago(fila["condiciones"], fila["periodicidad"]) if fila["transferencia_pendiente"] else None
         )
+        # Pidió otro plan mientras corre el que canceló: sus días sin usar y el descuento sugerido (spec 2026-12-16).
+        cambio = (
+            await cambio_de_plan.en_curso(sesion, fila["empresa_id"], str(fila["plan_codigo"]), hoy_en_santiago())
+            if fila["estado"] in ABIERTAS
+            else None
+        )
+        fila["cambio_de_plan"] = None if cambio is None else cambio.como_dato()
     return filas
 
 
@@ -409,8 +417,12 @@ async def activar(
     forma_cobro: str,
     limites_propios: Mapping[str, Valor] | None,
     motivo: str | None,
+    descuento_dias_clp: Decimal | None = None,
 ) -> UUID:
-    """`integrando → activo` y plan Pago asignado, en una sola transacción (RF-ADM-012.CA2, CA6 y CA7)."""
+    """`integrando → activo` y plan Pago asignado, en una sola transacción (RF-ADM-012.CA2, CA6 y CA7).
+
+    Si la empresa canceló su plan anterior y todavía corre, `descuento_dias_clp` es lo que se descuenta del primer pago por los
+    días que no alcanza a usar (spec 2026-12-16)."""
     fila = await _solicitud(sesion, solicitud_id)
     _exigir_estado(fila, "integrando")
     if fila["empresa_estado"] != "activa":
@@ -419,10 +431,21 @@ async def activar(
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Con precio 0 escribe el motivo, por ejemplo «piloto».")
     # Lo acordado queda fijo en la solicitud: cambiar el plan o el precio después no altera lo que el cliente debe transferir.
     condiciones = {**(fila["condiciones"] or {}), "precio_acordado_clp": int(precio_acordado_clp)}
+    await asignado_vigente_para_cambiar(sesion, fila["empresa_id"])  # bloqueado: el término no cambia mientras se calcula
+    descuento = cambio_de_plan.condiciones_del_descuento(
+        await cambio_de_plan.en_curso(sesion, fila["empresa_id"], str(fila["plan_codigo"]), hoy_en_santiago()),
+        None if descuento_dias_clp is None else int(descuento_dias_clp),
+        precio_del_primer_pago(condiciones, str(fila["periodicidad"])) or 0,
+    )
+    if descuento is not None:
+        condiciones["cambio_de_plan"] = descuento
     # Con transferencia y algo por pagar (el precio o la puesta en marcha), queda un pago por confirmar: el cliente ve los datos y
     # el fundador lo confirma al recibirlo. La factura se lleva fuera de Abasto.
-    por_cobrar = forma_cobro == "transferencia" and (precio_acordado_clp > 0 or puesta_en_marcha_a_pagar(condiciones) > 0)
+    por_transferir = precio_del_primer_pago(condiciones, str(fila["periodicidad"])) or 0
+    por_cobrar = forma_cobro == "transferencia" and (por_transferir > 0 or puesta_en_marcha_a_pagar(condiciones) > 0)
     plazo = await _plazo_de_transferencia(sesion) if por_cobrar else None
+    # Los días del plan anterior alcanzaron para todo el primer pago: queda pagado, sin una transferencia que esperar.
+    cubierto = forma_cobro == "transferencia" and not por_cobrar and precio_acordado_clp > 0
     plan_id = await activar_plan_pago(
         sesion,
         fila["empresa_id"],
@@ -438,9 +461,17 @@ async def activar(
         text(
             "UPDATE abasto.solicitud_plan_pago SET estado = 'activo', activada_en = now(), estado_cambiado_en = now(), "
             "transferencia_confirmar_antes_de = now() + make_interval(days => CAST(:plazo AS integer)), "
+            "transferencia_confirmada_en = CASE WHEN :cubierto THEN now() END, "
+            "transferencia_confirmada_por = CASE WHEN :cubierto THEN CAST(:u AS uuid) END, "
             "condiciones = CAST(:condiciones AS jsonb) WHERE id = :id"
         ),
-        {"id": solicitud_id, "plazo": plazo, "condiciones": json.dumps(condiciones)},
+        {
+            "id": solicitud_id,
+            "plazo": 0 if cubierto else plazo,
+            "cubierto": cubierto,
+            "u": usuario_id,
+            "condiciones": json.dumps(condiciones),
+        },
     )
     await _auditar_solicitud(sesion, fila, "activo")
     await registrar_auditoria(
@@ -450,7 +481,7 @@ async def activar(
         plan_id,
         None,
         {"id": plan_id, "precio_acordado_clp": int(precio_acordado_clp), "forma_cobro": forma_cobro},
-        {"empresa_id": str(fila["empresa_id"]), "solicitud_plan_pago_id": str(solicitud_id)},
+        {"empresa_id": str(fila["empresa_id"]), "solicitud_plan_pago_id": str(solicitud_id), "cambio_de_plan": descuento},
         sin_empresa=True,
     )
     return plan_id
@@ -754,7 +785,7 @@ async def corregir_transferencia(
         condiciones["puesta_en_marcha_a_pagar_uf"] = 0
     if puesta_en_marcha_uf is not None:
         condiciones["puesta_en_marcha_a_pagar_uf"] = float(puesta_en_marcha_uf)
-    if precio_acordado_clp == 0 and puesta_en_marcha_a_pagar(condiciones) == 0:
+    if not precio_del_primer_pago(condiciones, str(fila["periodicidad"])) and puesta_en_marcha_a_pagar(condiciones) == 0:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Con ese monto no queda nada por transferir.")
     plazo = await _plazo_de_transferencia(sesion)
     if plazo_nuevo:
@@ -875,9 +906,6 @@ async def reactivar(sesion: AsyncSession, empresa_id: UUID, revision: int | None
     )
 
 
-_ORDEN_DE_PLAN: Final = {"una_sucursal": 0, "pago": 1, "corporativo": 2}
-
-
 def _clp(valor: Decimal | None) -> int | None:
     return None if valor is None else int(valor)
 
@@ -932,7 +960,7 @@ async def cambiar_plan(
     if actual is None or actual["codigo"] not in PLANES_ELEGIBLES:
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="La empresa no tiene un plan de pago.")
     destino = plan_codigo or str(actual["codigo"])
-    if _ORDEN_DE_PLAN[destino] > _ORDEN_DE_PLAN[str(actual["codigo"])]:
+    if nivel_de_plan(destino) > nivel_de_plan(str(actual["codigo"])):
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Para subir de plan, la empresa contrata desde Abasto.")
     precio = precio_acordado_clp if precio_acordado_clp is not None else actual["precio_acordado_clp"]
     cobro = forma_cobro or actual["forma_cobro"]

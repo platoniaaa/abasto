@@ -157,6 +157,31 @@ describe("/plan con una transferencia por confirmar", () => {
     expect(await pagina({ puede_cancelar: true, cancelado_hasta: null })).not.toContain("Seguir con mi plan");
   });
 
+  it("ya cancelado deja pedir otro plan sin esperar y dice que se descuentan los días", async () => {
+    const corporativo = { codigo: "corporativo", nombre: "Corporativo", limite_sucursales: 16, limite_usuarios: 30, limite_productos: 50000, red_multisucursal: true, canales_mensajeria: true, conectores: true };
+    const cancelado = { cancelado_hasta: "2026-12-31", puede_pedir_pago: true, planes_elegibles: [corporativo] };
+    const html = await pagina(cancelado);
+    expect(html).toContain("los días pagados que no uses se descuentan del primer pago");
+    expect(html).toMatch(/<input[^>]*value="corporativo"[^>]*checked|<input[^>]*checked[^>]*value="corporativo"/);
+    const baja = await pagina({ ...cancelado, codigo_asignado: "corporativo", planes_elegibles: [{ ...corporativo, codigo: "pago", nombre: "Premium" }] });
+    expect(baja).toContain("el plan nuevo parte al día siguiente");
+    expect(baja).not.toContain("se descuentan del primer pago");
+  });
+
+  it("con el cambio pedido no ofrece seguir con el plan: primero se retira la solicitud", async () => {
+    const solicitud_abierta = { id: "s1", estado: "solicitada", plan_codigo: "corporativo", fecha_llamada: null, contacto_correo: "ana@abasto.test", revision: 1 };
+    const html = await pagina({ cancelado_hasta: "2026-12-31", solicitud_abierta });
+    expect(html).toContain("primero retira esa solicitud");
+    expect(html).not.toContain("Seguir con mi plan");
+  });
+
+  it("si el plan nuevo no está pagado, cancelar devuelve al que tenía pagado", async () => {
+    const html = await pagina({ plan_codigo: "corporativo", codigo_asignado: "corporativo", puede_cancelar: true, si_cancela_hasta: "2026-12-31", si_cancela_vuelve_a: "pago" });
+    expect(html).toContain("si cancelas hoy vuelves a Premium");
+    expect(html).toContain("Entiendo que vuelvo a Premium hasta el");
+    expect(html).not.toContain("tu plan sigue activo hasta el");
+  });
+
   it("el cobro mensual se ve solo si hay algo pendiente (con el cobro apagado viene nulo)", async () => {
     expect(await pagina({ cobro_mensual: null })).not.toContain("Cobro mensual");
     const html = await pagina({

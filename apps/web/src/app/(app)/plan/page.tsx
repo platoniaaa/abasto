@@ -51,6 +51,8 @@ type Plan = {
   puede_cancelar?: boolean;
   /** Cancelar (spec 2026-12-16): el último día que seguiría el plan si cancela hoy; nulo si vuelve a Gratis al instante. */
   si_cancela_hasta?: string | null;
+  /** Cancelar un plan nuevo sin haberlo pagado devuelve al que tenía pagado: su código. */
+  si_cancela_vuelve_a?: string | null;
   /** Ya canceló: el último día de su plan. */
   cancelado_hasta?: string | null;
 };
@@ -104,11 +106,14 @@ async function retirar(id: string, revision: number) {
 async function cancelarPlan(datos: FormData) {
   "use server";
   if (datos.get("confirmo") !== "si") redirect(`/plan?error=${encodeURIComponent("Marca la casilla para confirmar que quieres cancelar.")}`);
-  const r = await llamarApi<{ ultimo_dia: string | null }>("/api/v1/plan/cancelar", { metodo: "POST", idempotencia: randomUUID(), cuerpo: { motivo: texto(datos, "motivo") } });
+  const r = await llamarApi<{ ultimo_dia: string | null; vuelve_a: string | null }>("/api/v1/plan/cancelar", { metodo: "POST", idempotencia: randomUUID(), cuerpo: { motivo: texto(datos, "motivo") } });
   const hasta = r.ok ? r.datos.ultimo_dia : null;
+  const vuelveA = r.ok ? r.datos.vuelve_a : null;
   volver(
     r,
-    hasta
+    hasta && vuelveA
+      ? `Listo: vuelves a ${NOMBRE_PLAN[vuelveA] ?? vuelveA}, que tienes pagado hasta el ${fecha(hasta)}. No habrá cobros nuevos.`
+      : hasta
       ? `Listo, cancelaste tu plan. Sigue activo hasta el ${fecha(hasta)} y no habrá cobros nuevos.`
       : "Listo: tu empresa volvió al plan Gratis. Tus datos y tu configuración quedan guardados.",
   );
@@ -163,6 +168,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
   if (!p.ok) return <div className="aviso error" role="alert"><p>{p.error.mensaje}</p></div>;
   const plan = p.datos;
   const s = plan.solicitud_abierta;
+  const porDefecto = (plan.planes_elegibles.find((x) => x.codigo === "pago") ?? plan.planes_elegibles[0])?.codigo;
   const accesos = a.ok ? a.datos : [];
   const pedido = accesos.find((x) => x.estado === "solicitado");
   return (
@@ -193,11 +199,18 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
             Cancelaste tu plan. Sigue activo hasta el <strong>{fecha(plan.cancelado_hasta)}</strong>; después tu empresa vuelve al plan Gratis y no habrá
             cobros nuevos. Tus datos quedan guardados.
           </p>
-          <form action={seguirConElPlan}>
-            <button className="btn sec2 peq" type="submit">
-              Seguir con mi plan
-            </button>
-          </form>
+          {s ? (
+            <p>
+              Pediste cambiarte a {NOMBRE_PLAN[s.plan_codigo] ?? s.plan_codigo}. Si prefieres seguir con tu plan,{" "}
+              {s.estado === "integrando" ? "escríbenos." : "primero retira esa solicitud."}
+            </p>
+          ) : (
+            <form action={seguirConElPlan}>
+              <button className="btn sec2 peq" type="submit">
+                Seguir con mi plan
+              </button>
+            </form>
+          )}
         </div>
       )}
       {pedido && (
@@ -271,6 +284,13 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         )}
         {plan.puede_pedir_pago && (
           <form className="form-grid" action={contratar} aria-label="Contratar un plan">
+            {plan.cancelado_hasta && (
+              <p className="sec">
+                {plan.codigo_asignado === "corporativo"
+                  ? `Puedes pedir el cambio ahora. Como tienes Corporativo pagado hasta el ${fecha(plan.cancelado_hasta)}, el plan nuevo parte al día siguiente.`
+                  : `No tienes que esperar al ${fecha(plan.cancelado_hasta)} para cambiarte: sigues con tu plan mientras preparamos el nuevo y los días pagados que no uses se descuentan del primer pago.`}
+              </p>
+            )}
             <fieldset className="opciones-plan">
               <legend className="oculto-visual">Plan</legend>
               {plan.planes_elegibles.map((x) => {
@@ -278,7 +298,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
                 return (
                   <label key={x.codigo} className="opcion-plan">
                     <span className="opcion-plan__cabeza">
-                      <input type="radio" name="plan_codigo" value={x.codigo} required defaultChecked={x.codigo === "pago"} />
+                      <input type="radio" name="plan_codigo" value={x.codigo} required defaultChecked={x.codigo === porDefecto} />
                       <strong className="opcion-plan__nombre">{x.nombre}</strong>
                     </span>
                     <span className="opcion-plan__precio">{precio.precio}</span>
@@ -333,7 +353,13 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         <section className="tarjeta mb" aria-labelledby="t-cancelar">
           <h2 id="t-cancelar">Cancelar el plan</h2>
           <p className="sec">
-            {plan.si_cancela_hasta ? (
+            {plan.si_cancela_hasta && plan.si_cancela_vuelve_a ? (
+              <>
+                Puedes cancelar cuando quieras. Como todavía no confirmamos el pago de este plan, si cancelas hoy vuelves a{" "}
+                {NOMBRE_PLAN[plan.si_cancela_vuelve_a] ?? plan.si_cancela_vuelve_a}, que tienes pagado hasta el{" "}
+                <strong>{fecha(plan.si_cancela_hasta)}</strong>. Después tu empresa pasa al plan Gratis.
+              </>
+            ) : plan.si_cancela_hasta ? (
               <>
                 Puedes cancelar cuando quieras. Si cancelas hoy, tu plan sigue activo hasta el <strong>{fecha(plan.si_cancela_hasta)}</strong> y no habrá
                 cobros nuevos. Después tu empresa vuelve al plan Gratis.
@@ -342,7 +368,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
               "Puedes cancelar cuando quieras. Si cancelas hoy, tu empresa vuelve al plan Gratis al instante."
             )}{" "}
             No se borra nada: tus productos, ventas, órdenes, sucursales y usuarios quedan guardados.{" "}
-            {plan.si_cancela_hasta
+            {plan.si_cancela_hasta && !plan.si_cancela_vuelve_a
               ? "Hasta ese día puedes arrepentirte y seguir con tu plan; cuando termine, puedes volver a contratar."
               : "Puedes volver a contratar cuando quieras."}{" "}
             Lo que esté por pagar sigue pendiente.
@@ -360,7 +386,10 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
             </div>
             <label>
               <input type="checkbox" name="confirmo" value="si" required />{" "}
-              {plan.si_cancela_hasta ? `Entiendo que mi plan termina el ${fecha(plan.si_cancela_hasta)} y vuelvo a Gratis` : "Entiendo que vuelvo al plan Gratis"}
+              {plan.si_cancela_hasta && plan.si_cancela_vuelve_a
+                ? `Entiendo que vuelvo a ${NOMBRE_PLAN[plan.si_cancela_vuelve_a] ?? plan.si_cancela_vuelve_a} hasta el ${fecha(plan.si_cancela_hasta)}`
+                : plan.si_cancela_hasta
+                ? `Entiendo que mi plan termina el ${fecha(plan.si_cancela_hasta)} y vuelvo a Gratis` : "Entiendo que vuelvo al plan Gratis"}
             </label>
             <div>
               <button className="btn sec2" type="submit">

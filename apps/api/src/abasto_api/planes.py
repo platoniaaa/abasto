@@ -159,6 +159,14 @@ PLANES_CON_INTEGRACION: Final = (PLAN_DE_INTEGRACION, PLAN_CORPORATIVO)
 CLAVE_DIAS_DE_PRUEBA: Final = "prueba_dias"
 CLAVE_EXTENSION_MAXIMA: Final = "prueba_extension_max_dias"
 """Máximo de días con que el fundador extiende la prueba de una vez (`configuracion_plataforma`)."""
+_NIVEL_DE_PLAN: Final = {"una_sucursal": 0, PLAN_DE_INTEGRACION: 1, PLAN_CORPORATIVO: 2}
+
+
+def nivel_de_plan(codigo: str | None) -> int:
+    """El orden de los planes de pago, de menor a mayor; -1 si el plan no es de pago."""
+    return _NIVEL_DE_PLAN.get(codigo or "", -1)
+
+
 _AVISO_DE_USUARIOS: Final = ", contando las invitaciones pendientes"
 
 
@@ -308,7 +316,8 @@ async def plan_efectivo(sesion: AsyncSession) -> PlanEfectivo:
         vence_en = asignado[3]
         termina_en = asignado[4]
     integrando = (await sesion.execute(_INTEGRANDO)).scalar()
-    por_integracion = integrando is not None and codigo_asignado != integrando
+    # Quien canceló un plan mayor y contrató uno menor sigue con el que pagó hasta su último día (spec 2026-12-16).
+    por_integracion = integrando is not None and nivel_de_plan(str(integrando)) > nivel_de_plan(codigo_asignado)
     codigo = str(integrando) if por_integracion else (codigo_asignado or PLAN_POR_DEFECTO)
     # Inerte desde 2026-11-25 (Gratis para siempre): ninguna empresa queda en solo lectura, ni siquiera una en `prueba` vencida
     # antes de correr `pasar-prueba-a-gratis`. El término se sigue informando; el código se borra en una rama futura.
@@ -447,6 +456,8 @@ _CANDIDATO_A_COBRO = text(
            SELECT 1 FROM abasto.solicitud_plan_pago s
             WHERE s.empresa_id = pa.empresa_id AND s.estado = 'activo'
               AND (s.periodicidad = 'anual'
+                   -- Contratada este mes: su primera transferencia ya lo paga, también si subió de plan sin pasar por Gratis.
+                   OR s.activada_en >= (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
                    OR (s.transferencia_confirmar_antes_de IS NOT NULL AND s.transferencia_confirmada_en IS NULL)))
        AND NOT EXISTS (SELECT 1 FROM abasto.cobro c WHERE c.empresa_id = pa.empresa_id AND c.periodo = :periodo)
     """
@@ -494,6 +505,40 @@ async def programar_termino(sesion: AsyncSession, plan_asignado_id: UUID, termin
 
     Con la fila bloqueada por `asignado_vigente_para_cancelar`."""
     await sesion.execute(_PROGRAMAR_TERMINO, {"id": plan_asignado_id, "termina_en": termina_en})
+
+
+@dataclass(frozen=True)
+class CanceladoQueCorre:
+    """Un plan de pago que el cliente canceló y que sigue hasta `termina_en` (o seguía, si lo cerró un cambio de plan)."""
+
+    codigo: str
+    precio_acordado_clp: Decimal | None
+    forma_cobro: str | None
+    limites_propios: Mapping[str, Any]
+    solicitud_plan_pago_id: UUID | None
+    termina_en: datetime
+    termino_pedido_en: datetime
+
+
+_CANCELADO = (
+    "SELECT p.codigo, pa.precio_acordado_clp, pa.forma_cobro, pa.limites_propios, pa.solicitud_plan_pago_id, pa.termina_en, "
+    "pa.termino_pedido_en FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = :e AND pa.termina_en > now() AND "
+)
+_CANCELADO_QUE_CORRE = text(_CANCELADO + "pa.hasta IS NULL")
+_CANCELADO_QUE_CERRO = text(_CANCELADO + "pa.hasta = :cierre")
+
+
+async def cancelado_que_corre(sesion: AsyncSession, empresa_id: UUID) -> CanceladoQueCorre | None:
+    """El plan vigente de `empresa_id`, si el cliente lo canceló y todavía no llega a su término."""
+    fila = (await sesion.execute(_CANCELADO_QUE_CORRE, {"e": empresa_id})).mappings().first()
+    return None if fila is None else CanceladoQueCorre(**fila)
+
+
+async def cancelado_que_cerro(sesion: AsyncSession, empresa_id: UUID, cierre: datetime) -> CanceladoQueCorre | None:
+    """El plan cancelado que cerró la activación de otro en el instante `cierre`, si sus días pagados todavía no terminan."""
+    fila = (await sesion.execute(_CANCELADO_QUE_CERRO, {"e": empresa_id, "cierre": cierre})).mappings().first()
+    return None if fila is None else CanceladoQueCorre(**fila)
 
 
 async def cobro_vigente(sesion: AsyncSession) -> Row[Any] | None:

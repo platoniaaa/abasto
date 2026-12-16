@@ -4734,6 +4734,8 @@ export interface components {
         };
         /** Activar */
         Activar: {
+            /** Descuento Dias Clp */
+            descuento_dias_clp?: number | string | null;
             /**
              * Forma Cobro
              * @enum {string}

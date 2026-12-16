@@ -66,6 +66,21 @@
       "Activar": {
         "additionalProperties": false,
         "properties": {
+          "descuento_dias_clp": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descuento Dias Clp"
+          },
           "forma_cobro": {
             "enum": [
               "transferencia",

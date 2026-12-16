@@ -49,6 +49,7 @@ export async function avanzarSolicitud(id: string, revision: number, paso: strin
       limite_sucursales: entero(datos, "limite_sucursales"),
       limite_usuarios: entero(datos, "limite_usuarios"),
       motivo: texto(datos, "motivo"),
+      descuento_dias_clp: texto(datos, "descuento_dias_clp") ?? undefined,
     };
   if (paso === "anular_transferencia") cuerpo = { motivo: texto(datos, "motivo") ?? "" };
   if (paso === "corregir_transferencia") {

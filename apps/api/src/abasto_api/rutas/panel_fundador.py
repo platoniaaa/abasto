@@ -36,10 +36,10 @@ from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.planes import FILA_PLAN_ASIGNADO
-from abasto_api.plataforma import correos, correos_reunion, panel, precios, resumen, tareas
+from abasto_api.plataforma import cobro, correos, correos_reunion, panel, precios, resumen, tareas
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.rutas.canales_webhook import RUTA_WHATSAPP
-from abasto_api.trabajos.correos_ciclo import avisar_evento, referencia_de
+from abasto_api.trabajos.correos_ciclo import avisar_evento, descuento_por_dias, referencia_de
 
 enrutador = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
@@ -81,6 +81,8 @@ class Activar(ModeloEntrada):
     limite_usuarios: Annotated[int, Field(ge=1)] | None = None
     limite_productos: Annotated[int, Field(ge=1)] | None = None
     motivo: Annotated[str, Field(max_length=300)] | None = None
+    descuento_dias_clp: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=0)] | None = None
+    """Por los días sin usar del plan que canceló; obligatorio (puede ser 0) si todavía corre (spec 2026-12-16)."""
 
 
 class ExtenderPrueba(ModeloEntrada):
@@ -309,11 +311,13 @@ async def activar(
             forma_cobro=cuerpo.forma_cobro,
             limites_propios=limites or None,
             motivo=(cuerpo.motivo or "").strip() or None,
+            descuento_dias_clp=cuerpo.descuento_dias_clp,
         )
         activada = (
             await sesion.execute(
                 text(
-                    "SELECT empresa_id, plan_codigo, transferencia_confirmar_antes_de IS NOT NULL AS por_cobrar "
+                    "SELECT empresa_id, plan_codigo, condiciones, transferencia_confirmar_antes_de IS NOT NULL "
+                    "AND transferencia_confirmada_en IS NULL AS por_cobrar "
                     "FROM abasto.solicitud_plan_pago WHERE id = :id"
                 ),
                 {"id": solicitud_id},
@@ -328,6 +332,9 @@ async def activar(
             referencia_id=solicitud_id,
         )
     detalle = f"Terminamos la puesta en marcha: tu plan {_NOMBRE_PLAN[activada.plan_codigo]} quedó activo."
+    descuento = descuento_por_dias(activada.condiciones)
+    if descuento:
+        detalle += f" Descontamos {cobro.pesos(descuento)} + IVA del primer pago por los días que te quedaban del plan anterior."
     if cuerpo.forma_cobro == "transferencia" and not activada.por_cobrar:
         detalle += " No tienes ningún pago pendiente."  # con factura, lo que se cobra va fuera de Abasto
     await correos.avisar_solicitud(

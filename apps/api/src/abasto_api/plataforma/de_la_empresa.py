@@ -20,13 +20,16 @@ from abasto_api.planes import (
     FILA_PLAN_ASIGNADO,
     PLAN_DE_INTEGRACION,
     PLANES_CON_INTEGRACION,
+    CanceladoQueCorre,
     activar_plan_pago,
+    cancelado_que_cerro,
     es_plan_sin_pago,
     plan_efectivo,
 )
 from abasto_api.plataforma import agenda, cobro, precios
 from abasto_api.plataforma.panel import ABIERTAS, validar_duracion_soporte
 from abasto_api.privacidad import contiene_correo
+from abasto_api.trabajos.correos_ciclo import NOMBRE_PLAN
 
 ORDEN_DE_ALCANCE: Final = {"lectura": 0, "lectura_escritura": 1}
 
@@ -55,9 +58,32 @@ async def mis_solicitudes(sesion: AsyncSession) -> list[dict[str, Any]]:
 
 
 async def puede_pedir_pago(sesion: AsyncSession) -> bool:
+    """Sin un plan de pago, o con uno que ya canceló y todavía corre: puede cambiarse sin esperar (spec 2026-12-16)."""
     estado = (await sesion.execute(text("SELECT estado FROM abasto.empresa WHERE id = app.empresa_actual()"))).scalar()
     efectivo = await plan_efectivo(sesion)
-    return estado == "activa" and es_plan_sin_pago(efectivo.codigo_asignado)
+    return estado == "activa" and (es_plan_sin_pago(efectivo.codigo_asignado) or efectivo.termina_en is not None)
+
+
+async def _exigir_que_pueda_pedir(sesion: AsyncSession, plan_codigo: str, mensaje: str) -> None:
+    """409 si la empresa no puede pedir `plan_codigo`. Bloquea la empresa antes de mirar: arrepentirse de cancelar y pedir otro
+    plan a la vez no pueden pasar los dos."""
+    await sesion.execute(text("SELECT id FROM abasto.empresa WHERE id = app.empresa_actual() FOR UPDATE"))
+    if not await puede_pedir_pago(sesion):
+        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje=mensaje)
+    actual = await plan_efectivo(sesion)
+    if actual.termina_en is None:
+        return
+    if plan_codigo == actual.codigo_asignado:
+        raise ErrorAbasto(
+            CodigoError.TRANSICION_NO_PERMITIDA,
+            mensaje="Ese es el plan que cancelaste y todavía está activo: para conservarlo, elige «Seguir con mi plan».",
+        )
+    if plan_codigo not in PLANES_CON_INTEGRACION:  # se activa al contratar: cortaría los días que ya pagó
+        ultimo_dia = cobro.ultimo_dia_antes_de(actual.termina_en)
+        raise ErrorAbasto(
+            CodigoError.TRANSICION_NO_PERMITIDA,
+            mensaje=f"Tu plan actual sigue pagado hasta el {ultimo_dia:%d-%m-%Y}. Puedes contratar este desde el día siguiente.",
+        )
 
 
 async def crear_solicitud(
@@ -71,9 +97,7 @@ async def crear_solicitud(
     plan_codigo: str = PLAN_DE_INTEGRACION,
 ) -> UUID:
     """01 RF-PLAT-070.CA1, CA4 y CA5. `plan_codigo` es el plan que eligió: "1 sucursal" o "Multisucursal" (17-11-2026)."""
-    if not await puede_pedir_pago(sesion):
-        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Tu empresa no puede pedir el plan Pago ahora.")
-    await sesion.execute(text("SELECT id FROM abasto.empresa WHERE id = app.empresa_actual() FOR UPDATE"))
+    await _exigir_que_pueda_pedir(sesion, plan_codigo, "Tu empresa no puede pedir el plan Pago ahora.")
     abierta = (
         await sesion.execute(
             text("SELECT id, estado FROM abasto.solicitud_plan_pago WHERE estado = ANY(:a)"), {"a": list(ABIERTAS)}
@@ -120,10 +144,8 @@ async def crear_solicitud(
 Periodicidad = Literal["mensual", "anual"]
 
 
-async def _abierta_o_error(sesion: AsyncSession) -> None:
-    if not await puede_pedir_pago(sesion):
-        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Tu empresa no puede contratar un plan ahora.")
-    await sesion.execute(text("SELECT id FROM abasto.empresa WHERE id = app.empresa_actual() FOR UPDATE"))
+async def _abierta_o_error(sesion: AsyncSession, plan_codigo: str) -> None:
+    await _exigir_que_pueda_pedir(sesion, plan_codigo, "Tu empresa no puede contratar un plan ahora.")
     abierta = (
         await sesion.execute(
             text("SELECT id, estado FROM abasto.solicitud_plan_pago WHERE estado = ANY(:a)"), {"a": list(ABIERTAS)}
@@ -159,7 +181,7 @@ async def contratar(
     los portales B2B se coordina en la puesta en marcha (TODO(definitiva): la carga real en portales).
     TODO(definitiva): precio en pesos con la UF del día al facturar; hoy `precio_acordado_clp` queda nulo y manda la UF.
     """
-    await _abierta_o_error(sesion)
+    await _abierta_o_error(sesion, plan_codigo)
     condiciones = await precios.vigentes(sesion)
     # Sin precio fijado (Corporativo «a conversar»), la copia queda con `mensual_uf` nulo.
     precio_plan = dict(condiciones["precios"]["planes"].get(plan_codigo) or {"mensual_uf": None, "puesta_en_marcha_uf": 0})
@@ -400,20 +422,39 @@ _CONTRATACION_ACTIVA = text(
     "SELECT id, plan_codigo FROM abasto.solicitud_plan_pago WHERE estado = 'activo' "
     "ORDER BY activada_en DESC NULLS LAST FOR UPDATE"
 )
+_CONTRATO_DE_AHORA: Final = (
+    "SELECT empresa_id, activada_en FROM abasto.solicitud_plan_pago WHERE empresa_id = app.empresa_actual() "
+    "AND estado = 'activo' ORDER BY activada_en DESC NULLS LAST LIMIT 1"
+)
 TEXTO_CANCELADO: Final = (
     "Se canceló el plan de pago y la empresa volvió al plan Gratis. Los datos y la configuración quedan guardados."
 )
 
 
-def texto_cancelado(ultimo_dia: date | None) -> str:
-    """Lo que dicen el correo y el aviso: sigue hasta el último día pagado, o ya volvió a Gratis."""
+def texto_cancelado(ultimo_dia: date | None, vuelve_a: str | None = None) -> str:
+    """Lo que dicen el correo y el aviso: sigue hasta el último día pagado, vuelve al plan que tenía pagado o ya es Gratis."""
     if ultimo_dia is None:
         return TEXTO_CANCELADO
+    if vuelve_a is not None:
+        return (
+            f"Se canceló el plan nuevo: la empresa vuelve al plan {NOMBRE_PLAN.get(vuelve_a, vuelve_a)}, que ya tenía pagado "
+            f"hasta el {ultimo_dia:%d-%m-%Y}. Después pasa al plan Gratis. No habrá cobros nuevos, y los datos y la "
+            "configuración quedan guardados."
+        )
     return (
         f"Se canceló el plan de pago: sigue activo hasta el {ultimo_dia:%d-%m-%Y} y después la empresa vuelve al plan Gratis. "
         "No habrá cobros nuevos, y los datos y la configuración quedan guardados. Antes de esa fecha, un Administrador puede "
         "deshacerlo en Plan y soporte."
     )
+
+
+async def _plan_que_recupera(sesion: AsyncSession) -> CanceladoQueCorre | None:
+    """Si el contrato de ahora reemplazó a uno cancelado con días pagados, ese plan: cancelar sin haber pagado el nuevo no le
+    quita lo que ya tenía (spec 2026-12-16)."""
+    contrato = (await sesion.execute(text(_CONTRATO_DE_AHORA))).first()
+    if contrato is None or contrato.activada_en is None:
+        return None
+    return await cancelado_que_cerro(sesion, contrato.empresa_id, contrato.activada_en)
 
 
 async def cancelar_plan(sesion: AsyncSession, usuario_id: UUID, motivo: str | None) -> dict[str, Any]:
@@ -449,7 +490,32 @@ async def cancelar_plan(sesion: AsyncSession, usuario_id: UUID, motivo: str | No
     empresa_id = (await sesion.execute(text("SELECT app.empresa_actual()"))).scalar_one()
     texto_motivo = (motivo or "").strip() or None
     ultimo_dia = await cobro.ultimo_dia_pagado(sesion, cobro.hoy_en_santiago())
-    if ultimo_dia is None:
+    recupera = await _plan_que_recupera(sesion) if ultimo_dia is None else None
+    if recupera is not None:
+        ultimo_dia = cobro.ultimo_dia_antes_de(recupera.termina_en)
+        fila = await asignar_plan(
+            sesion,
+            empresa_id,
+            recupera.codigo,
+            "Canceló el plan nuevo sin pagarlo: vuelve al que tenía pagado",
+            limites_propios=recupera.limites_propios,
+            activado_por=usuario_id,
+            precio_acordado_clp=recupera.precio_acordado_clp,
+            forma_cobro=recupera.forma_cobro,
+            solicitud_plan_pago_id=recupera.solicitud_plan_pago_id,
+            termina_en=recupera.termina_en,
+            termino_pedido_en=recupera.termino_pedido_en,
+        )
+        await registrar_auditoria(
+            sesion,
+            Accion.PLAN_ASIGNADO_CREADO,
+            FILA_PLAN_ASIGNADO,
+            fila,
+            {"id": vigente.id, "plan_codigo": vigente.codigo},
+            {"id": fila, "plan_codigo": recupera.codigo},
+            {"motivo": "Vuelve al plan que tenía pagado", "ultimo_dia": ultimo_dia.isoformat()},
+        )
+    elif ultimo_dia is None:
         fila = await asignar_plan(sesion, empresa_id, PLAN_POR_DEFECTO, "Cancelación del cliente", activado_por=usuario_id)
         await registrar_auditoria(
             sesion,
@@ -463,6 +529,7 @@ async def cancelar_plan(sesion: AsyncSession, usuario_id: UUID, motivo: str | No
     else:
         fila = vigente.id
         await programar_termino(sesion, vigente.id, cobro.termino_despues_de(ultimo_dia))
+    vuelve_a = None if recupera is None else recupera.codigo
     contratacion = (await sesion.execute(_CONTRATACION_ACTIVA)).first()
     if contratacion is not None:
         await sesion.execute(
@@ -501,10 +568,11 @@ async def cancelar_plan(sesion: AsyncSession, usuario_id: UUID, motivo: str | No
     await emitir_evento(
         sesion,
         "empresa.plan_cambiado",
-        ContenidoEvento(proceso_id=f"plan-cancelado:{uuid4()}", texto=texto_cancelado(ultimo_dia)),
+        ContenidoEvento(proceso_id=f"plan-cancelado:{uuid4()}", texto=texto_cancelado(ultimo_dia, vuelve_a)),
     )
     return {
-        "plan_codigo": PLAN_POR_DEFECTO if ultimo_dia is None else vigente.codigo,
+        "plan_codigo": vuelve_a or (PLAN_POR_DEFECTO if ultimo_dia is None else vigente.codigo),
+        "vuelve_a": vuelve_a,
         "plan_anterior": vigente.codigo,
         "solicitud_plan_pago_id": None if contratacion is None else contratacion.id,
         "ultimo_dia": ultimo_dia,
@@ -527,6 +595,16 @@ async def seguir_con_el_plan(sesion: AsyncSession) -> dict[str, Any]:
         raise ErrorAbasto(
             CodigoError.TRANSICION_NO_PERMITIDA,
             mensaje="No hay una cancelación que deshacer. Si tu plan ya terminó, puedes contratarlo de nuevo.",
+        )
+    await sesion.execute(text("SELECT id FROM abasto.empresa WHERE id = app.empresa_actual() FOR UPDATE"))
+    pedida = (
+        await sesion.execute(text("SELECT estado FROM abasto.solicitud_plan_pago WHERE estado = ANY(:a)"), {"a": list(ABIERTAS)})
+    ).scalar()
+    if pedida is not None:
+        raise ErrorAbasto(
+            CodigoError.SOLICITUD_ABIERTA,
+            mensaje="Ya pediste cambiarte a otro plan. Para seguir con el que tienes, "
+            + ("escríbenos: ya lo estamos configurando." if pedida == "integrando" else "primero retira esa solicitud."),
         )
     await programar_termino(sesion, vigente.id, None)
     # La misma transacción marcó las dos filas, así que la contratación es la cancelada en ese instante.
@@ -567,12 +645,21 @@ async def cancelacion_del_plan(sesion: AsyncSession) -> dict[str, Any]:
 
     vigente = await cobro_vigente(sesion)
     if vigente is None or vigente.codigo not in PLANES_ELEGIBLES:
-        return {"puede_cancelar": False, "si_cancela_hasta": None, "cancelado_hasta": None}
+        return {"puede_cancelar": False, "si_cancela_hasta": None, "si_cancela_vuelve_a": None, "cancelado_hasta": None}
     if vigente.termina_en is not None:
         return {
             "puede_cancelar": False,
             "si_cancela_hasta": None,
+            "si_cancela_vuelve_a": None,
             "cancelado_hasta": cobro.ultimo_dia_antes_de(vigente.termina_en),
         }
     hasta = await cobro.ultimo_dia_pagado(sesion, cobro.hoy_en_santiago())
-    return {"puede_cancelar": True, "si_cancela_hasta": hasta, "cancelado_hasta": None}
+    recupera = await _plan_que_recupera(sesion) if hasta is None else None
+    if recupera is not None:
+        hasta = cobro.ultimo_dia_antes_de(recupera.termina_en)
+    return {
+        "puede_cancelar": True,
+        "si_cancela_hasta": hasta,
+        "si_cancela_vuelve_a": None if recupera is None else recupera.codigo,
+        "cancelado_hasta": None,
+    }

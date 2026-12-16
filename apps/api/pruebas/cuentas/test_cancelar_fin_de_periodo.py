@@ -129,7 +129,7 @@ def test_cancelar_un_mes_cobrado_mantiene_el_plan_hasta_fin_de_mes_y_no_cobra_ma
     assert r.status_code == 200, r.text
     assert (r.json()["plan_codigo"], r.json()["ultimo_dia"]) == ("pago", FIN_DE_MES.isoformat())
     plan = _plan(cuentas, ana, a)
-    assert (plan["plan_codigo"], plan["codigo_asignado"], plan["puede_pedir_pago"]) == ("pago", "pago", False)
+    assert (plan["plan_codigo"], plan["codigo_asignado"], plan["puede_pedir_pago"]) == ("pago", "pago", True)
     assert (plan["puede_cancelar"], plan["si_cancela_hasta"], plan["cancelado_hasta"]) == (False, None, FIN_DE_MES.isoformat())
     assert cuentas.fila("SELECT estado, motivo_cancelacion FROM abasto.solicitud_plan_pago WHERE id = %(i)s", i=solicitud) == (
         "cancelada",

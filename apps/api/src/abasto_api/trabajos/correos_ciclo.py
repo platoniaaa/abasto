@@ -114,9 +114,34 @@ def _con_precio_cero(condiciones: dict[str, Any] | None) -> bool:
     return (condiciones or {}).get("precio_acordado_clp") == 0
 
 
-def monto_primer_pago(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
-    """`monto_de` más la puesta en marcha que quedó por pagar al contratar (con precio 0, solo la puesta en marcha)."""
+def descuento_por_dias(condiciones: dict[str, Any] | None) -> int:
+    """Lo que el fundador descontó por los días sin usar del plan anterior (spec 2026-12-16); 0 si no hubo un cambio de plan."""
+    return int(((condiciones or {}).get("cambio_de_plan") or {}).get("descuento_clp") or 0)
+
+
+def precio_del_primer_pago(condiciones: dict[str, Any] | None, periodicidad: str) -> int | None:
+    """Los pesos netos del primer período, con el descuento del cambio de plan; nulo sin un precio acordado en pesos."""
+    acordado = (condiciones or {}).get("precio_acordado_clp")
+    if acordado is None:
+        return None
+    return max(int(acordado) * (12 if periodicidad == "anual" else 1) - descuento_por_dias(condiciones), 0)
+
+
+def _monto_con_descuento(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
     monto = monto_de(condiciones, periodicidad)
+    descuento = descuento_por_dias(condiciones)
+    a_pagar = precio_del_primer_pago(condiciones, periodicidad)
+    if descuento <= 0 or a_pagar is None or _con_precio_cero(condiciones):
+        return monto
+    cambio = (condiciones or {})["cambio_de_plan"]
+    anterior = NOMBRE_PLAN.get(str(cambio.get("plan_anterior")), "tu plan anterior")
+    return f"{_pesos(a_pagar)} + IVA ({monto}, menos {_pesos(descuento)} por {_dias(int(cambio['dias']))} de {anterior} sin usar)"
+
+
+def monto_primer_pago(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
+    """`monto_de`, menos los días del plan anterior, más la puesta en marcha que quedó por pagar al contratar (con precio 0, solo
+    la puesta en marcha)."""
+    monto = _monto_con_descuento(condiciones, periodicidad)
     puesta = puesta_en_marcha_a_pagar(condiciones)
     if puesta <= 0:
         return monto

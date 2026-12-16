@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { clp } from "../../lib/flujo";
 import { ESTADO_SOLICITUD, MOTIVO_DESCARTE, type SolicitudPanel, fecha, plan } from "../../lib/plataforma";
 import { CampoCodigo } from "../CampoCodigo";
 import { anotarSolicitud, avanzarSolicitud } from "./acciones";
@@ -14,6 +15,8 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
   const abierta = ["solicitada", "llamada_agendada", "integrando"].includes(s.estado);
   // El cliente canceló con la primera transferencia sin confirmar: esa deuda no se pierde (docs/superpowers/specs/2026-11-27-cobro.md §3).
   const cancelada = s.estado === "cancelada";
+  const cambio = s.cambio_de_plan ?? null;
+  const descontado = s.condiciones?.cambio_de_plan;
   return (
     <article className="ficha-solicitud" aria-label={`Solicitud de ${s.empresa}`}>
       <p className="sin-margen">
@@ -44,6 +47,17 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
         <p className="sec sin-margen">
           Condiciones al contratar: {s.condiciones.mensual_uf == null ? "precio a conversar" : `${s.condiciones.mensual_uf} UF/mes + IVA`}
           {s.condiciones.puesta_en_marcha_a_pagar_uf ? `, puesta en marcha ${s.condiciones.puesta_en_marcha_a_pagar_uf} UF` : ""}
+        </p>
+      )}
+      {cambio && (
+        <p className="sec sin-margen">
+          Canceló {plan(cambio.plan_actual)}, pero lo tiene pagado hasta el {fecha(cambio.ultimo_dia)}.{" "}
+          {cambio.sube ? "Sigue con ese plan hasta que actives el nuevo." : `Podrás activar ${plan(s.plan_codigo)} desde el día siguiente.`}
+        </p>
+      )}
+      {descontado && descontado.saldo_a_favor_clp > 0 && (
+        <p className="sec sin-margen">
+          Quedaron {clp(descontado.saldo_a_favor_clp)} a favor del cliente por sus días de {plan(descontado.plan_anterior)}: Abasto no los descuenta solo.
         </p>
       )}
       {s.plan_codigo === "corporativo" && abierta && (
@@ -110,9 +124,9 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
           </button>
         </form>
       )}
-      {s.estado === "integrando" && (
+      {s.estado === "integrando" && (cambio?.sube ?? true) && (
         <form action={paso("activar")} aria-label="Activar el plan elegido">
-          <PrecioAcordado id={`p-${s.id}`} anual={anual} />
+          <PrecioAcordado id={`p-${s.id}`} anual={anual} cambio={cambio} />
           {s.condiciones?.puesta_en_marcha_a_pagar_uf ? <p className="sec sin-margen">Más {s.condiciones.puesta_en_marcha_a_pagar_uf} UF + IVA de puesta en marcha.</p> : null}
           <div className="campo">
             <label htmlFor={`c-${s.id}`}>Forma de cobro</label>

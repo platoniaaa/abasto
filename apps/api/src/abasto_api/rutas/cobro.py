@@ -91,7 +91,7 @@ async def cancelar_plan(
             identidad.contexto.empresa_id,
             al_fundador="El cliente canceló su plan",
             al_cliente="Cancelaste tu plan de Abasto",
-            detalle=de_la_empresa.texto_cancelado(hecho["ultimo_dia"]),
+            detalle=de_la_empresa.texto_cancelado(hecho["ultimo_dia"], hecho["vuelve_a"]),
             entidad=planes.FILA_PLAN_ASIGNADO,
         )
     return hecho

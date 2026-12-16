@@ -422,16 +422,18 @@ _CONTRATACION_EN_CURSO = text(
     "FROM abasto.solicitud_plan_pago "
     "WHERE empresa_id = app.empresa_actual() AND estado = 'activo' ORDER BY activada_en DESC NULLS LAST LIMIT 1"
 )
+# Solo los cobros de este contrato: el del plan anterior no paga días del nuevo (cambio de plan, spec 2026-12-16).
 _MES_COBRADO = text(
     "SELECT EXISTS (SELECT 1 FROM abasto.cobro WHERE empresa_id = app.empresa_actual() AND periodo = :periodo "
-    "AND estado <> 'anulado')"
+    "AND estado <> 'anulado' AND (CAST(:desde AS timestamptz) IS NULL OR creado_en >= :desde))"
 )
 
 
 async def ultimo_dia_pagado(sesion: AsyncSession, hoy: date) -> date | None:
     """`fin_del_periodo_pagado` de la empresa del contexto."""
     contratacion = (await sesion.execute(_CONTRATACION_EN_CURSO)).first()
-    mes_cobrado = bool((await sesion.execute(_MES_COBRADO, {"periodo": hoy.replace(day=1)})).scalar_one())
+    del_contrato = {"periodo": hoy.replace(day=1), "desde": None if contratacion is None else contratacion.activada_en}
+    mes_cobrado = bool((await sesion.execute(_MES_COBRADO, del_contrato)).scalar_one())
     activada = None if contratacion is None or contratacion.activada_en is None else fecha_local(contratacion.activada_en)
     anual = contratacion is not None and contratacion.periodicidad == "anual"
     pagada = None

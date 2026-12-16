@@ -21,8 +21,7 @@ El último día pagado, en fecha de Santiago (`plataforma/cobro.py`, `fin_del_pe
 - Abasto no registra el pago de la renovación anual: pasado el primer año, la da por hecha y cuenta hasta el aniversario siguiente.
 - La factura cuenta si el mes en curso, o el contrato anual, se cobró así, aunque el fundador haya cambiado la forma de cobro a
   mitad de camino. No cuenta la de un contrato anterior, ni mientras haya una transferencia por confirmar.
-- Mientras el plan cancelado sigue corriendo no se puede contratar otro (ni subir a Corporativo): se puede cuando termina.
-  Pendiente de decisión del fundador.
+- Mientras el plan cancelado sigue corriendo se puede pedir otro: ver «Cambiarse a otro plan».
 - No hay devoluciones: los textos no las prometen ni las niegan. El contrato lo define el fundador con su abogado.
 
 ## Cómo
@@ -48,6 +47,27 @@ dejarlos con precio acordado 0. La bajada de la migración ya lo hace sola.
 `POST /api/v1/plan/seguir` (Administrador, `solicitud_plan.gestionar`, Idem), solo antes de `termina_en`: borra el término, la
 contratación vuelve a `activo` (transición nueva `cancelada → activo`) y audita `plan.cancelacion_deshecha`. Después de
 `termina_en`, 409: se contrata de nuevo.
+
+## Cambiarse a otro plan
+
+**Decisión del fundador (16-12-2026):** quien canceló puede pasar a otro plan sin esperar, y los días pagados que no use se descuentan
+del primer pago (`plataforma/cambio_de_plan.py`).
+
+- **Subir** (por ejemplo, Premium → Corporativo): sigue con su plan hasta que el fundador activa el nuevo; si la solicitud se retira
+  o se descarta, no pierde nada. Al activar, Abasto muestra los días que quedan después de hoy y un descuento sugerido, y el
+  fundador confirma el monto (`descuento_dias_clp`, obligatorio aunque sea 0). Queda fijo en `condiciones.cambio_de_plan`, en la
+  auditoría y en el monto que ve el cliente. No cambia los cobros siguientes.
+- **Cuánto vale un día**, sin IVA: en un contrato anual, 12 meses de precio / 365; mes a mes, su parte de lo que se cobró por él (el
+  cobro de ese mes, los 30 días de la primera transferencia o el mes facturado). Sin un precio en pesos no hay sugerencia: nunca se
+  convierte la UF. Si el mes está por pagar, o si es un año renovado (Abasto no registra ese pago), se le avisa al fundador.
+- El descuento no pasa del primer pago. Lo que no cabe queda anotado como saldo a favor (`saldo_a_favor_clp`), que Abasto **no**
+  descuenta solo. Si cubre todo el primer pago y no hay puesta en marcha por pagar, la transferencia queda confirmada al activar.
+- **Bajar** (Corporativo → Premium): se puede pedir antes, pero se activa desde el día siguiente al último pagado, sin descuento.
+  Mientras tanto rige el plan mayor, también con la solicitud en `integrando`.
+- El mismo plan no se contrata: está «Seguir con mi plan». Con una solicitud abierta no se puede deshacer la cancelación: primero se
+  retira. «1 sucursal» se activa al contratar, así que espera al término.
+- El mes en que se contrata un plan nunca tiene cobro mensual: lo paga la primera transferencia.
+- Si cancela el plan nuevo sin haberlo pagado, **vuelve al anterior** hasta el día que ya tenía pagado, y no a Gratis.
 
 ## Pantallas y avisos
 
