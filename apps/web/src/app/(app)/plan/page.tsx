@@ -341,8 +341,11 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
             ) : (
               "Puedes cancelar cuando quieras. Si cancelas hoy, tu empresa vuelve al plan Gratis al instante."
             )}{" "}
-            No se borra nada: tus productos, ventas, órdenes, sucursales y usuarios quedan guardados, y puedes volver a contratar cuando
-            quieras. Lo que esté por pagar sigue pendiente.
+            No se borra nada: tus productos, ventas, órdenes, sucursales y usuarios quedan guardados.{" "}
+            {plan.si_cancela_hasta
+              ? "Hasta ese día puedes arrepentirte y seguir con tu plan; cuando termine, puedes volver a contratar."
+              : "Puedes volver a contratar cuando quieras."}{" "}
+            Lo que esté por pagar sigue pendiente.
           </p>
           {plan.transferencia_pendiente && (
             <p className="sec">

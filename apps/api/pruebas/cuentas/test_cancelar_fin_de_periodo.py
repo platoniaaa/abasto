@@ -320,6 +320,59 @@ def test_pasar_de_factura_a_transferencia_no_borra_lo_facturado(cuentas: Any, pe
     assert _plan(cuentas, ana, a)["si_cancela_hasta"] == antes
 
 
+@pytest.mark.bd
+def test_un_anual_que_paso_de_factura_a_transferencia_conserva_el_anio_renovado(cuentas: Any) -> None:
+    """Su primer pago fue una factura, así que nunca tendrá una transferencia confirmada: el segundo año también es suyo."""
+    ana, a = _premium(cuentas)
+    solicitud = _activar(cuentas, a, periodicidad="anual", hace=400)
+    cuentas.ejecutar(
+        "UPDATE abasto.solicitud_plan_pago SET transferencia_confirmar_antes_de = NULL WHERE id = %(i)s", i=solicitud
+    )
+    cuentas.ejecutar(
+        "UPDATE abasto.plan_asignado SET forma_cobro = 'factura', desde = now() - interval '400 days', "
+        "hasta = now() - interval '100 days' WHERE empresa_id = %(e)s AND hasta IS NULL",
+        e=a,
+    )
+    cuentas.ejecutar(
+        "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde, forma_cobro) "
+        "SELECT %(e)s, id, now() - interval '100 days', 'transferencia' FROM app.plan_vigente('pago')",
+        e=a,
+    )
+    activada = (datetime.now(ZONA_SANTIAGO) - timedelta(days=400)).date()
+    assert _plan(cuentas, ana, a)["si_cancela_hasta"] == cobro._en_el_anio(activada, activada.year + 2).isoformat()
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize("caso", ["transferencia_por_confirmar", "contrato_anterior"])
+def test_una_factura_que_no_paga_este_contrato_no_regala_el_plan(cuentas: Any, caso: str) -> None:
+    ana, a = _premium(cuentas)
+    ahora = datetime.now(ZONA_SANTIAGO)
+    inicio = datetime.combine(MES, datetime.min.time(), ZONA_SANTIAGO)
+    if ahora - inicio < timedelta(hours=2):
+        pytest.skip("Hace falta que el mes lleve un par de horas.")
+    cambio = inicio + (ahora - inicio) / 2
+    cuentas.ejecutar(
+        "UPDATE abasto.plan_asignado SET forma_cobro = 'factura', hasta = %(c)s WHERE empresa_id = %(e)s AND hasta IS NULL",
+        c=cambio,
+        e=a,
+    )
+    cuentas.ejecutar(
+        "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde, forma_cobro) "
+        "SELECT %(e)s, id, %(c)s, 'transferencia' FROM app.plan_vigente('pago')",
+        c=cambio,
+        e=a,
+    )
+    solicitud = _activar(cuentas, a, periodicidad="anual" if caso == "transferencia_por_confirmar" else "mensual", hace=39)
+    if caso == "contrato_anterior":
+        # La factura era del contrato que terminó; el de ahora empezó después y tampoco tiene nada pagado.
+        cuentas.ejecutar(
+            "UPDATE abasto.solicitud_plan_pago SET activada_en = %(c)s, transferencia_confirmar_antes_de = NULL WHERE id = %(i)s",
+            c=cambio,
+            i=solicitud,
+        )
+    assert _plan(cuentas, ana, a)["si_cancela_hasta"] is None
+
+
 # ---------------------------------------------------------------- arrepentirse
 
 

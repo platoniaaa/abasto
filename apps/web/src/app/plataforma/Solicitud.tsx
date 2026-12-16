@@ -52,7 +52,7 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
       {s.transferencia_pendiente && (
         <form action={paso("confirmar_transferencia")}>
           <p className="sec sin-margen">
-            {cancelada ? "El cliente canceló y volvió a Gratis sin que confirmaras su transferencia" : "Plan activo; transferencia por confirmar"} antes del{" "}
+            {cancelada ? "El cliente canceló sin que confirmaras su transferencia" : "Plan activo; transferencia por confirmar"} antes del{" "}
             {fecha(s.transferencia_confirmar_antes_de)}: {s.transferencia_monto}.{cancelada ? " Si el pago llega, confírmalo; si no, anúlala." : ""}
           </p>
           <button className="btn peq" type="submit">

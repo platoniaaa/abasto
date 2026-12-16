@@ -130,8 +130,12 @@ describe("/plan con una transferencia por confirmar", () => {
     expect(pagado).toContain("Si cancelas hoy, tu plan sigue activo hasta el <strong>31-12-2026</strong>");
     expect(pagado).toContain("Entiendo que mi plan termina el 31-12-2026 y vuelvo a Gratis");
     expect(pagado).not.toContain("al instante");
+    // Mientras el plan cancelado sigue corriendo no se puede contratar otro: no se promete «cuando quieras».
+    expect(pagado).toContain("cuando termine, puedes volver a contratar");
+    expect(pagado).not.toContain("volver a contratar cuando quieras");
     const sinPagar = await pagina({ puede_cancelar: true, si_cancela_hasta: null });
     expect(sinPagar).toContain("tu empresa vuelve al plan Gratis al instante");
+    expect(sinPagar).toContain("Puedes volver a contratar cuando quieras");
     expect(sinPagar).not.toContain("¿Ya transferiste?");
   });
 

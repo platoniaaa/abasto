@@ -87,7 +87,7 @@ test("al confirmar, el panel muestra el monto anual y deja corregirlo con su mot
 
 test("si el cliente canceló sin pagar, el fundador confirma o anula la transferencia con motivo, sin corregirla", () => {
   act(() => raiz.render(<Solicitud s={{ ...ACTIVA, estado: "cancelada", transferencia_atrasada: true }} destino="/x" />));
-  expect(contenedor.textContent).toContain("El cliente canceló y volvió a Gratis");
+  expect(contenedor.textContent).toContain("El cliente canceló sin que confirmaras su transferencia");
   expect(contenedor.textContent).toContain("Cancelada por el cliente");
   expect(contenedor.textContent).toContain("Confirmar transferencia");
   const anular = contenedor.querySelector('form[aria-label="Anular la transferencia"]');

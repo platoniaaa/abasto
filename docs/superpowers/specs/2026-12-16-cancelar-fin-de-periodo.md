@@ -19,7 +19,10 @@ El último día pagado, en fecha de Santiago (`plataforma/cobro.py`, `fin_del_pe
 
 - Un mes cobrado y por pagar cuenta: el cliente usa el mes entero y lo debe. El cobro sigue pendiente y con sus recordatorios.
 - Abasto no registra el pago de la renovación anual: pasado el primer año, la da por hecha y cuenta hasta el aniversario siguiente.
-- La factura cuenta si el mes o el año en curso se cobró así, aunque el fundador haya cambiado la forma de cobro a mitad de camino.
+- La factura cuenta si el mes en curso, o el contrato anual, se cobró así, aunque el fundador haya cambiado la forma de cobro a
+  mitad de camino. No cuenta la de un contrato anterior, ni mientras haya una transferencia por confirmar.
+- Mientras el plan cancelado sigue corriendo no se puede contratar otro (ni subir a Corporativo): se puede cuando termina.
+  Pendiente de decisión del fundador.
 - No hay devoluciones: los textos no las prometen ni las niegan. El contrato lo define el fundador con su abogado.
 
 ## Cómo
