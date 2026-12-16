@@ -164,7 +164,7 @@ describe("/plan con una transferencia por confirmar", () => {
     expect(html).toContain("los días pagados que no uses se descuentan del primer pago");
     expect(html).toMatch(/<input[^>]*value="corporativo"[^>]*checked|<input[^>]*checked[^>]*value="corporativo"/);
     const baja = await pagina({ ...cancelado, codigo_asignado: "corporativo", planes_elegibles: [{ ...corporativo, codigo: "pago", nombre: "Premium" }] });
-    expect(baja).toContain("el plan nuevo parte al día siguiente");
+    expect(baja).toContain("el plan nuevo puede partir desde el día siguiente");
     expect(baja).not.toContain("se descuentan del primer pago");
   });
 
@@ -173,6 +173,7 @@ describe("/plan con una transferencia por confirmar", () => {
     const html = await pagina({ cancelado_hasta: "2026-12-31", solicitud_abierta });
     expect(html).toContain("primero retira esa solicitud");
     expect(html).not.toContain("Seguir con mi plan");
+    expect(html).not.toContain("vuelve al plan Gratis");
   });
 
   it("si el plan nuevo no está pagado, cancelar devuelve al que tenía pagado", async () => {

@@ -746,6 +746,8 @@ async def corregir_transferencia(
     precio_acordado_clp: Decimal,
     puesta_en_marcha_uf: Decimal | None,
     motivo: str,
+    usuario_id: UUID,
+    descuento_dias_clp: Decimal | None = None,
 ) -> dict[str, Any]:
     """El fundador corrige el monto fijo de una transferencia sin confirmar o, si se había quitado al pasar a factura y la empresa
     volvió a transferencia, la reabre. Reabierta o vencida, parte un plazo nuevo: no se pide pagar antes de una fecha que ya pasó.
@@ -785,9 +787,23 @@ async def corregir_transferencia(
         condiciones["puesta_en_marcha_a_pagar_uf"] = 0
     if puesta_en_marcha_uf is not None:
         condiciones["puesta_en_marcha_a_pagar_uf"] = float(puesta_en_marcha_uf)
-    if not precio_del_primer_pago(condiciones, str(fila["periodicidad"])) and puesta_en_marcha_a_pagar(condiciones) == 0:
+    anual = fila["periodicidad"] == "anual"
+    cambio = cambio_de_plan.corregir_descuento(
+        antes.get("cambio_de_plan"),
+        None if descuento_dias_clp is None else int(descuento_dias_clp),
+        int(precio_acordado_clp) * (12 if anual else 1),
+        reabre=reabre,
+    )
+    if cambio is not None:
+        condiciones["cambio_de_plan"] = cambio
+    sin_transferir = not precio_del_primer_pago(condiciones, str(fila["periodicidad"])) and (
+        puesta_en_marcha_a_pagar(condiciones) == 0
+    )
+    # El descuento por los días del plan anterior paga todo el primer período: queda confirmada, como al activar.
+    cubierta = sin_transferir and precio_acordado_clp > 0
+    if sin_transferir and not cubierta:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Con ese monto no queda nada por transferir.")
-    plazo = await _plazo_de_transferencia(sesion)
+    plazo = 0 if cubierta else await _plazo_de_transferencia(sesion)
     if plazo_nuevo:
         condiciones["transferencia_reabierta_en"] = ahora.isoformat()  # desde aquí se cuentan los recordatorios
     nueva_fecha: datetime = (
@@ -795,10 +811,19 @@ async def corregir_transferencia(
             text(
                 "UPDATE abasto.solicitud_plan_pago SET condiciones = CAST(:condiciones AS jsonb), "
                 "transferencia_confirmar_antes_de = CASE WHEN :nuevo THEN now() + make_interval(days => CAST(:plazo AS integer)) "
-                "ELSE transferencia_confirmar_antes_de END "
+                "ELSE transferencia_confirmar_antes_de END, "
+                "transferencia_confirmada_en = CASE WHEN :cubierta THEN now() END, "
+                "transferencia_confirmada_por = CASE WHEN :cubierta THEN CAST(:u AS uuid) END "
                 "WHERE id = :id RETURNING transferencia_confirmar_antes_de"
             ),
-            {"id": solicitud_id, "condiciones": json.dumps(condiciones), "plazo": plazo, "nuevo": plazo_nuevo},
+            {
+                "id": solicitud_id,
+                "condiciones": json.dumps(condiciones),
+                "plazo": plazo,
+                "nuevo": plazo_nuevo,
+                "cubierta": cubierta,
+                "u": usuario_id,
+            },
         )
     ).scalar_one()
 
@@ -807,6 +832,7 @@ async def corregir_transferencia(
             "id": solicitud_id,
             "precio_acordado_clp": c.get("precio_acordado_clp"),
             "puesta_en_marcha_a_pagar_uf": c.get("puesta_en_marcha_a_pagar_uf"),
+            "cambio_de_plan": c.get("cambio_de_plan"),
             "transferencia_confirmar_antes_de": None if fecha is None else fecha.isoformat(),
         }
 
@@ -826,6 +852,7 @@ async def corregir_transferencia(
         "monto": monto_primer_pago(condiciones, fila["periodicidad"]),
         "vence": nueva_fecha,
         "reabierta": reabre,
+        "cubierta": cubierta,
     }
 
 

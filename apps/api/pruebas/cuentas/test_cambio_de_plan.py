@@ -67,6 +67,26 @@ def test_el_descuento_lo_confirma_el_fundador_y_no_pasa_del_primer_pago() -> Non
             confirmar(cambio, monto, 100000)
 
 
+def test_corregir_el_precio_no_pierde_ni_repite_el_descuento() -> None:
+    corregir = cambio_de_plan.corregir_descuento
+    tenia = {"plan_anterior": "pago", "dias": 10, "descuento_clp": 130000, "saldo_a_favor_clp": 0}
+
+    def montos(cambio: dict[str, Any] | None) -> tuple[int, int]:
+        assert cambio is not None
+        return cambio["descuento_clp"], cambio["saldo_a_favor_clp"]
+
+    assert montos(corregir(tenia, None, 150000, reabre=False)) == (130000, 0)
+    bajo = corregir(tenia, None, 100000, reabre=False)
+    assert montos(bajo) == (100000, 30000)  # lo que ya no cabe queda a favor
+    assert montos(corregir(bajo, None, 150000, reabre=False)) == (130000, 0)  # y vuelve si el precio sube
+    assert montos(corregir(tenia, 50000, 150000, reabre=False)) == (50000, 0)
+    assert montos(corregir(tenia, None, 150000, reabre=True)) == (0, 0)  # pudo descontarse en la factura
+    assert corregir(None, None, 150000, reabre=False) is None
+    for cambio, pedido in ((None, 1), (tenia, 150001)):
+        with pytest.raises(ErrorAbasto):
+            corregir(cambio, pedido, 150000, reabre=False)
+
+
 def test_el_monto_que_ve_el_cliente_dice_el_descuento() -> None:
     descuento = {"plan_anterior": "pago", "dias": 10, "descuento_clp": 20000}
     condiciones = {"precio_acordado_clp": 150000, "cambio_de_plan": descuento}
@@ -235,6 +255,72 @@ def test_cancelar_el_plan_nuevo_sin_pagarlo_devuelve_el_que_tenia_pagado(cuentas
     assert _seguir(cuentas, ana, a).status_code == 200
     estados = dict(cuentas.filas("SELECT id, estado FROM abasto.solicitud_plan_pago WHERE empresa_id = %(e)s", e=a))
     assert (estados[vieja], estados[nueva]) == ("activo", "cancelada")
+    # Recuperó sus días: el descuento por ellos ya no corre en la deuda del plan nuevo.
+    assert (
+        cuentas.valor(
+            "SELECT (condiciones -> 'cambio_de_plan' ->> 'descuento_clp')::int FROM abasto.solicitud_plan_pago WHERE id = %(i)s",
+            i=nueva,
+        )
+        == 0
+    )
+
+
+@pytest.mark.bd
+def test_un_plan_nuevo_ya_pagado_no_devuelve_los_dias_descontados(cuentas: Any) -> None:
+    ana, a, _vieja = _cancelado(cuentas, periodicidad="anual", hace=60)
+    fundador = _fundador(cuentas)
+    nueva = _pedir(cuentas, ana, a, "corporativo")
+    assert _activar_nuevo(cuentas, fundador, nueva, descuento_dias_clp=150000).status_code == 200  # cubre el primer pago
+    # Pasan los 30 días pagados, sin un cobro mensual de por medio.
+    cuentas.ejecutar(
+        "UPDATE abasto.solicitud_plan_pago SET transferencia_confirmada_en = now() - interval '40 days' WHERE id = %(i)s", i=nueva
+    )
+    plan = _plan(cuentas, ana, a)
+    assert (plan["si_cancela_hasta"], plan["si_cancela_vuelve_a"]) == (None, None)
+    r = _cancelar(cuentas, ana, a)
+    assert (r.status_code, r.json()["plan_codigo"], r.json()["vuelve_a"]) == (200, "gratis", None)
+
+
+@pytest.mark.bd
+def test_corregir_a_un_precio_que_el_descuento_cubre_deja_la_transferencia_pagada(cuentas: Any) -> None:
+    ana, a, _vieja = _cancelado(cuentas)
+    fundador = _fundador(cuentas)
+    _con_datos_de_transferencia(cuentas)
+    nueva = _pedir(cuentas, ana, a, "corporativo")
+    assert _activar_nuevo(cuentas, fundador, nueva, descuento_dias_clp=20000).status_code == 200
+    r = cuentas.cliente.post(
+        f"/api/v1/plataforma/solicitudes_plan_pago/{nueva}/corregir_transferencia",
+        json={"precio_acordado_clp": 15000, "motivo": "Precio mal escrito"},
+        headers={**cuentas.cabeceras(fundador), **_rev(cuentas, "solicitud_plan_pago", nueva)},
+    )
+    assert r.status_code == 200, r.text
+    assert _plan(cuentas, ana, a)["transferencia_pendiente"] is None
+    assert cuentas.fila(
+        "SELECT transferencia_confirmada_en IS NOT NULL, (condiciones -> 'cambio_de_plan' ->> 'saldo_a_favor_clp')::int "
+        "FROM abasto.solicitud_plan_pago WHERE id = %(i)s",
+        i=nueva,
+    ) == (True, 5000)
+
+
+@pytest.mark.bd
+def test_un_anual_facturado_se_descuenta_al_precio_que_pago(cuentas: Any) -> None:
+    """El fundador cambió el precio a mitad de año: los días valen lo que se facturó al activar."""
+    ana, a, vieja = _cancelado(cuentas, periodicidad="anual", hace=100)
+    cuentas.ejecutar(
+        "UPDATE abasto.solicitud_plan_pago SET transferencia_confirmada_en = NULL, transferencia_confirmar_antes_de = NULL "
+        "WHERE id = %(i)s",
+        i=vieja,
+    )
+    cuentas.ejecutar(
+        "UPDATE abasto.plan_asignado SET precio_acordado_clp = 90000, forma_cobro = 'factura' "
+        "WHERE empresa_id = %(e)s AND hasta IS NULL",
+        e=a,
+    )
+    nueva = _pedir(cuentas, ana, a, "corporativo")
+    cambio = _cambio_en_el_panel(cuentas, _fundador(cuentas), nueva)
+    assert cambio is not None and cambio["credito_clp"] == cambio_de_plan.valor_de_los_dias(
+        date(2026, 1, 1), date(2026, 1, 1) + timedelta(days=cambio["dias"]), anual=True, precio=60000
+    )
 
 
 @pytest.mark.bd

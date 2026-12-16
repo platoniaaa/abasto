@@ -24,6 +24,7 @@ from abasto_api.planes import (
     activar_plan_pago,
     cancelado_que_cerro,
     es_plan_sin_pago,
+    hubo_factura_desde,
     plan_efectivo,
 )
 from abasto_api.plataforma import agenda, cobro, precios
@@ -423,7 +424,8 @@ _CONTRATACION_ACTIVA = text(
     "ORDER BY activada_en DESC NULLS LAST FOR UPDATE"
 )
 _CONTRATO_DE_AHORA: Final = (
-    "SELECT empresa_id, activada_en FROM abasto.solicitud_plan_pago WHERE empresa_id = app.empresa_actual() "
+    "SELECT empresa_id, activada_en, transferencia_confirmada_en, transferencia_confirmar_antes_de, "
+    "condiciones ->> 'precio_acordado_clp' AS precio FROM abasto.solicitud_plan_pago WHERE empresa_id = app.empresa_actual() "
     "AND estado = 'activo' ORDER BY activada_en DESC NULLS LAST LIMIT 1"
 )
 TEXTO_CANCELADO: Final = (
@@ -453,6 +455,12 @@ async def _plan_que_recupera(sesion: AsyncSession) -> CanceladoQueCorre | None:
     quita lo que ya tenía (spec 2026-12-16)."""
     contrato = (await sesion.execute(text(_CONTRATO_DE_AHORA))).first()
     if contrato is None or contrato.activada_en is None:
+        return None
+    # Si ya pagó algún período del nuevo, aunque esté vencido, los días del anterior se los descontaron: no vuelven.
+    if contrato.transferencia_confirmada_en is not None:
+        if contrato.precio != "0":  # con precio 0 pagó solo la puesta en marcha
+            return None
+    elif contrato.transferencia_confirmar_antes_de is None and await hubo_factura_desde(sesion, contrato.activada_en):
         return None
     return await cancelado_que_cerro(sesion, contrato.empresa_id, contrato.activada_en)
 
@@ -535,9 +543,13 @@ async def cancelar_plan(sesion: AsyncSession, usuario_id: UUID, motivo: str | No
         await sesion.execute(
             text(
                 "UPDATE abasto.solicitud_plan_pago SET estado = 'cancelada', cancelada_en = now(), cancelada_por = :u, "
-                "motivo_cancelacion = :m, estado_cambiado_en = now() WHERE id = :id"
+                "motivo_cancelacion = :m, estado_cambiado_en = now(), "
+                # Recupera sus días: el descuento que se le hizo por ellos queda sin efecto (el original está en la auditoría).
+                "condiciones = CASE WHEN :recupera AND condiciones ? 'cambio_de_plan' THEN jsonb_set(condiciones, "
+                "'{cambio_de_plan}', (condiciones -> 'cambio_de_plan') || '{\"descuento_clp\": 0, \"saldo_a_favor_clp\": 0}') "
+                "ELSE condiciones END WHERE id = :id"
             ),
-            {"u": usuario_id, "m": texto_motivo, "id": contratacion.id},
+            {"u": usuario_id, "m": texto_motivo, "id": contratacion.id, "recupera": recupera is not None},
         )
         await registrar_auditoria(
             sesion,

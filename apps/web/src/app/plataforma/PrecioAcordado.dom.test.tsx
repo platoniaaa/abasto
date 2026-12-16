@@ -128,6 +128,20 @@ test("al activar un cambio de plan viene el descuento sugerido y muestra el prim
   expect(contenedor.textContent).toContain("quedan $15.000 a favor del cliente");
 });
 
+test("al corregir el monto se ve y se puede cambiar el descuento; si pasó por factura, parte en 0", () => {
+  const condiciones = { precio_acordado_clp: 150000, cambio_de_plan: { plan_anterior: "pago", dias: 10, descuento_clp: 20000, saldo_a_favor_clp: 0 } };
+  const activa = { ...ACTIVA, periodicidad: "mensual", condiciones };
+  act(() => raiz.render(<Solicitud s={activa} destino="/x" />));
+  expect(contenedor.querySelector<HTMLInputElement>('[name="descuento_dias_clp"]')?.value).toBe("20000");
+  expect(contenedor.textContent).toContain("Primer pago: $130.000 + IVA.");
+  act(() => raiz.unmount());
+  raiz = createRoot(contenedor);
+  const facturada = { ...activa, transferencia_pendiente: false, condiciones: { ...condiciones, transferencia_quitada_en: "2026-11-22T12:00:00Z" } };
+  act(() => raiz.render(<Solicitud s={facturada} destino="/x" conEmpresa={false} />));
+  expect(contenedor.querySelector<HTMLInputElement>('[name="descuento_dias_clp"]')?.value).toBe("0");
+  expect(contenedor.textContent).toContain("Déjalo en 0 si ya lo descontaste en la factura.");
+});
+
 test("sin un precio en pesos no inventa el descuento, y al bajar de plan no deja activar antes de tiempo", () => {
   act(() => raiz.render(<Solicitud s={{ ...INTEGRANDO, cambio_de_plan: { ...CAMBIO, credito_clp: null, avisos: ["Calcula tú el descuento."] } }} destino="/x" />));
   expect(contenedor.querySelector<HTMLInputElement>('[name="descuento_dias_clp"]')?.value).toBe("");

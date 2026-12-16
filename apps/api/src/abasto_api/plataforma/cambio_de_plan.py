@@ -119,11 +119,11 @@ async def en_curso(sesion: AsyncSession, empresa_id: UUID, plan_nuevo: str, hoy:
     avisos: list[str] = []
     cobros: dict[date, int] = {}
     if anual and contrato is not None:
-        # El primer año vale lo que se transfirió; uno renovado, el precio con que se renovó.
+        # El primer año vale lo que se cobró al activar (transferencia o factura); uno renovado, el precio con que se renovó.
         base = pagada or (None if contrato.activada_en is None else fecha_local(contrato.activada_en))
         if base is not None and ultimo_dia > un_anio_despues(base):
             avisos.append(AVISO_RENOVACION)
-        elif pagada is not None and acordado is not None:
+        elif acordado is not None:
             precio = int(acordado)
     else:
         filas = await sesion.execute(_COBROS, {"e": empresa_id, "desde": hoy.replace(day=1), "hasta": ultimo_dia})
@@ -187,4 +187,32 @@ def condiciones_del_descuento(
         "descuento_clp": descuento_clp,
         "sugerido_clp": cambio.credito_clp,
         "saldo_a_favor_clp": saldo,
+    }
+
+
+def corregir_descuento(
+    cambio: Mapping[str, Any] | None, pedido_clp: int | None, primer_periodo_clp: int, *, reabre: bool
+) -> dict[str, Any] | None:
+    """`condiciones.cambio_de_plan` cuando el fundador corrige el monto de la primera transferencia.
+
+    Sin un descuento escrito se conserva el que había, hasta donde quepa en el precio nuevo, y lo que no cabe queda a favor del
+    cliente. Al reabrir después de pasar por factura parte en 0: pudo haberse descontado en ella."""
+    if not cambio:
+        if pedido_clp:
+            raise ErrorAbasto(CodigoError.VALIDACION, mensaje="No viene de un cambio de plan: no hay qué descontar.")
+        return None
+    if pedido_clp is not None and pedido_clp > primer_periodo_clp:
+        raise ErrorAbasto(
+            CodigoError.VALIDACION,
+            mensaje=f"El descuento no puede ser mayor que el primer pago ({cobro.pesos(primer_periodo_clp)} + IVA).",
+        )
+    saldo = int(cambio.get("saldo_a_favor_clp") or 0)
+    if reabre:
+        return {**cambio, "descuento_clp": pedido_clp or 0, "saldo_a_favor_clp": saldo}
+    credito = int(cambio.get("descuento_clp") or 0) + saldo
+    descuento = min(credito, primer_periodo_clp) if pedido_clp is None else pedido_clp
+    return {
+        **cambio,
+        "descuento_clp": descuento,
+        "saldo_a_favor_clp": max(credito - descuento, 0) if descuento == primer_periodo_clp else 0,
     }

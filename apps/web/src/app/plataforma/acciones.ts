@@ -58,6 +58,7 @@ export async function avanzarSolicitud(id: string, revision: number, paso: strin
       precio_acordado_clp: texto(datos, "precio_acordado_clp") ?? "",
       puesta_en_marcha_uf: texto(datos, "puesta_en_marcha_uf") ?? undefined,
       motivo: texto(datos, "motivo") ?? "",
+      descuento_dias_clp: texto(datos, "descuento_dias_clp") ?? undefined,
     };
   }
   const r = await llamarApi<{ aviso_en_cola?: boolean } | undefined>(`/api/v1/plataforma/solicitudes_plan_pago/${id}/${paso}`, {

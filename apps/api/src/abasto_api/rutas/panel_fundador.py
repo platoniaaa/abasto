@@ -323,6 +323,14 @@ async def activar(
                 {"id": solicitud_id},
             )
         ).one()
+        debe = bool(
+            (
+                await sesion.execute(
+                    text("SELECT EXISTS (SELECT 1 FROM abasto.cobro WHERE empresa_id = :e AND estado = 'pendiente')"),
+                    {"e": activada.empresa_id},
+                )
+            ).scalar_one()
+        )
     avisados: bool | None = None  # sin transferencia por confirmar no hay un correo del ciclo
     if activada.por_cobrar:
         avisados = await avisar_evento(
@@ -335,8 +343,15 @@ async def activar(
     descuento = descuento_por_dias(activada.condiciones)
     if descuento:
         detalle += f" Descontamos {cobro.pesos(descuento)} + IVA del primer pago por los días que te quedaban del plan anterior."
+    saldo = int(((activada.condiciones or {}).get("cambio_de_plan") or {}).get("saldo_a_favor_clp") or 0)
+    if saldo:
+        detalle += f" Quedan {cobro.pesos(saldo)} + IVA a tu favor: te escribiremos para acordar cómo usarlos."
     if cuerpo.forma_cobro == "transferencia" and not activada.por_cobrar:
-        detalle += " No tienes ningún pago pendiente."  # con factura, lo que se cobra va fuera de Abasto
+        detalle += (
+            " No tienes que pagar nada por el plan nuevo. Sigue pendiente el cobro mensual que ves en Plan y soporte."
+            if debe
+            else " No tienes ningún pago pendiente."
+        )  # con factura, lo que se cobra va fuera de Abasto
     await correos.avisar_solicitud(
         solicitud,
         solicitud_id,
@@ -600,6 +615,8 @@ class CorregirTransferencia(ModeloEntrada):
     puesta_en_marcha_uf: Annotated[Decimal, Field(ge=0, le=1000, decimal_places=4)] | None = None
     """Si no viene, queda la que se acordó al contratar."""
     motivo: Annotated[str, Field(min_length=3, max_length=300)]
+    descuento_dias_clp: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=0)] | None = None
+    """El descuento por los días del plan anterior; sin él se conserva el que había (al reabrir, 0)."""
 
 
 @enrutador.post(
@@ -623,7 +640,19 @@ async def corregir_transferencia(
             precio_acordado_clp=cuerpo.precio_acordado_clp,
             puesta_en_marcha_uf=cuerpo.puesta_en_marcha_uf,
             motivo=cuerpo.motivo.strip(),
+            usuario_id=_identidad(solicitud).usuario_id,
+            descuento_dias_clp=cuerpo.descuento_dias_clp,
         )
+    if hecha["cubierta"]:
+        await correos.avisar_solicitud(
+            solicitud,
+            solicitud_id,
+            al_fundador="Corregiste el monto y el descuento cubre el primer pago",
+            al_cliente="El primer pago de tu plan está cubierto",
+            detalle=f"Plan {_NOMBRE_PLAN[hecha['plan_codigo']]}. Los días que te quedaban del plan anterior cubren el primer "
+            "pago: no tienes que transferir nada por él.",
+        )
+        return {"transferencia_monto": hecha["monto"], "aviso_en_cola": True}
     en_cola = await avisar_evento(
         getattr(solicitud.app.state, "cola", None),
         "transferencia_corregida",

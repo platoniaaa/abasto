@@ -196,8 +196,8 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
       {plan.cancelado_hasta && (
         <div className="aviso info" role="status">
           <p>
-            Cancelaste tu plan. Sigue activo hasta el <strong>{fecha(plan.cancelado_hasta)}</strong>; después tu empresa vuelve al plan Gratis y no habrá
-            cobros nuevos. Tus datos quedan guardados.
+            Cancelaste tu plan. Sigue activo hasta el <strong>{fecha(plan.cancelado_hasta)}</strong>
+            {s ? "." : "; después tu empresa vuelve al plan Gratis y no habrá cobros nuevos."} Tus datos quedan guardados.
           </p>
           {s ? (
             <p>
@@ -287,8 +287,8 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
             {plan.cancelado_hasta && (
               <p className="sec">
                 {plan.codigo_asignado === "corporativo"
-                  ? `Puedes pedir el cambio ahora. Como tienes Corporativo pagado hasta el ${fecha(plan.cancelado_hasta)}, el plan nuevo parte al día siguiente.`
-                  : `No tienes que esperar al ${fecha(plan.cancelado_hasta)} para cambiarte: sigues con tu plan mientras preparamos el nuevo y los días pagados que no uses se descuentan del primer pago.`}
+                  ? `Puedes pedir el cambio ahora. Como tienes Corporativo pagado hasta el ${fecha(plan.cancelado_hasta)}, el plan nuevo puede partir desde el día siguiente, cuando terminemos la puesta en marcha.`
+                  : `No tienes que esperar al ${fecha(plan.cancelado_hasta)} para cambiarte: sigues con tu plan mientras preparamos el nuevo y los días pagados que no uses se descuentan del primer pago. Si sobra algo, lo acordamos contigo.`}
               </p>
             )}
             <fieldset className="opciones-plan">

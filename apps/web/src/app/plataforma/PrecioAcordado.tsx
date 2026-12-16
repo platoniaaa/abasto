@@ -40,7 +40,7 @@ export function PrecioAcordado({ id, anual, inicial, cambio }: { id: string; anu
           {sugerido !== null && `Sugerido: ${pesos(sugerido)}. `}
           {queda !== null && queda >= 0 && `Primer pago: ${pesos(queda)} + IVA. `}
           {queda !== null && queda < 0 && "El descuento no puede ser mayor que el primer pago. "}
-          {total !== null && sugerido !== null && sugerido > total && `No cabe entero en el primer pago: quedan ${pesos(sugerido - total)} a favor del cliente. Acuérdalo con él, porque Abasto no los descuenta solo.`}
+          {total !== null && sugerido !== null && sugerido > total && descuento !== "" && Number(descuento) === total && `No cabe entero en el primer pago: quedan ${pesos(sugerido - total)} a favor del cliente. Acuérdalo con él, porque Abasto no los descuenta solo.`}
         </p>
         {cambio.avisos.map((a) => (
           <p key={a} className="sec">

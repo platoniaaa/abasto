@@ -5766,6 +5766,8 @@ export interface components {
         };
         /** CorregirTransferencia */
         CorregirTransferencia: {
+            /** Descuento Dias Clp */
+            descuento_dias_clp?: number | string | null;
             /** Motivo */
             motivo: string;
             /** Precio Acordado Clp */

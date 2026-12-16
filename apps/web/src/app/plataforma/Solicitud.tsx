@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { clp } from "../../lib/flujo";
-import { ESTADO_SOLICITUD, MOTIVO_DESCARTE, type SolicitudPanel, fecha, plan } from "../../lib/plataforma";
+import { type CambioDePlan, ESTADO_SOLICITUD, MOTIVO_DESCARTE, type SolicitudPanel, fecha, plan } from "../../lib/plataforma";
 import { CampoCodigo } from "../CampoCodigo";
 import { anotarSolicitud, avanzarSolicitud } from "./acciones";
 import { PrecioAcordado } from "./PrecioAcordado";
@@ -17,6 +17,17 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
   const cancelada = s.estado === "cancelada";
   const cambio = s.cambio_de_plan ?? null;
   const descontado = s.condiciones?.cambio_de_plan;
+  // Al corregir el monto: el descuento que ya tenía o, si pasó por factura, 0 hasta que el fundador diga otra cosa.
+  const aCorregir: CambioDePlan | null = descontado
+    ? {
+        plan_actual: descontado.plan_anterior,
+        ultimo_dia: "",
+        sube: true,
+        dias: descontado.dias,
+        credito_clp: s.transferencia_pendiente ? descontado.descuento_clp + descontado.saldo_a_favor_clp : 0,
+        avisos: s.transferencia_pendiente ? [] : ["Déjalo en 0 si ya lo descontaste en la factura."],
+      }
+    : null;
   return (
     <article className="ficha-solicitud" aria-label={`Solicitud de ${s.empresa}`}>
       <p className="sin-margen">
@@ -90,7 +101,7 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
           <summary className="sec">{corregir}</summary>
           <form action={paso("corregir_transferencia")} aria-label={corregir}>
             {!s.transferencia_pendiente && <p className="sec sin-margen">Para una empresa que volvió de factura a transferencia: abre un plazo nuevo para pagar.</p>}
-            <PrecioAcordado id={`cp-${s.id}`} anual={anual} inicial={s.condiciones?.precio_acordado_clp} />
+            <PrecioAcordado id={`cp-${s.id}`} anual={anual} inicial={s.condiciones?.precio_acordado_clp} cambio={aCorregir} />
             <div className="campo">
               <label htmlFor={`cu-${s.id}`}>Puesta en marcha por pagar (UF{s.transferencia_pendiente ? "" : "; 0 si ya se pagó"})</label>
               <input id={`cu-${s.id}`} name="puesta_en_marcha_uf" type="number" min={0} step="0.01" required defaultValue={s.transferencia_pendiente ? (s.condiciones?.puesta_en_marcha_a_pagar_uf ?? 0) : ""} />

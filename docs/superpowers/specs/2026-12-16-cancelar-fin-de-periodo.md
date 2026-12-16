@@ -61,13 +61,18 @@ del primer pago (`plataforma/cambio_de_plan.py`).
   cobro de ese mes, los 30 días de la primera transferencia o el mes facturado). Sin un precio en pesos no hay sugerencia: nunca se
   convierte la UF. Si el mes está por pagar, o si es un año renovado (Abasto no registra ese pago), se le avisa al fundador.
 - El descuento no pasa del primer pago. Lo que no cabe queda anotado como saldo a favor (`saldo_a_favor_clp`), que Abasto **no**
-  descuenta solo. Si cubre todo el primer pago y no hay puesta en marcha por pagar, la transferencia queda confirmada al activar.
+  descuenta solo; el correo de activación se lo dice al cliente. Si cubre todo el primer pago y no hay puesta en marcha por pagar, la transferencia queda confirmada al activar.
 - **Bajar** (Corporativo → Premium): se puede pedir antes, pero se activa desde el día siguiente al último pagado, sin descuento.
   Mientras tanto rige el plan mayor, también con la solicitud en `integrando`.
 - El mismo plan no se contrata: está «Seguir con mi plan». Con una solicitud abierta no se puede deshacer la cancelación: primero se
   retira. «1 sucursal» se activa al contratar, así que espera al término.
 - El mes en que se contrata un plan nunca tiene cobro mensual: lo paga la primera transferencia.
-- Si cancela el plan nuevo sin haberlo pagado, **vuelve al anterior** hasta el día que ya tenía pagado, y no a Gratis.
+- Si cancela el plan nuevo sin haberlo pagado, **vuelve al anterior** hasta el día que ya tenía pagado, y no a Gratis; el
+  descuento del plan nuevo queda en 0. Si ya pagó algún período del nuevo, no vuelve: esos días se los descontaron.
+- «Corregir el monto» conserva el descuento hasta donde quepa en el precio nuevo, y el fundador lo puede cambiar. Al reabrir una
+  transferencia después de pasar por factura parte en 0, porque pudo descontarse en ella.
+- Nadie activa solo el plan al que se baja: si el día del término la solicitud no está en `integrando`, la empresa pasa a Gratis
+  hasta que el fundador lo active.
 
 ## Pantallas y avisos
 
