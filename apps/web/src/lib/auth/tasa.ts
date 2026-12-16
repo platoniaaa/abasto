@@ -15,7 +15,11 @@ export const REGLAS_TASA_BETTER_AUTH = {
 
 export const VENTANA_CORREO_CUENTA_SEGUNDOS = 3600;
 
-export type ClaseCorreoCuenta = "correo-cuenta" | "correo-recuperacion";
+/** El aviso de bloqueo: 3 por día y por cuenta. Quien repite claves malas no puede llenarle el buzón ni gastar el cupo de correos. */
+const AVISOS_BLOQUEO_POR_DIA = 3;
+const SEGUNDOS_POR_DIA = 86_400;
+
+export type ClaseCorreoCuenta = "correo-cuenta" | "correo-recuperacion" | "correo-bloqueo";
 
 const MILISEGUNDOS_POR_SEGUNDO = 1000;
 
@@ -25,18 +29,20 @@ export function claveCorreoCuenta(clase: ClaseCorreoCuenta, correo: string): str
 }
 
 function maximoDe(clase: ClaseCorreoCuenta): number {
+  if (clase === "correo-bloqueo") return AVISOS_BLOQUEO_POR_DIA;
   return clase === "correo-cuenta"
     ? CLAVES_AUTH.tasa_correo_cuenta_por_destinatario_hora
     : REGLAS_TASA_BETTER_AUTH["/request-password-reset"].max;
 }
 
 /**
- * Cuenta el intento y dice si cabe en la ventana fija de 1 h. Cuenta siempre, quepa o no (el contador de la base muestra cuántas
+ * Cuenta el intento y dice si cabe en la ventana fija (1 h; 24 h para el aviso de bloqueo). Cuenta siempre, quepa o no (el contador de la base muestra cuántas
  * veces se pidió); un candado de transacción por clave evita que dos peticiones a la vez se pasen del límite.
  */
 export async function puedeEnviarCorreoCuenta(pool: Pool, clase: ClaseCorreoCuenta, correo: string, ahora: Date = new Date()): Promise<boolean> {
   const clave = claveCorreoCuenta(clase, correo);
   const instante = ahora.getTime();
+  const ventana = clase === "correo-bloqueo" ? SEGUNDOS_POR_DIA : VENTANA_CORREO_CUENTA_SEGUNDOS;
   const cliente = await pool.connect();
   try {
     await cliente.query("BEGIN");
@@ -49,7 +55,7 @@ export async function puedeEnviarCorreoCuenta(pool: Pool, clase: ClaseCorreoCuen
     if (rows.length === 0) {
       cuenta = 1;
       await cliente.query('INSERT INTO "rateLimit" (id, key, count, "lastRequest") VALUES ($1, $2, $3, $4)', [randomUUID(), clave, cuenta, instante]);
-    } else if (instante - Number(rows[0].lastRequest) >= VENTANA_CORREO_CUENTA_SEGUNDOS * MILISEGUNDOS_POR_SEGUNDO) {
+    } else if (instante - Number(rows[0].lastRequest) >= ventana * MILISEGUNDOS_POR_SEGUNDO) {
       cuenta = 1;
       await cliente.query('UPDATE "rateLimit" SET count = $2, "lastRequest" = $3 WHERE key = $1', [clave, cuenta, instante]);
     } else {

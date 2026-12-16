@@ -12,7 +12,7 @@ import { nextCookies } from "better-auth/next-js";
 import { admin, genericOAuth, getJwtToken, jwt, type JwtOptions, organization, twoFactor } from "better-auth/plugins";
 import { Pool, types } from "pg";
 
-import { cuentaBloqueada, limpiarIntentos, registrarIntentoFallido } from "./bloqueo";
+import { cuentaBloqueada, limpiarIntentos, registrarFalloDeSesion, registrarIntentoFallido, sesionBloqueada } from "./bloqueo";
 import { CAMPOS_ADICIONALES } from "./campos";
 import { guardarEnlaceLocal } from "./enlace_local";
 import { conexionConCa } from "./ssl_bd";
@@ -25,6 +25,7 @@ import { type AdaptadorCorreoWeb, adaptadorCorreoDelEntorno, correoDeVerificacio
 import { CODIGO_PROVEEDOR_SIN_VERIFICAR } from "./errores";
 import { configuracionGenericaSimulada } from "./oauth_simulado";
 import { ALCANCES_OAUTH, correoMicrosoftVerificado } from "./proveedores";
+import { claveElegidaAqui } from "./prueba_registro";
 import { RUTA_CODIGO_AL_ENTRAR } from "./segunda_clave";
 import { puedeEnviarCorreoCuenta, REGLAS_TASA_BETTER_AUTH } from "./tasa";
 
@@ -193,6 +194,7 @@ function correoDelCuerpo(cuerpo: Cuerpo | undefined): string | null {
  */
 export async function avisarBloqueo(config: ConfiguracionAuth, dependencias: DependenciasAuth, correo: string): Promise<void> {
   try {
+    if (!(await puedeEnviarCorreoCuenta(dependencias.pool, "correo-bloqueo", correo))) return;
     await dependencias.correo.enviar({
       plantilla: "bloqueo_por_intentos",
       destinatario: correo,
@@ -269,6 +271,13 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
     const intento = await registrarIntentoFallido(dependencias.pool, authUserId);
     if (intento.recienBloqueada) await avisarBloqueo(config, dependencias, correo);
   }
+  // Lo mismo con una sesión ya abierta (contraseña actual o código errados), en su propio contador.
+  async function sumarFalloDeSesion(authUserId: string, correo: string): Promise<void> {
+    const intento = await registrarFalloDeSesion(dependencias.pool, authUserId);
+    if (intento.recienBloqueada) await avisarBloqueo(config, dependencias, correo);
+  }
+  // Se asigna al final, con la instancia ya armada: pide el enlace para crear una contraseña (mismo correo que «Recuperar»).
+  let pedirContrasena: (correo: string) => Promise<unknown> = async () => undefined;
   // Lo que se hashea para igualar el costo de una comparación real, sin hashear un cuerpo arbitrariamente largo.
   const paraHashear = (clave: unknown) => (typeof clave === "string" ? clave.slice(0, LARGO_MAX_CONTRASENA + 1) : "");
   const opcionesJwt: JwtOptions = {
@@ -282,7 +291,7 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
     // 06 RF-ARQ-005.CA2: `get-session` no devuelve la cabecera `set-auth-jwt`; el token se pide con `auth.api.getToken` (decisión 14.1).
     disableSettingJwtHeader: true,
   };
-  return betterAuth({
+  const instanciaNueva = betterAuth({
     baseURL: config.urlWeb,
     secret: config.secreto,
     database: dependencias.pool,
@@ -296,6 +305,11 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       maxPasswordLength: LARGO_MAX_CONTRASENA,
       resetPasswordTokenExpiresIn: CLAVES_AUTH.recuperacion_contrasena_vigencia_minutos * SEGUNDOS_POR_MINUTO,
       revokeSessionsOnPasswordReset: true,
+      // El enlace llegó a su correo: queda comprobado que es suyo, y la contraseña nueva levanta el bloqueo, como dice el aviso.
+      async onPasswordReset({ user }) {
+        await dependencias.pool.query('UPDATE "user" SET "emailVerified" = true WHERE id = $1 AND NOT "emailVerified"', [user.id]);
+        await limpiarIntentos(dependencias.pool, user.id);
+      },
       async sendResetPassword({ user, url }) {
         // 3 por hora por correo (decisión 14.6); al pasarse no se envía nada y la respuesta es la misma.
         if (!(await puedeEnviarCorreoCuenta(dependencias.pool, "correo-recuperacion", user.email))) return;
@@ -313,6 +327,22 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       sendOnSignUp: true,
       autoSignInAfterVerification: true, // 14.21: verificar el correo abre la sesión
       expiresIn: CLAVES_AUTH.verificacion_correo_vigencia_horas * SEGUNDOS_POR_HORA,
+      // Revisión del 16-12-2026: quien registra un correo ajeno no puede dejarle puesta su contraseña al dueño. Al confirmar, la
+      // contraseña se conserva solo si el enlace se abre en el navegador que la eligió; si no, se borra (antes de dar el correo por
+      // confirmado) y se manda el enlace para crear una. La sesión se abre igual: el dueño del correo ya está dentro.
+      async beforeEmailVerification(usuario, peticion) {
+        if (await claveElegidaAqui(dependencias.pool, config, usuario.id, peticion?.headers)) return;
+        await dependencias.pool.query('DELETE FROM account WHERE "userId" = $1 AND "providerId" = \'credential\'', [usuario.id]);
+      },
+      async afterEmailVerification(usuario) {
+        const { rows } = await dependencias.pool.query('SELECT 1 FROM account WHERE "userId" = $1', [usuario.id]);
+        if (rows.length > 0) return;
+        try {
+          await pedirContrasena(usuario.email);
+        } catch (error) {
+          console.error(`auth: no se pudo pedir la contraseña nueva (${error instanceof Error ? error.name : "desconocido"})`);
+        }
+      },
       async sendVerificationEmail({ user, url }, request) {
         // El reenvío pedido por la persona cuenta por destinatario (decisión 14.6); la verificación que sale con el registro no cuenta.
         if (request && new URL(request.url).pathname.endsWith(RUTA_REENVIO_VERIFICACION)) {
@@ -421,7 +451,7 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
           // Revisión #1 y cuarta vuelta (T34): con una sesión abierta, haya escrito o no el código, el plugin no aplica su bloqueo;
           // aquí rige el de la cuenta (14.8). Bloqueada, un código no se compara (como la contraseña en la reautenticación).
           const persona = RUTAS_CODIGO_SEGUNDA_CLAVE.has(ctx.path) ? conCodigoPropio(sesion) : pendiente;
-          if (persona && (await cuentaBloqueada(dependencias.pool, persona.id))) {
+          if (persona && (await sesionBloqueada(dependencias.pool, persona.id))) {
             throw new APIError("UNAUTHORIZED", { code: "INVALID_CODE", message: "Invalid code" });
           }
         }
@@ -450,14 +480,14 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
           if (!sesion || typeof cuerpo?.newPassword !== "string") return; // Better Auth responde 401 o 422
           // 14.8: verificar la contraseña actual es una reautenticación; una cuenta bloqueada no puede seguir adivinándola con una
           // sesión robada, y la respuesta no dice que está bloqueada.
-          if (await cuentaBloqueada(dependencias.pool, sesion.user.id)) {
+          if (await sesionBloqueada(dependencias.pool, sesion.user.id)) {
             await ctx.context.password.hash(paraHashear(cuerpo.currentPassword));
             throw contrasenaActualInvalida();
           }
           if (typeof cuerpo.currentPassword === "string" && cuerpo.currentPassword.length > LARGO_MAX_CONTRASENA) {
             // Sobre el tope Better Auth responde PASSWORD_TOO_LONG sin comparar: aquí cuenta como contraseña actual errada.
             await ctx.context.password.hash(paraHashear(cuerpo.currentPassword));
-            await sumarIntentoFallido(sesion.user.id, sesion.user.email);
+            await sumarFalloDeSesion(sesion.user.id, sesion.user.email);
             throw contrasenaActualInvalida();
           }
           const problema = codigoProblemaDeContrasena(cuerpo.newPassword, sesion.user.email);
@@ -468,7 +498,7 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
         if (ctx.path === RUTA_ACTIVAR_SEGUNDA_CLAVE) {
           // 14.8: con la cuenta bloqueada, una sesión robada no sigue probando contraseñas por aquí (responde como una errada).
           const sesion = await getSessionFromCtx(ctx);
-          if (sesion && (await cuentaBloqueada(dependencias.pool, sesion.user.id))) {
+          if (sesion && (await sesionBloqueada(dependencias.pool, sesion.user.id))) {
             await ctx.context.password.hash(paraHashear(cuerpo?.password));
             throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Invalid password" });
           }
@@ -519,7 +549,7 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
           // Sin sesión (el desafío del ingreso) los cuenta el plugin.
           const devuelto = ctx.context.returned as APIError;
           const persona = devuelto.statusCode === 401 || devuelto.statusCode === 400 ? conCodigoPropio(await getSessionFromCtx(ctx)) : null;
-          if (persona) await sumarIntentoFallido(persona.id, persona.correo);
+          if (persona) await sumarFalloDeSesion(persona.id, persona.correo);
         }
         if (RUTAS_CODIGO_SEGUNDA_CLAVE.has(ctx.path)) {
           // B10 (06 RF-SEG-011.CA9 y RF-SEG-012): un código válido deja la marca en la sesión que lo verificó (al entrar, la nueva;
@@ -557,7 +587,7 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
             const sesion = await getSessionFromCtx(ctx);
             if (sesion) persona = { id: sesion.user.id, correo: sesion.user.email };
           }
-          if (persona) await sumarIntentoFallido(persona.id, persona.correo);
+          if (persona) await (esIngreso ? sumarIntentoFallido : sumarFalloDeSesion)(persona.id, persona.correo);
         } else if (ctx.path === RUTA_ACTIVAR_SEGUNDA_CLAVE && typeof devuelto === "object" && devuelto !== null) {
           // Cuarta vuelta (T44): la contraseña correcta al activar limpia los intentos, como en el cambio de contraseña. El plugin
           // responde sin `user`, así que la persona sale de la sesión.
@@ -590,6 +620,8 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       ...((simulados.length > 0 ? [genericOAuth({ config: simulados })] : []) as []),
     ],
   });
+  pedirContrasena = (correo) => instanciaNueva.api.requestPasswordReset({ body: { email: correo, redirectTo: "/restablecer" } });
+  return instanciaNueva;
 }
 
 export type AuthAbasto = ReturnType<typeof crearAuth>;

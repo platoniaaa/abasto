@@ -17,11 +17,13 @@ from urllib.parse import quote, urlsplit, urlunsplit
 import psycopg
 import pytest
 
+from infra.respaldo import respaldo
 from infra.respaldo.respaldo import (
     SUFIJO_MANIFIESTO,
     TAMANO_TROZO,
     ErrorRespaldo,
     cifrar,
+    cifrar_volcado,
     descifrar,
     generar_claves,
     principal,
@@ -64,6 +66,20 @@ def test_solo_la_privada_descifra_y_se_detecta_corte_o_alteracion() -> None:
         cifrar(io.BytesIO(b"x"), io.BytesIO(), "Y29ydGE=")
 
 
+def test_cifrar_volcado_borra_la_copia_en_claro(tmp_path: Path) -> None:
+    entrada, salida = tmp_path / "v.dump", tmp_path / "v.cifrado"
+    entrada.write_bytes(b"datos")
+    cifrar_volcado(entrada, salida, PUBLICA)
+    claro = io.BytesIO()
+    with salida.open("rb") as origen:
+        descifrar(origen, claro, PRIVADA)
+    assert claro.getvalue() == b"datos" and not entrada.exists()
+    entrada.write_bytes(b"datos")
+    with pytest.raises(ErrorRespaldo):
+        cifrar_volcado(entrada, salida, "Y29ydGE=")
+    assert not entrada.exists() and not salida.exists()
+
+
 def _url_con_rol(url_admin: str, rol: str, clave: str) -> str:
     partes = urlsplit(url_admin)
     return urlunsplit(partes._replace(netloc=f"{rol}:{quote(clave, safe='')}@{partes.hostname}:{partes.port}"))
@@ -71,7 +87,9 @@ def _url_con_rol(url_admin: str, rol: str, clave: str) -> str:
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-OPS-008.CA2")
-def test_respaldo_y_simulacro_de_restauracion(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_respaldo_y_simulacro_de_restauracion(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     url_admin = os.environ.get("BD_ADMIN_URL", "")
     clave_respaldo = os.environ.get("BD_CLAVE_ABASTO_RESPALDO", "")
     if not url_admin or not clave_respaldo or not os.environ.get("ABASTO_PG_BIN"):
@@ -91,6 +109,11 @@ def test_respaldo_y_simulacro_de_restauracion(tmp_path: Path, capsys: pytest.Cap
         probar_restauracion(entorno)
     resultado = probar_restauracion(entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA})
     assert resultado.aprobada, resultado.diferencias
+    # Los permisos vuelven con el respaldo; si alguno no volviera, el simulacro no se aprueba (16-12-2026).
+    with monkeypatch.context() as m:
+        m.setattr(respaldo, "_permisos_que_faltan", lambda _url: 3)
+        sin_permisos = probar_restauracion(entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA})
+    assert not sin_permisos.aprobada and sin_permisos.diferencias == {"permisos": (0, 3)}
     assert resultado.archivo == nombre and resultado.tablas_abasto > 20
     assert resultado.revision == manifiesto["revision"]
     with psycopg.connect(url_admin) as con:

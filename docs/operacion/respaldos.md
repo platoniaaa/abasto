@@ -39,6 +39,10 @@ Para el fundador. Cubre 06 RF-OPS-007 (respaldo nocturno) y RF-OPS-008 (simulacr
 
 ## Simulacro de restauración (antes del primer piloto y cada 3 meses)
 
+El respaldo trae los dueños y los permisos de cada rol. El servidor donde se restaura necesita antes los roles: corre
+`infra/sql/roles.sql` (en Supabase, `roles-supabase.sql`). Los respaldos hechos antes del 16-12-2026 no traen permisos y no aprueban
+el simulacro: haz uno nuevo.
+
 Necesitas: la clave privada, una credencial de **lectura** del depósito (distinta de la del cron) y un Postgres 17 desechable
 (un proyecto temporal de Supabase en `us-east-1`, o el Postgres local de tu worktree para un ensayo con datos de prueba).
 

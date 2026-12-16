@@ -24,7 +24,8 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     const r = await registrar(correo);
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual(RESPUESTA_REGISTRO);
-    expect(r.headers.get("set-cookie")).toBeNull();
+    expect(r.headers.getSetCookie()).toHaveLength(1); // la prueba de la contraseña, no una sesión
+    expect(cookieDe(r)).toMatch(/^abasto_registro=[0-9a-f]{64}$/);
     const fila = (await consulta<{ emailVerified: boolean; terminos_version: string }>(inst.pool, 'SELECT "emailVerified", terminos_version FROM "user" WHERE email = $1', [correo]))[0];
     expect(fila).toEqual({ emailVerified: false, terminos_version: "2" });
     const entrada = await entrar(inst, correo, CLAVE);
@@ -34,7 +35,7 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     const token = new URL(enlace).searchParams.get("token") as string;
     const datos = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
     expect(datos.exp - datos.iat).toBe(86400);
-    const verificacion = await pedir(inst, new URL(enlace).pathname + new URL(enlace).search);
+    const verificacion = await pedir(inst, new URL(enlace).pathname + new URL(enlace).search, { cookie: cookieDe(r) });
     expect(verificacion.status).toBe(302);
     expect(cookieDe(verificacion)).toMatch(/session_token=/); // decisión 14.21: verificar el correo abre la sesión
     expect((await entrar(inst, correo, CLAVE)).respuesta.status).toBe(200);
@@ -202,7 +203,7 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     const cookie = (await entrar(inst, correo, CLAVE)).cookie;
     const cambiar = (actual: string) =>
       pedir(inst, "/change-password", { metodo: "POST", cookie, ip: ipDePrueba(), cuerpo: { currentPassword: actual, newPassword: "contrasena-nueva-0002" } });  // gitleaks:allow (valor sintético de prueba)
-    const intentos = async () => (await consulta<{ intentos: number }>(inst.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id]))[0]?.intentos;
+    const intentos = async () => (await consulta<{ count: number }>(inst.pool, 'SELECT count FROM "rateLimit" WHERE key = $1', [`reautenticacion:${id}`]))[0]?.count;
     expect((await cambiar("equivocada-1-000")).status).toBe(422);
     expect(await intentos()).toBe(1);
     expect((await cambiar("a".repeat(129))).status).toBe(422); // sobre el tope también es una actual errada
@@ -222,10 +223,10 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     const id = await registrarYVerificar(inst, correo, CLAVE);
     const cookie = (await entrar(inst, correo, CLAVE)).cookie;
     const activar = (password: string) => pedir(inst, "/two-factor/enable", { metodo: "POST", cookie, ip: ipDePrueba(), cuerpo: { password, issuer: "Abasto" } });
-    const intentos = async () => (await consulta<{ intentos: number }>(inst.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id]))[0]?.intentos;
+    const intentos = async () => (await consulta<{ count: number }>(inst.pool, 'SELECT count FROM "rateLimit" WHERE key = $1', [`reautenticacion:${id}`]))[0]?.count;
     expect((await activar("equivocada-1-000")).ok).toBe(false);
     expect(await intentos()).toBe(1);
-    await consulta(inst.pool, "UPDATE bloqueo_ingreso SET intentos = 10, bloqueado_hasta = now() + interval '15 minutes' WHERE auth_user_id = $1", [id]);
+    await consulta(inst.pool, 'UPDATE "rateLimit" SET count = 10 WHERE key = $1', [`reautenticacion:${id}`]);
     const bloqueada = await activar(CLAVE); // la correcta tampoco sirve: responde como una errada
     expect(bloqueada.ok).toBe(false);
     expect(await consulta(inst.pool, 'SELECT 1 FROM "twoFactor" WHERE "userId" = $1', [id])).toHaveLength(0);
@@ -236,7 +237,7 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     const id = await registrarYVerificar(inst, correo, CLAVE);
     const cookie = (await entrar(inst, correo, CLAVE)).cookie;
     const activar = (password: string) => pedir(inst, "/two-factor/enable", { metodo: "POST", cookie, ip: ipDePrueba(), cuerpo: { password, issuer: "Abasto" } });
-    const intentos = async () => (await consulta<{ intentos: number }>(inst.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id]))[0]?.intentos ?? 0;
+    const intentos = async () => (await consulta<{ count: number }>(inst.pool, 'SELECT count FROM "rateLimit" WHERE key = $1', [`reautenticacion:${id}`]))[0]?.count ?? 0;
     expect((await activar("equivocada-1-000")).ok).toBe(false);
     expect((await activar("equivocada-2-000")).ok).toBe(false);
     expect(await intentos()).toBe(2);
@@ -250,10 +251,66 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     const cookie = (await entrar(inst, correo, CLAVE)).cookie;
     const cambiar = (actual: string) =>
       pedir(inst, "/change-password", { metodo: "POST", cookie, ip: ipDePrueba(), cuerpo: { currentPassword: actual, newPassword: "contrasena-nueva-0002" } });  // gitleaks:allow (valor sintético de prueba)
+    const filas = () => consulta(inst.pool, 'SELECT 1 FROM "rateLimit" WHERE key = $1', [`reautenticacion:${id}`]);
     expect((await cambiar("equivocada-1-000")).status).toBe(422);
-    expect(await consulta(inst.pool, "SELECT 1 FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toHaveLength(1);
+    expect(await filas()).toHaveLength(1);
     expect((await cambiar(CLAVE)).status).toBe(200);
-    expect(await consulta(inst.pool, "SELECT 1 FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toHaveLength(0);
+    expect(await filas()).toHaveLength(0);
+  });
+
+  it("revisión 16-12 · los fallos de un extraño al entrar no bloquean a quien ya tiene la sesión abierta", async () => {
+    const correo = correoDePrueba("cuenta-extrano");
+    await registrarYVerificar(inst, correo, CLAVE);
+    const cookie = (await entrar(inst, correo, CLAVE)).cookie;
+    for (let i = 1; i <= 10; i++) await entrar(inst, correo, `equivocada-${i}-000`);
+    expect((await entrar(inst, correo, CLAVE)).respuesta.status).toBe(401);
+    const cambio = await pedir(inst, "/change-password", { metodo: "POST", cookie, ip: ipDePrueba(), cuerpo: { currentPassword: CLAVE, newPassword: "contrasena-nueva-0002" } });  // gitleaks:allow (valor sintético de prueba)
+    expect(cambio.status).toBe(200);
+  });
+
+  it("revisión 16-12 · crear una contraseña nueva con el enlace del correo levanta el bloqueo", async () => {
+    const correo = correoDePrueba("cuenta-levanta");
+    await registrarYVerificar(inst, correo, CLAVE);
+    for (let i = 1; i <= 10; i++) await entrar(inst, correo, `equivocada-${i}-000`);
+    await pedir(inst, "/request-password-reset", { metodo: "POST", ip: ipDePrueba(), cuerpo: { email: correo, redirectTo: "/restablecer" } });
+    const token = new URL((await esperarCorreo(inst, correo, "recuperacion")).enlaces[0]).pathname.split("/").at(-1) as string;
+    expect((await pedir(inst, "/reset-password", { metodo: "POST", cuerpo: { token, newPassword: "contrasena-nueva-0002" } })).status).toBe(200);  // gitleaks:allow (valor sintético de prueba)
+    expect((await entrar(inst, correo, "contrasena-nueva-0002")).respuesta.status).toBe(200);  // gitleaks:allow (valor sintético de prueba)
+  });
+
+  it("revisión 16-12 · la contraseña de quien registró un correo ajeno no sobrevive cuando el dueño lo confirma", async () => {
+    const correo = correoDePrueba("cuenta-ajena");
+    await registrar(correo); // otra persona, en su navegador
+    const enlaces = (await esperarCorreo(inst, correo, "verificacion")).enlaces;
+    const dueno = await registrar(correo, "contrasena-del-dueno-01"); // el dueño se registra después: misma respuesta, y su cookie no prueba nada  // gitleaks:allow (valor sintético de prueba)
+    expect(cookieDe(dueno)).toMatch(/^abasto_registro=[0-9a-f]{64}$/);
+    const url = new URL(enlaces[0]);
+    const verificacion = await pedir(inst, url.pathname + url.search, { cookie: cookieDe(dueno) });
+    expect(cookieDe(verificacion)).toMatch(/session_token=/);
+    expect((await entrar(inst, correo, CLAVE)).respuesta.status).toBe(401);
+    const token = new URL((await esperarCorreo(inst, correo, "recuperacion")).enlaces[0]).pathname.split("/").at(-1) as string;
+    expect((await pedir(inst, "/reset-password", { metodo: "POST", cuerpo: { token, newPassword: "contrasena-nueva-0002" } })).status).toBe(200);  // gitleaks:allow (valor sintético de prueba)
+    expect((await entrar(inst, correo, "contrasena-nueva-0002")).respuesta.status).toBe(200);  // gitleaks:allow (valor sintético de prueba)
+  });
+
+  it("revisión 16-12 · repetir el registro con la misma contraseña desde otro navegador sí la conserva", async () => {
+    const correo = correoDePrueba("cuenta-repite");
+    await registrar(correo);
+    const otra = await registrar(correo);
+    const url = new URL((await esperarCorreo(inst, correo, "verificacion")).enlaces[0]);
+    await pedir(inst, url.pathname + url.search, { cookie: cookieDe(otra) });
+    expect((await entrar(inst, correo, CLAVE)).respuesta.status).toBe(200);
+  });
+
+  it("revisión 16-12 · un nombre con enlaces, correos o demasiado largo no se registra", async () => {
+    const correo = correoDePrueba("cuenta-nombre");
+    for (const name of ["Gana en https://premio.cl", "premio.cl", "escribe a x@y.cl", "www.premio", "Ana\nPrueba", "A", "a".repeat(81)]) {
+      const r = await pedir(inst, "/sign-up/email", { metodo: "POST", ip: ipDePrueba(), cuerpo: { name, email: correo, password: CLAVE, acepta_terminos: true } });
+      expect([name, r.status]).toEqual([name, 422]);
+    }
+    expect(await usuarios(correo)).toHaveLength(0);
+    const r = await pedir(inst, "/sign-up/email", { metodo: "POST", ip: ipDePrueba(), cuerpo: { name: "María J. Pérez-O'Higgins", email: correo, password: CLAVE, acepta_terminos: true } });
+    expect(r.status).toBe(200);
   });
 
   it("RF-SEG-013.CA5, RF-SEG-010.CA4 · el enlace de restablecimiento dura 1 h, sirve una vez y cierra todas las sesiones", async () => {

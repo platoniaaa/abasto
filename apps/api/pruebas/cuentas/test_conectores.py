@@ -246,6 +246,38 @@ def test_archivo_por_url_con_mapeo_recordado_una_sola_vez(cuentas: Any, http: Cl
 
 
 @pytest.mark.bd
+def test_cambiar_el_servidor_de_una_fuente_borra_la_credencial(cuentas: Any, http: ClienteGrabado) -> None:
+    """Revisión 16-12-2026: la credencial guardada es del servidor anterior y no viaja a una dirección nueva."""
+    cab, _empresa_id = _empresa(cuentas, "conector.destino@abasto.test", "Conector destino")
+    antes = {"fuentes": [{"tipo": "stock", "url": "https://exportaciones.cliente.test/stock.csv"}]}
+    conector = _ok(
+        cuentas.cliente.post(
+            "/api/v1/conectores",
+            json={"tipo": "archivo", "configuracion": antes, "credenciales": {"autorizacion": "Bearer de-prueba"}},
+            headers=cab,
+        ),
+        201,
+    )["conector"]
+    ruta = f"/api/v1/conectores/{conector['id']}"
+
+    def guardada() -> bool:
+        return bool(
+            cuentas.valor("SELECT credenciales_cifradas IS NOT NULL FROM abasto.conector WHERE id = %(c)s", c=conector["id"])
+        )
+
+    def cambiar(url: str) -> None:
+        revision = _ok(cuentas.cliente.get(ruta, headers=cab))["revision"]
+        cuerpo = {"configuracion": {"fuentes": [{"tipo": "stock", "url": url}]}}
+        _ok(cuentas.cliente.patch(ruta, json=cuerpo, headers={**cab, "If-Match": f'"{revision}"'}))
+
+    assert guardada()
+    cambiar("https://exportaciones.cliente.test/otra/stock.csv")
+    assert guardada()  # mismo servidor: se conserva
+    cambiar("https://otro.cliente.test/stock.csv")
+    assert not guardada()
+
+
+@pytest.mark.bd
 @pytest.mark.criterio("RF-DAT-202.CA1")
 def test_el_trabajador_sincroniza_lo_que_toca_una_vez_por_turno(cuentas: Any, http: ClienteGrabado, tmp_path: Path) -> None:
     cab, empresa = _empresa(cuentas, "trabajador@abasto.test", "Con Trabajador")

@@ -1,0 +1,38 @@
+"""Los cálculos anteriores se podan y lo que alguien cita se conserva (`app.podar_corridas_motor`, revisión del 16-12-2026)."""
+
+from typing import Any
+
+import pytest
+from cuentas.test_quitar_ejemplo import _conteo, _empresa
+
+
+def _calcular(cuentas: Any, cab: dict[str, str]) -> None:
+    r = cuentas.cliente.post("/api/v1/calculos", json={"dias_recientes": 10, "dias_cobertura": 7}, headers=cab)
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.bd
+def test_calcular_muchas_veces_no_acumula_resultados(cuentas: Any) -> None:
+    cab, empresa = _empresa(cuentas, "poda-a@abasto.test", propios=True)
+    otra_cab, otra = _empresa(cuentas, "poda-b@abasto.test", propios=True)
+    de_la_otra = _conteo(cuentas, otra, "resultado_motor")
+    for _ in range(4):
+        _calcular(cuentas, cab)
+    # Las tres más nuevas; el último del mes es la vigente, que ya está entre ellas.
+    assert _conteo(cuentas, empresa, "corrida_motor") == 3
+    assert _conteo(cuentas, empresa, "resultado_motor") == 9
+    assert _conteo(cuentas, otra, "resultado_motor") == de_la_otra == 3
+
+
+@pytest.mark.bd
+def test_la_orden_conserva_el_resultado_que_cita(cuentas: Any) -> None:
+    cab, empresa = _empresa(cuentas, "poda-c@abasto.test", propios=True)
+    r = cuentas.cliente.post("/api/v1/ordenes", json={}, headers=cab)
+    assert r.status_code in (200, 201), r.text
+    citados = "id IN (SELECT resultado_motor_id FROM abasto.orden_compra_linea)"
+    antes = _conteo(cuentas, empresa, "resultado_motor", citados)
+    assert antes > 0
+    for _ in range(5):
+        _calcular(cuentas, cab)
+    assert _conteo(cuentas, empresa, "resultado_motor", citados) == antes
+    assert _conteo(cuentas, empresa, "corrida_motor") == 4

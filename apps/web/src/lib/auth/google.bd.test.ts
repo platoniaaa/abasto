@@ -83,7 +83,7 @@ describe("revisión #1 y #3 · con la segunda clave, Google no deja una sesión 
     expect(respaldo.status).toBe(404); // tercera vuelta (#3): la web no la usa y su contraseña no contaba en el bloqueo 14.8
     const malo = await pedir(con, "/two-factor/verify-totp", { metodo: "POST", cookie, cuerpo: { code: "000000" } });
     expect(malo.ok).toBe(false);
-    expect(await consulta(con.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toEqual([{ intentos: 1 }]);
+    expect(await consulta(con.pool, "SELECT count FROM \"rateLimit\" WHERE key = 'reautenticacion:' || $1", [id])).toEqual([{ count: 1 }]);
   });
 });
 
@@ -162,8 +162,8 @@ describe("cuarta vuelta · códigos errados con una sesión ya verificada (T34)"
       const malo = await pedir(con, ruta, { metodo: "POST", cookie, cuerpo: { code: codigo } });
       expect(malo.ok).toBe(false);
     }
-    expect(await consulta(con.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toEqual([{ intentos: 2 }]);
-    await consulta(con.pool, "UPDATE bloqueo_ingreso SET bloqueado_hasta = now() + interval '15 minutes' WHERE auth_user_id = $1", [id]);
+    expect(await consulta(con.pool, "SELECT count FROM \"rateLimit\" WHERE key = 'reautenticacion:' || $1", [id])).toEqual([{ count: 2 }]);
+    await consulta(con.pool, "UPDATE \"rateLimit\" SET count = 10 WHERE key = 'reautenticacion:' || $1", [id]);
     await consulta(con.pool, 'UPDATE session SET reautenticado_en = NULL WHERE "userId" = $1', [id]);
     const bueno = await pedir(con, "/two-factor/verify-totp", {
       metodo: "POST", cookie, cuerpo: { code: await createOTP(secreto, { period: 30, digits: 6 }).totp() },

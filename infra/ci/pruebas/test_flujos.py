@@ -17,7 +17,13 @@ from infra.ci.verificaciones import VERIFICACIONES
 from infra.rutas import RAIZ_REPO
 
 CARPETA_DE_FLUJOS = RAIZ_REPO / ".github" / "workflows"
-SECRETOS_DE_DESPLIEGUE = {"BD_MIGRACIONES_PRUEBAS_URL", "BD_RESPALDO_PRUEBAS_URL", "RENDER_GANCHO_PRUEBAS", "VERCEL_TOKEN"}
+SECRETOS_DE_DESPLIEGUE = {
+    "BD_MIGRACIONES_PRUEBAS_URL",
+    "BD_RESPALDO_PRUEBAS_URL",
+    "RENDER_GANCHO_PRUEBAS",
+    "VERCEL_TOKEN",
+    "RESPALDO_CLAVE_PUBLICA",
+}
 CARPETAS_IGNORADAS = {"node_modules", ".venv"}
 MODULOS_QUE_LLAMAN_A_GH = ("infra.ci.cuarentena", "infra.ci.principal")
 _GH_EN_UNA_ORDEN = re.compile(r"(?<![\w./-])gh\s+[a-z]")
@@ -185,6 +191,11 @@ def test_despliegue_espera_las_verificaciones() -> None:
     assert nombres.index("Publicar API") < nombres.index("Publicar web")
     volcado = next(p for p in job["steps"] if p.get("name") == "Volcar pruebas")["run"]
     assert "-n abasto" in volcado and "BD_RESPALDO_PRUEBAS_URL" in volcado
+    assert "--no-privileges" not in volcado
+    # El repositorio es público: lo que se sube va cifrado (16-12-2026).
+    assert nombres.index("Volcar pruebas") < nombres.index("Cifrar el volcado") < nombres.index("Migrar pruebas")
+    subidas = [p["with"]["path"] for p in job["steps"] if p.get("uses", "").startswith("actions/upload-artifact")]
+    assert subidas == ["volcado.dump.cifrado"]
     assert "produccion" not in json.dumps(cargar_flujo("principal.yml"))
 
 

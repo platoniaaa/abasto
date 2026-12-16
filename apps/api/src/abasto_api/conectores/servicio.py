@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 from typing import Any, Final
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from sqlalchemy import RowMapping, text
@@ -258,6 +259,12 @@ async def _codigos_de_sucursal(sesion: AsyncSession) -> dict[str, str]:
     return {f.codigo: f.codigo for f in filas}
 
 
+def _origenes(configuracion: Mapping[str, Any]) -> set[tuple[str, str | None, int | None]]:
+    """Esquema, host y puerto de cada fuente con URL: a quién se le manda la credencial."""
+    partes = [urlsplit(str(f["url"])) for f in configuracion.get("fuentes") or [] if f.get("url")]
+    return {(u.scheme.lower(), u.hostname, u.port or 443) for u in partes}
+
+
 async def actualizar(sesion: AsyncSession, conector_id: UUID, revision: int, cambios: Mapping[str, Any]) -> dict[str, Any]:
     """Nombre, activo, frecuencia, mapeo de sucursales y configuración. Activar programa la primera sincronización ya."""
     from abasto_api.revision_fila import comprobar_revision  # noqa: PLC0415
@@ -278,7 +285,12 @@ async def actualizar(sesion: AsyncSession, conector_id: UUID, revision: int, cam
         valores["mapeo_sucursales"] = json.dumps(mapeo, ensure_ascii=False)
     if "configuracion" in cambios:
         conf = {**dict(fila["configuracion"]), **dict(cambios["configuracion"])}
-        valores["configuracion"] = json.dumps(_validar_configuracion(fila["tipo"], conf), ensure_ascii=False)
+        nueva = _validar_configuracion(fila["tipo"], conf)
+        valores["configuracion"] = json.dumps(nueva, ensure_ascii=False)
+        # La credencial guardada se pegó para los sitios de antes: a uno nuevo no se le manda. Hay que pegarla otra vez, con su
+        # reautenticación; si no, quien puede editar el conector la haría llegar a un servidor suyo (revisión del 16-12-2026).
+        if fila["credenciales_cifradas"] is not None and _origenes(nueva) - _origenes(fila["configuracion"]):
+            valores |= {"credenciales_cifradas": None, "credenciales_pista": None, "conexion_probada_en": None}
     if "activo" in cambios:
         valores["activo"] = bool(cambios["activo"])
     if not valores:

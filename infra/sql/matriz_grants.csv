@@ -654,3 +654,5 @@ abasto_worker,abasto,matutino_persona,tabla,SELECT
 abasto_worker,abasto,matutino_persona,tabla,INSERT
 abasto_puerta,abasto,matutino_persona,tabla,SELECT
 abasto_puerta,abasto,matutino_persona,tabla,DELETE
+abasto_api,app,podar_corridas_motor(integer),funcion,EXECUTE
+abasto_worker,app,podar_corridas_motor(integer),funcion,EXECUTE

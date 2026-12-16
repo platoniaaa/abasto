@@ -10,7 +10,7 @@ import { MarcoAlta } from "../../../componentes/alta/MarcoAlta";
 import { PanelBeneficios } from "../../../componentes/alta/PanelBeneficios";
 import { Etiqueta } from "../../../componentes/Etiqueta";
 import { CLAVES_AUTH } from "../../../lib/auth/claves_auth.generado";
-import { llamarAuth } from "../../../lib/auth/manejador";
+import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { proveedoresActivos } from "../../../lib/auth/proveedores";
 import {
   COOKIE_BORRADOR_REGISTRO,
@@ -51,6 +51,7 @@ async function crear(datos: FormData) {
     const busqueda = new URLSearchParams({ ...(plan ? { plan } : {}), ...(invitado ? { invitado: "1" } : {}) }).toString();
     redirect(`/registro${busqueda ? `?${busqueda}` : ""}`);
   }
+  copiarCookies(respuesta, galletas); // prueba, al confirmar el correo, que la contraseña se eligió en este navegador
   // Quien llegó desde "Hablemos" del plan Pago: crear-empresa se lo recuerda.
   // TODO(definitiva): registrar la solicitud de paso a Pago (entidad solicitud_plan_pago, 01) en vez de solo recordarla en el navegador.
   if (plan) galletas.set(COOKIE_PLAN_INTERES, valorPlanInteres(plan, correo), { httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 3600, path: "/" });

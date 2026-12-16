@@ -1,16 +1,19 @@
 """El trabajador de Procrastinate: su esquema, su rol, su punto de entrada y su vida dentro del servicio de la API (C2, D2)."""
 
+import asyncio
 import os
 import signal
 import subprocess
 import sys
 from importlib.metadata import entry_points
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy.ext.asyncio import create_async_engine
 from utiles_api import cliente_de
-from utiles_bd import ultima_revision_de_procrastinate, usuario_de_conexion, version_en_uv_lock
+from utiles_bd import config_hacia, ultima_revision_de_procrastinate, usuario_de_conexion, version_en_uv_lock
 
+from abasto_api import aplicacion
 from abasto_api.aplicacion import crear_aplicacion
 from abasto_api.bd.adaptador import ErrorRolIndebido
 from abasto_api.claves import ClavesPlataforma
@@ -18,6 +21,7 @@ from abasto_api.config import Configuracion
 from abasto_api.principal import iniciar_trabajador
 from abasto_api.registros import envolver_trabajo
 from abasto_api.trabajador import concurrencia_en_proceso, crear_app_procrastinate, ejecutar_trabajador
+from abasto_api.trabajos.limpieza import limpiar
 from abasto_api.ubicaciones import RUTA_DATOS_MIGRACIONES, RUTA_MIGRACIONES
 from infra.rutas import RAIZ_REPO
 
@@ -182,3 +186,56 @@ def test_la_pregunta_de_recepcion_avisa_desde_las_nueve(config_pruebas: Configur
     assert recepcion.es_hora_de_avisar(datetime(2026, 12, 7, 9, 0, tzinfo=ZONA_SANTIAGO))
     # Antes de la hora ni siquiera abre la base (el motor apunta a un puerto cerrado).
     assert asyncio.run(recepcion.avisar_empresas(motor, "t", temprano)) == {"avisos": 0, "fallidas": 0}
+
+
+async def test_el_trabajador_que_cae_se_vuelve_a_levantar(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Revisión del 16-12-2026: antes una caída lo dejaba detenido hasta reiniciar la API."""
+    vueltas: list[str] = []
+    pausas: list[float] = []
+
+    async def servir(*_args: object) -> None:
+        vueltas.append("vuelta")
+        if len(vueltas) == 1:
+            raise ConnectionError("la base cortó")
+        if len(vueltas) == 4:
+            raise asyncio.CancelledError
+
+    async def dormir(segundos: float) -> None:
+        pausas.append(segundos)
+
+    monkeypatch.setattr(aplicacion, "crear_app_procrastinate", lambda *_a: None)
+    monkeypatch.setattr(aplicacion, "servir_trabajador", servir)
+    monkeypatch.setattr(asyncio, "sleep", dormir)
+    estado = SimpleNamespace(claves=ClavesPlataforma.por_defecto(), config=None, motores=SimpleNamespace(trabajador=None))
+    with pytest.raises(asyncio.CancelledError):
+        await aplicacion._servir_trabajador(SimpleNamespace(state=estado), SimpleNamespace(lista=True), None)  # type: ignore[arg-type]
+    assert len(vueltas) == 4
+    assert pausas == [10, 20, 40]
+
+
+@pytest.mark.bd
+async def test_la_limpieza_borra_solo_los_trabajos_terminados_viejos(
+    config_migrada, base_desechable, conexion_desechable
+) -> None:
+    app = crear_app_procrastinate(config_hacia(config_migrada, base_desechable), ClavesPlataforma.por_defecto())
+
+    @app.task(name="prueba.limpieza")
+    async def nada() -> None:
+        return None
+
+    async with app.open_async():
+        viejo = await nada.defer_async()
+        await ejecutar_trabajador(app, concurrencia=1, esperar=False)
+        nuevo = await nada.defer_async()
+        await ejecutar_trabajador(app, concurrencia=1, esperar=False)
+        pendiente = await nada.defer_async()
+        conexion_desechable.execute(
+            "UPDATE procrastinate.procrastinate_events SET at = now() - interval '31 days' WHERE job_id = ANY(%s)",
+            ([viejo, pendiente],),
+        )
+        await limpiar(app)
+        quedan = conexion_desechable.execute(
+            "SELECT id FROM procrastinate.procrastinate_jobs WHERE id = ANY(%s) ORDER BY id", ([viejo, nuevo, pendiente],)
+        ).fetchall()
+        await app.job_manager.cancel_job_by_id_async(pendiente, delete_job=True)
+    assert [f[0] for f in quedan] == [nuevo, pendiente]

@@ -10,6 +10,7 @@ from typing import Any, Final, Literal
 from uuid import UUID
 
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
@@ -21,11 +22,14 @@ from abasto_api.compras.lector import dias_de_venta, reparar_texto, ultimo_dia_d
 from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, MarcaTemporada, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
+from abasto_api.registros import obtener_registrador
 from abasto_api.sucursales.comprobaciones import registrar_comprobacion_de_datos
 from abasto_motor.motor import calcular as calcular_motor
 from abasto_motor.red import numero as numero_motor
 from abasto_motor.reposicion import Parametros, dias_de_ventana
 from abasto_motor.temporada_alta import leer_meses
+
+_REGISTRO = obtener_registrador("api")
 
 MAX_ERRORES: Final = 200
 """Los errores que se devuelven; el total siempre se informa."""
@@ -1170,7 +1174,22 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros, *, espera
         )
     await insertar_resultados(sesion, filas)
     await traslados.guardar_traslados(sesion, corrida_id, red, {str(f.producto_id): f.producto_id for f in base})
+    await _podar_corridas(sesion)
     return corrida_id
+
+
+CORRIDAS_COMPLETAS: Final = 3
+"""Cuántos cálculos recientes se guardan enteros; de los anteriores queda solo lo que cita `app.podar_corridas_motor`."""
+
+
+async def _podar_corridas(sesion: AsyncSession) -> None:
+    """Borra lo que ya nadie usa de los cálculos anteriores: cada uno guarda una fila por producto y sucursal, y sin esto la base
+    se llena (revisión del 16-12-2026). Si falla, el cálculo recién hecho vale igual y lo pendiente se borra en el próximo."""
+    try:
+        async with sesion.begin_nested():
+            await sesion.execute(text("SELECT app.podar_corridas_motor(:n)"), {"n": CORRIDAS_COMPLETAS})
+    except DBAPIError as error:
+        _REGISTRO.warning("No se pudieron podar los cálculos anteriores", extra={"clase": type(error.orig).__name__})
 
 
 _CORRIDA_VIGENTE = text(
