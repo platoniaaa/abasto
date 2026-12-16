@@ -77,6 +77,8 @@ class AprobacionPreparada(BaseModel):
     """La tarjeta que deja `preparar_aprobacion`: la persona aprueba con el botón, no el modelo (05 RF-ABA-145)."""
 
     orden_id: UUID
+    revision: int
+    """La de la OC que muestra la tarjeta: el botón la devuelve y, si la OC cambió, no se aprueba."""
     numero_oc: int
     proveedor: str
     monto_total_clp_sin_iva: float

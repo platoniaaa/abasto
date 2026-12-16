@@ -24,7 +24,7 @@ def test_cuanto_valen_los_dias_sin_usar() -> None:
     valor = cambio_de_plan.valor_de_los_dias
     hoy = date(2026, 12, 16)
     # El ejemplo que aprobó el fundador: pagó $60.000 por 30 días y le quedan 10.
-    ejemplo = {"anual": False, "precio": 60000, "pagada": date(2026, 11, 26), "precio_pagado": 60000}
+    ejemplo: Any = {"anual": False, "precio": 60000, "pagada": date(2026, 11, 26), "precio_pagado": 60000}
     assert valor(hoy, date(2026, 12, 26), **ejemplo) == 20000
     # Un mes cobrado: 15 de los 31 días de diciembre, por lo que se cobró (con su descuento) y no por el precio de lista.
     diciembre = {date(2026, 12, 1): 31000}

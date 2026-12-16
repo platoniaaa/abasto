@@ -293,6 +293,8 @@ class PreguntaSalida(BaseModel):
 
     pregunta_id: UUID
     orden_id: UUID
+    revision: int
+    """La de la orden: se devuelve al responder «dale»."""
     numero: int
     proveedor: str
     monto_clp: float
@@ -361,6 +363,7 @@ async def ver_matutino(solicitud: Request) -> MatutinoSalida:
             PreguntaSalida(
                 pregunta_id=p.pregunta_id,
                 orden_id=p.orden_id,
+                revision=p.revision,
                 numero=p.numero,
                 proveedor=p.proveedor,
                 monto_clp=float(p.monto_clp),

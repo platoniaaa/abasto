@@ -47,7 +47,7 @@ export function ListaPreguntas({
 }: {
   preguntas: Pregunta[];
   esperas: string[];
-  accion: (orden: string, respuesta: RespuestaPregunta) => Accion;
+  accion: (pregunta: Pregunta, respuesta: RespuestaPregunta) => Accion;
 }) {
   if (preguntas.length === 0 && esperas.length === 0) return null;
   return (
@@ -66,15 +66,15 @@ export function ListaPreguntas({
               </p>
             </div>
             <div className="acciones-fila">
-              <form action={accion(p.orden_id, "dale")}>
+              <form action={accion(p, "dale")}>
                 <button className="btn peq" type="submit" aria-describedby={idTexto}>{botonDale(p)}</button>
               </form>
-              <form action={accion(p.orden_id, "ajustar")}>
+              <form action={accion(p, "ajustar")}>
                 <button className="btn sec2 peq" type="submit" aria-describedby={idTexto}>{BOTON_AJUSTAR}</button>
               </form>
               <details>
                 <summary className="btn fantasma peq" aria-describedby={idTexto}>{BOTON_AHORA_NO}</summary>
-                <FormAhoraNo id={`ahora-no-${p.pregunta_id}`} accion={accion(p.orden_id, "ahora_no")} describe={idTexto} />
+                <FormAhoraNo id={`ahora-no-${p.pregunta_id}`} accion={accion(p, "ahora_no")} describe={idTexto} />
               </details>
             </div>
           </li>

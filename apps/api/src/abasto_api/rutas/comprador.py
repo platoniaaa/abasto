@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
@@ -25,6 +25,7 @@ from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.permisos import Accion
 from abasto_api.registros import obtener_registrador
+from abasto_api.revision_fila import if_match_opcional
 from abasto_api.trabajos.encolado import encolador_configurado
 
 enrutador = APIRouter(tags=["comprador digital"])
@@ -276,12 +277,19 @@ async def revisar_ahora(solicitud: Request) -> RevisionSalida:
 
 
 @enrutador.post("/abastin/propuestas/{orden_id}/aprobar", response_model=EnvioSalida, dependencies=_APROBAR)
-async def aprobar(solicitud: Request, orden_id: UUID, cuerpo: AprobarEntrada) -> EnvioSalida:
-    """«Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel."""
+async def aprobar(
+    solicitud: Request,
+    orden_id: UUID,
+    cuerpo: AprobarEntrada,
+    revision: Annotated[int | None, Depends(if_match_opcional)] = None,
+) -> EnvioSalida:
+    """«Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel.
+
+    Con `If-Match`, 412 si la propuesta cambió desde que se vio: no se aprueba un monto que nadie miró."""
     del cuerpo  # la marca `dale` ya la validó el modelo de entrada
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        envio = await comprador.aprobar(sesion, orden_id, identidad.usuario_id)
+        envio = await comprador.aprobar(sesion, orden_id, identidad.usuario_id, revision)
     return await _responder_envio(solicitud, identidad, envio)
 
 

@@ -427,3 +427,49 @@ def test_la_revision_diaria_corre_a_su_hora_una_vez_al_dia(cuentas: Any, trabaja
     trabajador.revision_diaria()
     assert cuentas.valor("SELECT abastin_revision_ultima_en FROM abasto.empresa WHERE id = %(e)s", e=empresa) == antes
     _ = sin_hora
+
+
+@pytest.mark.bd
+def test_aprobar_una_propuesta_que_cambio_responde_412(cuentas: Any, encolador: EncoladorFalso) -> None:
+    """Revisión 16-12-2026: el «dale» vale por el monto que se vio, en la bandeja y en la pregunta de Inicio."""
+    _empresa_id, cab = _empresa(cuentas, "Propuesta vista", "propuesta.vista@abasto.test")
+    assert cuentas.cliente.post("/api/v1/abastin/revision", headers=cab).status_code == 200
+    uno = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
+    linea = uno["lineas"][0]["id"]
+    assert (
+        _patch(cuentas, f"/api/v1/ordenes/{uno['id']}/lineas/{linea}", json={"cantidad": "900"}, headers=cab).status_code == 204
+    )
+
+    vieja = {**cab, "If-Match": f'"{uno["revision"]}"'}
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers=vieja)
+    assert (r.status_code, r.json()["error"]["codigo"]) == (412, "REVISION_DESACTUALIZADA"), r.text
+    r = cuentas.cliente.post(
+        f"/api/v1/abastin/preguntas/{uno['id']}/responder",
+        json={"respuesta": "dale", "confirmacion": "dale", "revision": uno["revision"]},
+        headers={**cab, "Idempotency-Key": str(uuid4())},
+    )
+    assert (r.status_code, r.json()["error"]["codigo"]) == (412, "REVISION_DESACTUALIZADA"), r.text
+    assert _orden(cuentas, cab, uno["id"])["orden"]["estado"] == "borrador"
+    assert encolador.llamadas == []
+
+    vista = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]["revision"]
+    r = cuentas.cliente.post(
+        f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers={**cab, "If-Match": f'"{vista}"'}
+    )
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.bd
+def test_reenviar_usa_el_correo_actual_del_proveedor(cuentas: Any, encolador: EncoladorFalso) -> None:
+    """Revisión 16-12-2026: si el correo del proveedor se corrige con la OC en cola, no sale a la dirección de antes."""
+    _empresa_id, cab = _premium(cuentas, "Correo corregido", "correo.corregido@abasto.test")
+    assert cuentas.cliente.post("/api/v1/abastin/revision", headers=cab).status_code == 200
+    uno = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
+    ruta = f"/api/v1/proveedores/{uno['proveedor_id']}/correo"
+    assert cuentas.cliente.post(ruta, json={"correo_pedidos": "viejo@proveedor.test"}, headers=cab).status_code == 200
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers=cab)
+    assert r.json()["estado"] == "en_cola", r.text
+    assert cuentas.cliente.post(ruta, json={"correo_pedidos": CORREO_PV1}, headers=cab).status_code == 200
+    r = cuentas.cliente.post(f"/api/v1/ordenes/{uno['id']}/enviar_correo", headers=cab)
+    assert r.status_code == 200 and r.json()["estado"] == "en_cola", r.text
+    assert cuentas.valor("SELECT correo_para FROM abasto.orden_compra WHERE id = %(o)s", o=uno["id"]) == CORREO_PV1

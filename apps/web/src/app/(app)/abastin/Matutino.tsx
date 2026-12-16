@@ -53,7 +53,7 @@ export async function MensajeMatutino() {
         <ListaPreguntas
           preguntas={preguntas}
           esperas={esperas}
-          accion={(orden, respuesta) => responderPregunta.bind(null, orden, respuesta, "/inicio")}
+          accion={(p, respuesta) => responderPregunta.bind(null, p.orden_id, p.revision, respuesta, "/inicio")}
         />
       ) : (
         <p className="mensaje-abastin__texto">{m.texto}</p>

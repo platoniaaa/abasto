@@ -700,6 +700,7 @@ async def _comprador(sesion: AsyncSession, nombre: str, entrada: dict[str, Any])
         return halladas or {"error": "Esa OC no tiene ese producto."}
     return {
         "orden_id": str(propuesta.id),
+        "revision": propuesta.revision,
         "numero_oc": propuesta.numero,
         "proveedor": texto_pyme(propuesta.proveedor),
         "monto_total_clp_sin_iva": float(propuesta.monto_total_clp),

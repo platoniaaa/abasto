@@ -1048,10 +1048,15 @@
           "proveedor_tiene_correo": {
             "title": "Proveedor Tiene Correo",
             "type": "boolean"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
           }
         },
         "required": [
           "orden_id",
+          "revision",
           "numero_oc",
           "proveedor",
           "monto_total_clp_sin_iva",
@@ -10979,6 +10984,18 @@
             "title": "Respuesta",
             "type": "string"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
           "texto": {
             "anyOf": [
               {
@@ -11108,6 +11125,10 @@
             "title": "Puede Aprobar",
             "type": "boolean"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "texto": {
             "title": "Texto",
             "type": "string"
@@ -11116,6 +11137,7 @@
         "required": [
           "pregunta_id",
           "orden_id",
+          "revision",
           "numero",
           "proveedor",
           "monto_clp",
@@ -17652,7 +17674,7 @@
     },
     "/api/v1/abastin/propuestas/{orden_id}/aprobar": {
       "post": {
-        "description": "«Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel.",
+        "description": "«Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel.\n\nCon `If-Match`, 412 si la propuesta cambió desde que se vio: no se aprueba un monto que nadie miró.",
         "operationId": "aprobar_api_v1_abastin_propuestas__orden_id__aprobar_post",
         "parameters": [
           {
@@ -17663,6 +17685,22 @@
               "format": "uuid",
               "title": "Orden Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
             }
           }
         ],

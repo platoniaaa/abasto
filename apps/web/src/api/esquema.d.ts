@@ -535,6 +535,8 @@ export interface paths {
         /**
          * Aprobar
          * @description «Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel.
+         *
+         *     Con `If-Match`, 412 si la propuesta cambió desde que se vio: no se aprueba un monto que nadie miró.
          */
         post: operations["aprobar_api_v1_abastin_propuestas__orden_id__aprobar_post"];
         delete?: never;
@@ -5000,6 +5002,8 @@ export interface components {
             proveedor: string;
             /** Proveedor Tiene Correo */
             proveedor_tiene_correo: boolean;
+            /** Revision */
+            revision: number;
         };
         /** AprobarEntrada */
         AprobarEntrada: {
@@ -8261,6 +8265,8 @@ export interface components {
              * @enum {string}
              */
             respuesta: "dale" | "ajustar" | "ahora_no";
+            /** Revision */
+            revision?: number | null;
             /** Texto */
             texto?: string | null;
         };
@@ -8317,6 +8323,8 @@ export interface components {
             proveedor: string;
             /** Puede Aprobar */
             puede_aprobar: boolean;
+            /** Revision */
+            revision: number;
             /** Texto */
             texto: string;
         };
@@ -10821,7 +10829,9 @@ export interface operations {
     aprobar_api_v1_abastin_propuestas__orden_id__aprobar_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path: {
                 orden_id: string;
             };

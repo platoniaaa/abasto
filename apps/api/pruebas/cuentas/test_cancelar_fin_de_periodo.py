@@ -94,7 +94,7 @@ def test_hasta_cuando_esta_pagado() -> None:
     assert fin(hoy, anual=True, activada=bisiesto, pagada=bisiesto) == date(2027, 2, 28)
     # Transferencia confirmada una semana después de activar: el primer año dura lo que prometió el correo del pago, y quien
     # ya renovó (lo avisado fue el aniversario de la activación) tiene el año nuevo entero.
-    tarde = {"anual": True, "activada": date(2027, 1, 5), "pagada": date(2027, 1, 12)}
+    tarde: Any = {"anual": True, "activada": date(2027, 1, 5), "pagada": date(2027, 1, 12)}
     assert fin(date(2027, 12, 1), **tarde) == date(2028, 1, 12)
     assert fin(date(2028, 1, 8), **tarde) == date(2029, 1, 5)
     # Nada pagado: sin confirmar, solo la puesta en marcha o el cobro apagado.

@@ -326,14 +326,14 @@ class Envio:
     numero: int
 
 
-async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> Envio:
+async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID, revision: int | None = None) -> Envio:
     """ "Dale": aprueba con el ciclo de 04 (RF-COM-007) y deja el correo listo para encolar (RF-COM-011).
 
     La ruta exige `ordenes_compra.aprobar` (solo el Administrador). Si el proveedor no tiene correo de pedidos, la OC queda
-    `aprobada` y la respuesta pide completarlo; nada sale.
+    `aprobada` y la respuesta pide completarlo; nada sale. `revision` es la que vio la persona: 412 si la OC cambió después.
     """
     await _propuesta_bloqueada(sesion, orden_id)
-    await ordenes.aprobar(sesion, orden_id, usuario_id)  # exige el monto máximo y quema el enlace (origen `abastin`)
+    await ordenes.aprobar(sesion, orden_id, usuario_id, revision)  # exige el monto máximo y quema el enlace (origen `abastin`)
     if not await funcion_habilitada(sesion, ClaveFuncion.ENVIO_PEDIDOS_PROVEEDOR):
         numero = (
             await sesion.execute(text("SELECT numero FROM abasto.orden_compra WHERE id = :id"), {"id": orden_id})
@@ -375,10 +375,9 @@ async def preparar_envio(sesion: AsyncSession, orden_id: UUID) -> Envio:
         return Envio("portal" if fila.portal_url else "falta_portal", orden_id, fila.numero)
     if await rebotes_oc.correo_oc_pausado(sesion):
         return Envio("correo_pausado", orden_id, fila.numero)
-    if fila.correo_estado == "pendiente":
-        return Envio("en_cola", orden_id, fila.numero)
     if fila.correo_pedidos is None:
         return Envio("falta_correo", orden_id, fila.numero)
+    # También si ya estaba pendiente: el destinatario es el correo de pedidos de ahora, no el de cuando se aprobó por primera vez.
     await sesion.execute(
         text("UPDATE abasto.orden_compra SET correo_estado = 'pendiente', correo_para = :c WHERE id = :id"),
         {"id": orden_id, "c": fila.correo_pedidos},
