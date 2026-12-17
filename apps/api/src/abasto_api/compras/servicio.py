@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
+from abasto_api.bd.adaptador import punto_de_guardado
 from abasto_api.compras import fechas_especiales, hilos, motor_entrada, transito, traslados
 from abasto_api.compras import productos as productos_temporada
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
@@ -1186,7 +1187,7 @@ async def _podar_corridas(sesion: AsyncSession) -> None:
     """Borra lo que ya nadie usa de los cálculos anteriores: cada uno guarda una fila por producto y sucursal, y sin esto la base
     se llena (revisión del 16-12-2026). Si falla, el cálculo recién hecho vale igual y lo pendiente se borra en el próximo."""
     try:
-        async with sesion.begin_nested():
+        async with punto_de_guardado(sesion):
             await sesion.execute(text("SELECT app.podar_corridas_motor(:n)"), {"n": CORRIDAS_COMPLETAS})
     except DBAPIError as error:
         _REGISTRO.warning("No se pudieron podar los cálculos anteriores", extra={"clase": type(error.orig).__name__})
