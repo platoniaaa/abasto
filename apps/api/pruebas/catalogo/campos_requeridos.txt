@@ -234,3 +234,7 @@ empresa.formato_oc_sistema
 empresa.formato_oc_sistema_revision
 proveedor.rut
 producto_proveedor.codigo_proveedor
+
+# Cancelar el plan hasta el fin del período (revisión b6d8f0a2c4e7)
+plan_asignado.termina_en
+plan_asignado.termino_pedido_en

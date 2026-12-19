@@ -6,7 +6,7 @@ import pytest
 from fastapi import APIRouter
 from fastapi.routing import APIRoute
 
-from abasto_api.rutas import cargas, comprador, compras
+from abasto_api.rutas import cargas, cobro, comprador, compras
 
 
 def _capturado(enrutador: APIRouter, camino: str, metodo: str = "POST") -> list[Any]:
@@ -30,6 +30,7 @@ def _capturado(enrutador: APIRouter, camino: str, metodo: str = "POST") -> list[
         (compras.enrutador, "/cargas/proveedores", "tasa_cargas_por_hora"),
         (compras.enrutador, "/calculos", "tasa_recalculo_por_hora"),
         (comprador.enrutador, "/abastin/revision", "tasa_recalculo_por_hora"),
+        (cobro.enrutador, "/plan/seguir", "tasa_solicitudes_plan_por_dia"),
     ],
 )
 def test_la_ruta_cuenta_en_su_limite(enrutador: APIRouter, camino: str, clave: str) -> None:

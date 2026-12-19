@@ -41,6 +41,8 @@ class PreguntaRespuestaEntrada(ModeloEntrada):
     respuesta: Literal["dale", "ajustar", "ahora_no"]
     confirmacion: Literal["dale"] | None = None
     """«Dale, envíala» exige la misma marca que el botón «Dale, aprobar y enviar»."""
+    revision: Annotated[int | None, Field(ge=1)] = None
+    """La revisión de la orden que mostraba la pregunta: «dale» responde 412 si la orden cambió después."""
     motivo: MotivoAhoraNo | None = None
     texto: Annotated[str | None, Field(max_length=140)] = None
     """«¿Algo más?» de «Ahora no» (opcional; se guarda sin correos, RUT ni teléfonos)."""
@@ -116,6 +118,7 @@ async def responder_pregunta(
             puede_aprobar=puede_aprobar(identidad),
             motivo=cuerpo.motivo,
             texto_libre=cuerpo.texto,
+            revision=cuerpo.revision,
         )
     return await _salida(solicitud, identidad, hecho)
 

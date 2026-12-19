@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../lib/api";
 import { copiarCookies, llamarAuth } from "../../lib/auth/manejador";
+import { dejarAviso } from "../../lib/aviso_pagina";
 import { COOKIE_INVITACION } from "../../lib/invitacion";
 import { COOKIE_PLAN_INTERES } from "../../lib/planes";
 import { COOKIE_REBOTES_VISTOS } from "../../lib/rebotes";
@@ -28,19 +29,39 @@ export async function calcular(destino: string) {
   redirect(destino);
 }
 
+type OrdenesArmadas = { ordenes: string[]; pendientes_provisional?: string[]; ya_en_otra_orden?: number[] };
+
+/** «{n} productos ya estaban en otra OC y no se agregaron.» (04 RF-COM-001.CA3), con el número de esas OC. `numeros` trae uno
+ * por producto, como `ya_en_otra_orden` de la API. */
+function textoYaEnOtraOrden(numeros: number[]): string {
+  const lista = [...new Set(numeros)].sort((a, b) => a - b).map((n) => `N° ${n}`).join(", ");
+  return numeros.length === 1
+    ? `1 producto ya estaba en otra OC (${lista}) y no se agregó.`
+    : `${numeros.length} productos ya estaban en otra OC (${lista}) y no se agregaron.`;
+}
+
 /** Arma los borradores de OC: con todo lo sugerido o, si el formulario trae `sugerencia`, solo con las elegidas (04 RF-COM-001). */
 export async function armarOrdenes(datos?: FormData) {
   const elegidas = datos?.getAll("sugerencia").map(String) ?? [];
   // Las referenciales solo entran si la persona marcó «Entiendo que es provisional» (confianza T1).
   const provisionales = datos?.getAll("provisional").map(String) ?? [];
   const cuerpo = elegidas.length > 0 ? { sugerencia_ids: elegidas, provisionales_entendidas: provisionales } : undefined;
-  const r = await llamarApi<{ ordenes: string[]; pendientes_provisional?: string[] }>("/api/v1/ordenes", { metodo: "POST", cuerpo });
+  const r = await llamarApi<OrdenesArmadas>("/api/v1/ordenes", { metodo: "POST", cuerpo });
   if (!r.ok) redirect(`/sugerencias?error=${encodeURIComponent(r.error.mensaje)}`);
-  if (r.datos.ordenes.length === 0 && (r.datos.pendientes_provisional?.length ?? 0) > 0) {
-    const aviso = "Los productos con números provisionales no entran solos: márcalos con «Entiendo que es provisional» y elígelos.";
-    redirect(`/sugerencias?error=${encodeURIComponent(aviso)}`);
+  // Lo que ya está en otra OC no se pide dos veces, y la persona lo sabe aunque se arme el resto o no quede nada que armar.
+  const yaEnOtra = r.datos.ya_en_otra_orden ?? [];
+  const avisoYaEnOtra = yaEnOtra.length > 0 ? textoYaEnOtraOrden(yaEnOtra) : null;
+  if (r.datos.ordenes.length === 0) {
+    const avisos = [avisoYaEnOtra];
+    if ((r.datos.pendientes_provisional?.length ?? 0) > 0) {
+      avisos.push("Los productos con números provisionales no entran solos: márcalos con «Entiendo que es provisional» y elígelos.");
+    }
+    const texto = avisos.filter(Boolean).join(" ");
+    if (texto) redirect(`/sugerencias?error=${encodeURIComponent(texto)}`);
   }
-  redirect(r.datos.ordenes.length === 1 ? `/ordenes/${r.datos.ordenes[0]}` : "/ordenes");
+  const destino = r.datos.ordenes.length === 1 ? `/ordenes/${r.datos.ordenes[0]}` : "/ordenes";
+  if (avisoYaEnOtra) await dejarAviso(destino, { ok: avisoYaEnOtra });
+  redirect(destino);
 }
 
 export async function ajustar(id: string, datos: FormData) {

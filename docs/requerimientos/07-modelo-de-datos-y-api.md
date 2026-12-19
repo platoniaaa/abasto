@@ -779,6 +779,8 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `activado_por` | `uuid` | sí | FK `usuario` (super-admin) |
 | `solicitud_plan_pago_id` | `uuid` | sí | FK `solicitud_plan_pago` |
 | `vence_en` | `timestamptz` | sí | Término de la prueba; solo en el plan `prueba` (decisión del fundador, 17-11-2026; 00 §7.2). CHECK `vence_en > desde` |
+| `termina_en` | `timestamptz` | sí | El cliente canceló y el plan sigue hasta el fin de lo pagado: desde este instante C6 responde Gratis (decisión del fundador, 16-12-2026). CHECK `termina_en > desde`; nulo si y solo si `termino_pedido_en` es nulo |
+| `termino_pedido_en` | `timestamptz` | sí | Cuándo canceló |
 | `motivo` | `text` | sí | |
 
 **`solicitud_plan_pago`** · [T] [AE] · RLS: E, Sp, Pl

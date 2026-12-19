@@ -20,6 +20,7 @@ function pregunta(p: Partial<Pregunta> = {}): Pregunta {
   return {
     pregunta_id: "p1",
     orden_id: "o1",
+    revision: 4,
     numero: 12,
     proveedor: "Ferretería Sur",
     monto_clp: 480000,

@@ -16,14 +16,16 @@ from uuid import UUID, uuid4
 
 import pytest
 from cuentas.test_abastin import _falso
-from cuentas.test_ciclo_orden import _empresa, _orden, _patch, _post
+from cuentas.test_ciclo_orden import HOY, _empresa, _orden, _patch, _post
 from cuentas.test_flujo_compra import _subir, _xlsx
 from utiles_correo import REMITENTE, EncoladorFalso
 
 from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import crear_motores
 from abasto_api.claves import ClavesPlataforma
+from abasto_api.compras.comprador import MOTIVO_SIN_COMPRA
 from abasto_api.correo.buzon import BuzonArchivos
+from abasto_api.correo.mensaje import ErrorEnvioPermanente
 from abasto_api.correo.opciones import OpcionesCorreo
 from abasto_api.trabajos import abastin as trabajo_abastin
 from abasto_api.trabajos.correo import ArgumentosCorreo, ResultadoTrabajoCorreo, enviar_correo
@@ -151,19 +153,34 @@ def test_la_revision_arma_propuestas_con_los_numeros_del_motor(cuentas: Any) -> 
     assert {p["id"] for p in _bandeja(cuentas, cab)["propuestas"]} == antes
     assert cuentas.valor("SELECT count(*) FROM abasto.orden_compra WHERE empresa_id = %(e)s", e=empresa) == 2
 
-    # Lo que una persona ya puso en su propia OC no se vuelve a proponer.
+    # Lo que ya está en una propuesta de Abasto no entra a otra OC al armar, ni eligiéndolo (04 RF-COM-001.CA3).
     sugerencias = {s["codigo"]: s for s in cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"]}
+    dos = propuestas["Proveedor Dos"]
+    r = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sugerencias["B1"]["id"]]})
+    assert r.status_code == 422 and f"OC N° {dos['numero']}" in r.text, r.text
+    # Con todo lo sugerido no queda nada que armar, y la respuesta dice en qué OC estaba cada producto para avisarlo.
+    r = _post(cuentas, cab, "ordenes")
+    assert r.status_code == 200, r.text
+    assert r.json()["ordenes"] == [] and r.json()["ya_en_otra_orden"] == sorted(p["numero"] for p in propuestas.values())
+
+    # Lo que una persona ya puso en su propia OC no se vuelve a proponer: descarta la propuesta y arma la suya.
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{dos['id']}/rechazar", json={"motivo": "La armo yo"}, headers=cab)
+    assert r.status_code == 204, r.text
     assert _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sugerencias["B1"]["id"]]}).status_code == 200
     _revisar(cuentas, cab)
     assert set(_por_proveedor(_bandeja(cuentas, cab))) == {"Proveedor Uno"}
-    assert (
-        cuentas.valor(
-            "SELECT estado FROM abasto.orden_compra o JOIN abasto.proveedor p ON p.id = o.proveedor_id "
-            "WHERE o.origen = 'abastin' AND p.codigo = 'PV2' AND o.empresa_id = %(e)s",
-            e=empresa,
-        )
-        == "anulada"
+    de_abasto = (
+        "SELECT o.estado, o.motivo_rechazo FROM abasto.orden_compra o JOIN abasto.proveedor p ON p.id = o.proveedor_id "
+        "WHERE o.origen = 'abastin' AND p.codigo = %(p)s AND o.empresa_id = %(e)s"
     )
+    assert cuentas.filas(de_abasto, p="PV2", e=empresa) == [("anulada", "La armo yo")]  # no propone otra
+
+    # Si el cálculo de hoy ya no pide comprar, Abasto anula su borrador con el motivo.
+    stock = [["A1", 1000, HOY], ["B1", 0, HOY]]
+    assert _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], stock))["aceptada"]
+    _revisar(cuentas, cab)
+    assert _bandeja(cuentas, cab)["propuestas"] == []
+    assert cuentas.filas(de_abasto, p="PV1", e=empresa) == [("anulada", MOTIVO_SIN_COMPRA)]
     assert any(f.accion == "abastin.revision_hecha" for f in cuentas.auditoria(empresa))
 
 
@@ -411,3 +428,102 @@ def test_la_revision_diaria_corre_a_su_hora_una_vez_al_dia(cuentas: Any, trabaja
     trabajador.revision_diaria()
     assert cuentas.valor("SELECT abastin_revision_ultima_en FROM abasto.empresa WHERE id = %(e)s", e=empresa) == antes
     _ = sin_hora
+
+
+@pytest.mark.bd
+def test_aprobar_una_propuesta_que_cambio_responde_412(cuentas: Any, encolador: EncoladorFalso) -> None:
+    """Revisión 16-12-2026: el «dale» vale por el monto que se vio, en la bandeja y en la pregunta de Inicio."""
+    _empresa_id, cab = _empresa(cuentas, "Propuesta vista", "propuesta.vista@abasto.test")
+    assert cuentas.cliente.post("/api/v1/abastin/revision", headers=cab).status_code == 200
+    uno = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
+    linea = uno["lineas"][0]["id"]
+    assert (
+        _patch(cuentas, f"/api/v1/ordenes/{uno['id']}/lineas/{linea}", json={"cantidad": "900"}, headers=cab).status_code == 204
+    )
+
+    vieja = {**cab, "If-Match": f'"{uno["revision"]}"'}
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers=vieja)
+    assert (r.status_code, r.json()["error"]["codigo"]) == (412, "REVISION_DESACTUALIZADA"), r.text
+    r = cuentas.cliente.post(
+        f"/api/v1/abastin/preguntas/{uno['id']}/responder",
+        json={"respuesta": "dale", "confirmacion": "dale", "revision": uno["revision"]},
+        headers={**cab, "Idempotency-Key": str(uuid4())},
+    )
+    assert (r.status_code, r.json()["error"]["codigo"]) == (412, "REVISION_DESACTUALIZADA"), r.text
+    assert _orden(cuentas, cab, uno["id"])["orden"]["estado"] == "borrador"
+    assert encolador.llamadas == []
+
+    vista = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]["revision"]
+    r = cuentas.cliente.post(
+        f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers={**cab, "If-Match": f'"{vista}"'}
+    )
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.bd
+def test_reenviar_usa_el_correo_actual_del_proveedor(cuentas: Any, encolador: EncoladorFalso) -> None:
+    """Revisión 16-12-2026: si el correo del proveedor se corrige con la OC en cola, no sale a la dirección de antes."""
+    _empresa_id, cab = _premium(cuentas, "Correo corregido", "correo.corregido@abasto.test")
+    assert cuentas.cliente.post("/api/v1/abastin/revision", headers=cab).status_code == 200
+    uno = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
+    ruta = f"/api/v1/proveedores/{uno['proveedor_id']}/correo"
+    assert cuentas.cliente.post(ruta, json={"correo_pedidos": "viejo@proveedor.test"}, headers=cab).status_code == 200
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers=cab)
+    assert r.json()["estado"] == "en_cola", r.text
+    assert cuentas.cliente.post(ruta, json={"correo_pedidos": CORREO_PV1}, headers=cab).status_code == 200
+    r = cuentas.cliente.post(f"/api/v1/ordenes/{uno['id']}/enviar_correo", headers=cab)
+    assert r.status_code == 200 and r.json()["estado"] == "en_cola", r.text
+    assert cuentas.valor("SELECT correo_para FROM abasto.orden_compra WHERE id = %(o)s", o=uno["id"]) == CORREO_PV1
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize("falla", [False, True])
+def test_corregir_el_correo_mientras_sale_no_pierde_el_reenvio(
+    cuentas: Any, encolador: EncoladorFalso, trabajador: _Trabajador, monkeypatch: pytest.MonkeyPatch, falla: bool
+) -> None:
+    """El correo iba saliendo a la dirección vieja cuando se corrigió y se reenvió: la OC sale también a la nueva."""
+    _empresa_id, cab = _premium(cuentas, f"Correo en vuelo {falla}", f"correo.vuelo{int(falla)}@abasto.test")
+    assert cuentas.cliente.post("/api/v1/abastin/revision", headers=cab).status_code == 200
+    uno = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
+    ruta = f"/api/v1/proveedores/{uno['proveedor_id']}/correo"
+    assert cuentas.cliente.post(ruta, json={"correo_pedidos": "viejo@proveedor.test"}, headers=cab).status_code == 200
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers=cab)
+    assert r.json()["estado"] == "en_cola", r.text
+    enviar = trabajador.buzon.enviar
+
+    async def enviar_y_corregir(mensaje: Any) -> Any:
+        monkeypatch.setattr(trabajador.buzon, "enviar", enviar)
+        cuentas.ejecutar("UPDATE abasto.orden_compra SET correo_para = %(c)s WHERE id = %(o)s", c=CORREO_PV1, o=uno["id"])
+        if falla:
+            raise ErrorEnvioPermanente("prueba")
+        return await enviar(mensaje)
+
+    monkeypatch.setattr(trabajador.buzon, "enviar", enviar_y_corregir)
+    if falla:
+        with pytest.raises(ErrorEnvioPermanente):
+            trabajador.correo(encolador.llamadas[0])
+    else:
+        trabajador.correo(encolador.llamadas[0])
+    estado = "SELECT estado || ' ' || correo_estado FROM abasto.orden_compra WHERE id = %(o)s"
+    assert cuentas.valor(estado, o=uno["id"]) == "aprobada pendiente"
+    assert trabajador.correo(encolador.llamadas[0]) is ResultadoTrabajoCorreo.ENVIADO
+    assert trabajador.mensajes()[-1]["To"] == CORREO_PV1
+    assert cuentas.valor(estado, o=uno["id"]) == "enviada enviado"
+
+
+@pytest.mark.bd
+def test_si_el_proveedor_queda_sin_correo_la_orden_en_cola_no_sale(
+    cuentas: Any, encolador: EncoladorFalso, trabajador: _Trabajador
+) -> None:
+    _empresa_id, cab = _premium(cuentas, "Correo borrado", "correo.borrado@abasto.test")
+    assert cuentas.cliente.post("/api/v1/abastin/revision", headers=cab).status_code == 200
+    uno = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
+    ruta = f"/api/v1/proveedores/{uno['proveedor_id']}/correo"
+    assert cuentas.cliente.post(ruta, json={"correo_pedidos": "viejo@proveedor.test"}, headers=cab).status_code == 200
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers=cab)
+    assert r.json()["estado"] == "en_cola", r.text
+    assert cuentas.cliente.post(ruta, json={"correo_pedidos": ""}, headers=cab).status_code == 200
+    r = cuentas.cliente.post(f"/api/v1/ordenes/{uno['id']}/enviar_correo", headers=cab)
+    assert r.json().get("estado") == "falta_correo", r.text
+    assert trabajador.correo(encolador.llamadas[0]) is ResultadoTrabajoCorreo.OMITIDO_YA_NO_VIGENTE
+    assert trabajador.mensajes() == []

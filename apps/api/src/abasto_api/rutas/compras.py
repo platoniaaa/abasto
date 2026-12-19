@@ -43,7 +43,7 @@ from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.ip_cliente import ip_del_cliente
 from abasto_api.permisos import Accion, actor_de, permitido
-from abasto_api.revision_fila import exigir_if_match
+from abasto_api.revision_fila import exigir_if_match, if_match_opcional
 from abasto_api.rutas.comprador import encolar_correo_oc
 from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
 
@@ -309,6 +309,8 @@ class OrdenesArmadas(BaseModel):
     ordenes: list[UUID]
     pendientes_provisional: list[UUID] = []
     """Sugerencias referenciales que no entraron porque falta marcar «Entiendo que es provisional»."""
+    ya_en_otra_orden: list[int] = []
+    """El número de la OC de cada producto que ya estaba en otra y no se agregó, uno por producto (04 RF-COM-001.CA3)."""
 
 
 class ArmarEntrada(ModeloEntrada):
@@ -605,7 +607,9 @@ async def armar(solicitud: Request, cuerpo: ArmarEntrada | None = None) -> Orden
     entendidas = [] if cuerpo is None else cuerpo.provisionales_entendidas
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         armado = await servicio.armar_ordenes(sesion, seleccion, provisionales_entendidas=entendidas)
-    return OrdenesArmadas(ordenes=armado.ordenes, pendientes_provisional=armado.pendientes_provisional)
+    return OrdenesArmadas(
+        ordenes=armado.ordenes, pendientes_provisional=armado.pendientes_provisional, ya_en_otra_orden=armado.ya_en_otra_orden
+    )
 
 
 def _resumen(fila: Any) -> OrdenResumen:
@@ -779,11 +783,11 @@ async def retirar(solicitud: Request, orden_id: UUID) -> None:
 
 
 @enrutador.post("/ordenes/{orden_id}/aprobar", status_code=204, dependencies=_APROBAR)
-async def aprobar(solicitud: Request, orden_id: UUID) -> None:
-    """`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007)."""
+async def aprobar(solicitud: Request, orden_id: UUID, revision: Annotated[int | None, Depends(if_match_opcional)] = None) -> None:
+    """`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007). Con `If-Match`, 412 si la OC cambió desde que se vio."""
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        await ordenes.aprobar(sesion, orden_id, identidad.usuario_id)
+        await ordenes.aprobar(sesion, orden_id, identidad.usuario_id, revision)
 
 
 @enrutador.post("/ordenes/{orden_id}/rechazar", status_code=204, dependencies=_APROBAR)

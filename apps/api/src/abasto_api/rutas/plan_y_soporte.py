@@ -24,7 +24,7 @@ from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.piloto import detalle_de_solicitud, titulo_de_solicitud
-from abasto_api.planes import PLANES_ELEGIBLES, plan_efectivo, planes_elegibles, resumen_c6
+from abasto_api.planes import plan_efectivo, planes_elegibles, resumen_c6
 from abasto_api.plataforma import cobro, correos, correos_reunion, de_la_empresa, panel, precios
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.trabajos.correos_ciclo import (
@@ -115,9 +115,13 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         efectivo = await plan_efectivo(sesion)
         solicitudes = await de_la_empresa.mis_solicitudes(sesion)
         puede = await de_la_empresa.puede_pedir_pago(sesion)
-        catalogo = await planes_elegibles(sesion)
+        # El que canceló y todavía corre no se ofrece: para conservarlo está «Seguir con mi plan» (spec 2026-12-16).
+        catalogo = [
+            p for p in await planes_elegibles(sesion) if efectivo.termina_en is None or p["codigo"] != efectivo.codigo_asignado
+        ]
         condiciones = await precios.vigentes(sesion)
         cobro_mensual = cobro.resumen(await cobro.pendientes(sesion, cobro.hoy_en_santiago()))
+        cancelacion = await de_la_empresa.cancelacion_del_plan(sesion)
     abierta = next((s for s in solicitudes if s["estado"] in ("solicitada", "llamada_agendada", "integrando")), None)
     pendiente = next(
         (
@@ -155,7 +159,8 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
             "transferencia_datos": condiciones["transferencia_datos"],
             "correo_comprobante": CORREO_COMPROBANTE,
         },
-        "puede_cancelar": efectivo.codigo_asignado in PLANES_ELEGIBLES,
+        # Cancelar (spec 2026-12-16): `puede_cancelar`, hasta qué día seguiría el plan y, si ya canceló, su último día.
+        **cancelacion,
     }
 
 

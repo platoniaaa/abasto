@@ -21,7 +21,7 @@ Los números salen del motor (monto y líneas de la OC que armó); los textos se
 import secrets
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final, Literal
 from uuid import UUID
@@ -34,6 +34,7 @@ from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras import comprador, encargado, ordenes, servicio
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.privacidad import enmascarar_texto
+from abasto_api.revision_fila import comprobar_revision
 
 Respuesta = Literal["dale", "pidio_aprobacion", "ajustar", "ahora_no"]
 Pedida = Literal["dale", "ajustar", "ahora_no"]
@@ -247,6 +248,8 @@ class PreguntaAbierta:
     intento: int
     dias_esperando: int
     estado: str
+    revision: int
+    """La de la orden que muestra la tarjeta: vuelve con el «dale»."""
     envia: bool = True
 
     @property
@@ -519,6 +522,7 @@ async def abiertas(sesion: AsyncSession, usuario_id: UUID, hoy: date | None = No
                 int(ultima.intento),
                 espera,
                 propuesta.estado,
+                propuesta.revision,
                 envia(plan_envia, propuesta.canal_pedido),
             )
         )
@@ -547,9 +551,16 @@ class Resultado:
         return TEXTO_AJUSTAR
 
 
+TEXTO_CAMBIO_DESDE_LA_PREGUNTA: Final = (
+    "La orden cambió desde que te pregunté y su total ya no es el mismo. Revísala en la app antes de aprobarla."
+)
+_MONTO_PREGUNTADO = text(
+    "SELECT monto_clp FROM abasto.pregunta_compra WHERE orden_compra_id = :o AND usuario_id = :u "
+    "AND (CAST(:h AS timestamptz) IS NULL OR creado_en <= :h) ORDER BY dia DESC LIMIT 1"
+)
 _ORDEN = text(
     """
-    SELECT o.id, o.numero, o.estado, o.origen, o.monto_total_clp, pv.nombre AS proveedor,
+    SELECT o.id, o.revision, o.numero, o.estado, o.origen, o.monto_total_clp, pv.nombre AS proveedor,
            (SELECT count(*) FROM abasto.orden_compra_linea l WHERE l.orden_compra_id = o.id) AS productos
       FROM abasto.orden_compra o JOIN abasto.proveedor pv ON pv.id = o.proveedor_id
      WHERE o.id = :id FOR UPDATE OF o
@@ -591,6 +602,8 @@ async def responder(
     texto_libre: str | None = None,
     canal: str = "app",
     hoy: date | None = None,
+    revision: int | None = None,
+    preguntado_en: datetime | None = None,
 ) -> Resultado:
     """La respuesta de una persona a la pregunta de hoy por una orden (en la app, por enlace o por el botón del canal).
 
@@ -601,6 +614,10 @@ async def responder(
 
     Cambiar una respuesta ya dada solo se puede hacia «dale» o «pidio_aprobacion», y no a la misma (repetir «dale» de quien no
     aprueba no vuelve a pedir la aprobación).
+
+    «dale» vale solo para lo que la persona vio: en la app, la `revision` que mostraba la tarjeta; por el canal, el monto
+    que decía la pregunta. Con `preguntado_en` (cuándo salió el mensaje que se contestó), el de esa pregunta: un botón de ayer
+    no aprueba el total que se preguntó hoy.
     """
     if respuesta not in ("dale", "ajustar", "ahora_no"):
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Responde «Dale, envíala», «Quiero ajustarla» o «Ahora no».")
@@ -617,6 +634,13 @@ async def responder(
     if respuesta != "dale" and not await le_pregunto(sesion, orden_id, usuario_id):
         # «Quiero ajustarla» y «Ahora no» callan la pregunta del día: solo los responde a quien Abasto le pregunta.
         raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje=TEXTO_NO_ES_TUYA)
+    if respuesta == "dale":
+        if revision is not None:
+            comprobar_revision(orden.revision, revision)
+        elif canal != "app":
+            visto = (await sesion.execute(_MONTO_PREGUNTADO, {"o": orden_id, "u": usuario_id, "h": preguntado_en})).scalar()
+            if visto is not None and visto != orden.monto_total_clp:
+                raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje=TEXTO_CAMBIO_DESDE_LA_PREGUNTA)
     await sesion.execute(
         _INSERTAR,
         {
@@ -668,7 +692,7 @@ async def responder(
         from abasto_api.compras import aprobacion  # noqa: PLC0415 -- aprobacion importa este módulo
 
         await aprobacion.exigir_bajo_maximo(sesion, orden_id)
-        envio = await comprador.aprobar(sesion, orden_id, usuario_id)
+        envio = await comprador.aprobar(sesion, orden_id, usuario_id, revision)
     elif final == "pidio_aprobacion" and orden.estado == "borrador":
         await ordenes.pedir_aprobacion(sesion, orden_id)
     elif final == "ahora_no":

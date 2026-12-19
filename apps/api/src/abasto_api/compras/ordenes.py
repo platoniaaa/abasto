@@ -49,7 +49,7 @@ async def _bloquear(sesion: AsyncSession, orden_id: UUID) -> Any:
     fila = (
         await sesion.execute(
             text(
-                "SELECT id, numero, estado, origen, fecha_envio, creado_por, revision FROM abasto.orden_compra "
+                "SELECT id, numero, estado, origen, fecha_envio, creado_por, revision, correo_estado FROM abasto.orden_compra "
                 "WHERE id = :id FOR UPDATE"
             ),
             {"id": orden_id},
@@ -184,6 +184,10 @@ async def _exigir_pedidos_revisados(sesion: AsyncSession, orden_id: UUID) -> Non
 def _exigir_editable(orden: Any) -> None:
     if orden.estado not in ESTADOS_EDITABLES:
         raise _transicion(_TEXTO_NO_EDITABLE.get(orden.estado, "Esta OC ya no se puede cambiar."))
+    # Como al anular: el trabajador manda el correo de la OC aprobada fuera de su transacción, así que cambiarla ahora dejaría
+    # al proveedor con las cantidades viejas (revisión 12-12-2026 #41).
+    if orden.estado == "aprobada" and orden.correo_estado == "pendiente":
+        raise _transicion(TEXTO_ENVIANDOSE)
 
 
 async def cambiar_linea(
@@ -316,13 +320,18 @@ async def retirar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID, es_adm
     await registrar_auditoria(sesion, AccionAuditada.ORDEN_COMPRA_RETIRADA, "orden_compra", orden_id)
 
 
-async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> None:
+async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID, revision: int | None = None) -> None:
     """RF-COM-007.CA3 desde `por_aprobar`, o directa desde `borrador` (RF-COM-006.CA5).
 
     Una propuesta de Abasto (`origen = 'abastin'`) respeta el monto máximo del dueño y deja sin efecto su enlace de aprobación
     por cualquier camino (pantalla de OC, canal o Abasto), no solo desde el comprador digital (05 §3.15.2).
+
+    Con `revision` (la que vio quien aprueba en la pantalla de la OC), 412 si la OC cambió desde entonces: así no se aprueba un
+    monto que nadie vio (revisión 12-12-2026 #20). Cambiar o quitar una línea recalcula el total y sube la revisión de la OC.
     """
     orden = await _bloquear(sesion, orden_id)
+    if revision is not None:
+        comprobar_revision(orden.revision, revision)
     if orden.estado not in ("borrador", "por_aprobar"):
         raise _transicion("Esta OC ya fue aprobada." if orden.estado == "aprobada" else "Esta OC ya no se puede aprobar.")
     de_abastin = orden.origen == "abastin"
@@ -466,6 +475,10 @@ async def registrar_recepcion(
         await sesion.execute(
             text(f"UPDATE abasto.orden_compra SET estado = :e{extra} WHERE id = :o"), {"e": estado, "o": orden_id}
         )
+    else:
+        # 07 RF-API-006.CA4: la recepción cambió las líneas aunque la OC siga parcial; tocar la cabecera sube su revisión y otra
+        # pantalla que anote la misma entrega con la revisión vieja recibe 412 en vez de contarla dos veces.
+        await sesion.execute(text("UPDATE abasto.orden_compra SET revision = revision WHERE id = :o"), {"o": orden_id})
     await registrar_auditoria(
         sesion,
         AccionAuditada.RECEPCION_REGISTRADA,

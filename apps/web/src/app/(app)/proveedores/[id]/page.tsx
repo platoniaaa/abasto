@@ -8,7 +8,7 @@ import { clp, num } from "../../../../lib/flujo";
 import { puedo } from "../../../../lib/rol";
 import { aceptarFrecuencia, asociarProducto, cambiarProducto, guardarFicha, quitarProducto } from "../acciones";
 import { CompletarConAbastin } from "../CompletarConAbastin";
-import { DIAS, type Ficha, TEXTO_VIDA_UTIL, textoFaltantes, textoFrecuencia } from "../ficha";
+import { DIAS, type Ficha, TEXTO_VIDA_UTIL, numeroParaCampo, textoFaltantes, textoFrecuencia } from "../ficha";
 
 export const metadata: Metadata = { title: "Proveedor" };
 
@@ -166,7 +166,7 @@ export default async function FichaProveedor({
             <Dias nombre="dias_pedido" elegidos={f.dias_pedido} editar={editar} />
           </fieldset>
           <Campo id="cada" etiqueta="O cada cuántos días hábiles le pides" ayuda="Déjalo vacío si le pides los días de arriba.">
-            <input id="cada" name="cada_dias_habiles" inputMode="numeric" defaultValue={f.cada_dias_habiles ?? ""} disabled={!editar} />
+            <input id="cada" name="cada_dias_habiles" inputMode="numeric" defaultValue={numeroParaCampo(f.cada_dias_habiles)} disabled={!editar} />
           </Campo>
           <fieldset>
             <legend>Días en que despacha</legend>
@@ -184,13 +184,13 @@ export default async function FichaProveedor({
         <section className="tarjeta" aria-labelledby="condiciones">
           <h2 id="condiciones">Condiciones</h2>
           <Campo id="monto_minimo" etiqueta="Monto mínimo por pedido (sin IVA)" ayuda="0 si no tiene monto mínimo.">
-            <input id="monto_minimo" name="monto_minimo_clp" inputMode="numeric" defaultValue={f.monto_minimo_clp} disabled={!editar} />
+            <input id="monto_minimo" name="monto_minimo_clp" inputMode="numeric" defaultValue={numeroParaCampo(f.monto_minimo_clp)} disabled={!editar} />
           </Campo>
           <Campo id="moq" etiqueta="Mínimo por producto (unidades)" ayuda="Vale para sus productos que no tienen uno propio.">
-            <input id="moq" name="moq_defecto" inputMode="decimal" defaultValue={f.moq_defecto} disabled={!editar} />
+            <input id="moq" name="moq_defecto" inputMode="decimal" defaultValue={numeroParaCampo(f.moq_defecto)} disabled={!editar} />
           </Campo>
           <Campo id="multiplo" etiqueta="Múltiplo (unidades por caja)">
-            <input id="multiplo" name="multiplo_defecto" inputMode="decimal" defaultValue={f.multiplo_defecto} disabled={!editar} />
+            <input id="multiplo" name="multiplo_defecto" inputMode="decimal" defaultValue={numeroParaCampo(f.multiplo_defecto)} disabled={!editar} />
           </Campo>
           <input type="hidden" name="es_importado_presente" value="1" />
           <label className="check">
@@ -201,7 +201,7 @@ export default async function FichaProveedor({
         <section className="tarjeta" aria-labelledby="costo">
           <h2 id="costo">Costo de pedir</h2>
           <Campo id="costo_pedir" etiqueta="Lo que te cuesta cada pedido (opcional)" ayuda={f.ayuda_costo_pedir}>
-            <input id="costo_pedir" name="costo_pedir_clp" inputMode="numeric" placeholder="Por ejemplo 15.000" defaultValue={f.costo_pedir_clp ?? ""} disabled={!editar} />
+            <input id="costo_pedir" name="costo_pedir_clp" inputMode="numeric" placeholder="Por ejemplo 15.000" defaultValue={numeroParaCampo(f.costo_pedir_clp)} disabled={!editar} />
           </Campo>
         </section>
         {editar && <div><button className="btn" type="submit">Guardar cambios</button></div>}
@@ -233,9 +233,9 @@ export default async function FichaProveedor({
                         <td colSpan={3}>
                           <form className="acciones-fila" action={cambiarProducto.bind(null, f.id, p.producto_id, p.revision)}>
                             <label className="oculto-visual" htmlFor={`moq-${p.producto_id}`}>Mínimo de {p.codigo}</label>
-                            <input id={`moq-${p.producto_id}`} name="moq" inputMode="decimal" placeholder={`${num(f.moq_defecto)} (del proveedor)`} defaultValue={p.moq ?? ""} />
+                            <input id={`moq-${p.producto_id}`} name="moq" inputMode="decimal" placeholder={`${num(f.moq_defecto)} (del proveedor)`} defaultValue={numeroParaCampo(p.moq)} />
                             <label className="oculto-visual" htmlFor={`mult-${p.producto_id}`}>Múltiplo de {p.codigo}</label>
-                            <input id={`mult-${p.producto_id}`} name="multiplo" inputMode="decimal" placeholder={`${num(f.multiplo_defecto)} (del proveedor)`} defaultValue={p.multiplo ?? ""} />
+                            <input id={`mult-${p.producto_id}`} name="multiplo" inputMode="decimal" placeholder={`${num(f.multiplo_defecto)} (del proveedor)`} defaultValue={numeroParaCampo(p.multiplo)} />
                             <label className="check">
                               <input type="checkbox" name="es_principal" defaultChecked={p.es_principal} disabled={p.es_principal} /> Principal
                             </label>

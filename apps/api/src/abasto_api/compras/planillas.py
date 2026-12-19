@@ -510,7 +510,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             _cantidad_no_negativa,
             obligatorio=False,
             alias=("minimo", "moq", "pedido minimo", "cantidad minima"),
-            ayuda="En unidades, por producto.",
+            ayuda="En unidades, por producto. Si lo dejas vacío, queda el que tenía (0 al empezar).",
         ),
         Campo(
             "multiplo",
@@ -518,7 +518,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             _cantidad_positiva,
             obligatorio=False,
             alias=("multiplo compra", "caja", "unidades por caja", "empaque"),
-            ayuda="En unidades, por producto.",
+            ayuda="En unidades, por producto. Si lo dejas vacío, queda el que tenía (1 al empezar).",
         ),
         Campo(
             "correo",

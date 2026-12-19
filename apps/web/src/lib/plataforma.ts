@@ -41,12 +41,16 @@ export type EmpresaPanel = {
   correo_oc_pausado_en?: string | null;
 };
 
+/** Pidió otro plan mientras corre el que canceló: lo que queda sin usar y el descuento sugerido (spec 2026-12-16). */
+export type CambioDePlan = { plan_actual: string; ultimo_dia: string; sube: boolean; dias: number; credito_clp: number | null; avisos: string[] };
+
 export type SolicitudPanel = {
   id: string;
   /** El plan que eligió la empresa: `pago` (Premium), `corporativo` o `una_sucursal`. */
   plan_codigo: string;
   periodicidad: string;
-  condiciones: { mensual_uf?: number | null; puesta_en_marcha_a_pagar_uf?: number; precio_acordado_clp?: number; transferencia_quitada_en?: string } | null;
+  condiciones: { mensual_uf?: number | null; puesta_en_marcha_a_pagar_uf?: number; precio_acordado_clp?: number; transferencia_quitada_en?: string; cambio_de_plan?: { plan_anterior: string; dias: number; descuento_clp: number; saldo_a_favor_clp: number } } | null;
+  cambio_de_plan?: CambioDePlan | null;
   transferencia_pendiente: boolean;
   /** Lo acordado al activar, fijo: lo que el cliente debe transferir. */
   transferencia_monto: string | null;
@@ -90,6 +94,8 @@ export type PlanHistoria = {
   desde: string;
   hasta: string | null;
   vence_en: string | null;
+  /** El cliente canceló: el último día de este plan (spec 2026-12-16). */
+  ultimo_dia?: string | null;
   precio_acordado_clp: number | null;
   forma_cobro: string | null;
   limites_propios: Record<string, number>;
