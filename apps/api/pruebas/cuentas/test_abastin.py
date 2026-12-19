@@ -749,6 +749,7 @@ def test_la_respuesta_repetida_trae_sus_tarjetas_de_aprobacion(cuentas: Any, mon
     _, cab, proveedor = _con_usado(cuentas, "repetida.tarjeta@abasto.test", 0)
     tarjeta = {
         "orden_id": str(uuid4()),
+        "revision": 3,
         "numero_oc": 7,
         "proveedor": "Uno",
         "monto_total_clp_sin_iva": 1000.0,

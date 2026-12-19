@@ -553,6 +553,7 @@ async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
             )
         return {
             "orden_id": "00000000-0000-0000-0000-000000000012",
+            "revision": 1,
             **{k: v for k, v in _OC.items() if k not in ("estado", "sucursal")},
             "instruccion": "La persona aprueba con el botón.",
         }
