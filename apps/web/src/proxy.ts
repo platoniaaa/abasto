@@ -31,7 +31,11 @@ export function proxy(peticion: NextRequest): NextResponse {
   respuesta.headers.set(CABECERA_SOLICITUD, solicitud);
   // Cuarta vuelta (T45): el aviso que deja una acción se ve una vez. La página lo lee de esta petición y la respuesta lo borra:
   // en un computador compartido, quien abre la página después no ve el error ni los datos de la persona anterior.
-  if (!limpia && peticion.method === "GET" && peticion.cookies.has(NOMBRE_AVISO)) respuesta.cookies.delete(NOMBRE_AVISO);
+  // Va como cabecera a mano: `respuesta.cookies.delete` también se la quita a la página de esta misma petición (Next.js junta
+  // `x-middleware-set-cookie` con las cookies que lee la página), y el aviso no se vería nunca.
+  if (!limpia && peticion.method === "GET" && peticion.cookies.has(NOMBRE_AVISO)) {
+    respuesta.headers.append("Set-Cookie", `${NOMBRE_AVISO}=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax`);
+  }
   for (const [nombre, valor] of Object.entries(seguridad)) respuesta.headers.set(nombre, valor);
   return respuesta;
 }

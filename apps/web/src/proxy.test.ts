@@ -38,6 +38,8 @@ test("cuarta vuelta (T45) · la página lee el aviso de la petición y la respue
   const r = proxy(new NextRequest("https://web.test/registro", { headers: conAviso }));
   expect(r.headers.get("x-middleware-request-cookie")).toContain("abasto_aviso=");
   expect(r.headers.getSetCookie().some((c) => /^abasto_aviso=;/.test(c) && /Expires=Thu, 01 Jan 1970/i.test(c))).toBe(true);
+  // Con esta cabecera Next.js le quita la cookie a la misma página que tiene que mostrar el aviso, y nadie lo ve.
+  expect(r.headers.get("x-middleware-set-cookie")).toBeNull();
   expect(proxy(new NextRequest("https://web.test/registro", { method: "POST", headers: conAviso })).headers.getSetCookie()).toEqual([]);
   expect(proxy(new NextRequest("https://web.test/registro")).headers.getSetCookie()).toEqual([]);
 });
