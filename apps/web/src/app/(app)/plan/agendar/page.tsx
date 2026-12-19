@@ -147,7 +147,8 @@ export default async function AgendarReunion({ searchParams }: { searchParams: P
           </div>
           <div className="campo">
             <label htmlFor="pc">Correo para la invitación</label>
-            <input id="pc" name="persona_correo" type="email" defaultValue={estado.solicitud?.contacto_correo ?? ""} />
+            <input id="pc" name="persona_correo" type="email" aria-describedby="pc-ayuda" defaultValue={sesion?.correo ?? ""} />
+            <p id="pc-ayuda" className="sec">Va al correo de un Administrador de tu empresa. Si quieres sumar a alguien más, avísanos en la reunión.</p>
           </div>
           <button className="btn" type="submit">
             Agendar la reunión

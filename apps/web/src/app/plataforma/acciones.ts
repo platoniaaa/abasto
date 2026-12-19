@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { COOKIE_ACCESO_SOPORTE, llamarApi } from "../../lib/api";
+import { dejarAviso } from "../../lib/aviso_pagina";
 import { verificarCodigoDeLaSesion } from "../../lib/auth/codigo_sesion";
 
 const texto = (d: FormData, n: string) => String(d.get(n) ?? "").trim() || null;
@@ -49,6 +50,7 @@ export async function avanzarSolicitud(id: string, revision: number, paso: strin
       limite_sucursales: entero(datos, "limite_sucursales"),
       limite_usuarios: entero(datos, "limite_usuarios"),
       motivo: texto(datos, "motivo"),
+      descuento_dias_clp: texto(datos, "descuento_dias_clp") ?? undefined,
     };
   if (paso === "anular_transferencia") cuerpo = { motivo: texto(datos, "motivo") ?? "" };
   if (paso === "corregir_transferencia") {
@@ -57,6 +59,7 @@ export async function avanzarSolicitud(id: string, revision: number, paso: strin
       precio_acordado_clp: texto(datos, "precio_acordado_clp") ?? "",
       puesta_en_marcha_uf: texto(datos, "puesta_en_marcha_uf") ?? undefined,
       motivo: texto(datos, "motivo") ?? "",
+      descuento_dias_clp: texto(datos, "descuento_dias_clp") ?? undefined,
     };
   }
   const r = await llamarApi<{ aviso_en_cola?: boolean } | undefined>(`/api/v1/plataforma/solicitudes_plan_pago/${id}/${paso}`, {
@@ -278,14 +281,25 @@ export async function guardarTopeIa(codigo: string, revision: number, datos: For
   volver("/plataforma/precios", r, "Guardé el tope de IA. Rige desde la próxima consulta de cada empresa del plan.");
 }
 
-/** Restablecer la segunda clave de una persona que perdió el celular (01 RF-ADM-043; B10): correo exacto, motivo y tu código. */
+/** Restablecer la segunda clave de una persona que perdió el celular (01 RF-ADM-043; B10): correo exacto, motivo y tu código.
+ * /plataforma lee su aviso de la cookie, no de la dirección (revisión 12-12-2026 #4): con `?ok=` esta acción no daba señal. */
 export async function restablecerSegundaClave(datos: FormData) {
-  await exigirCodigo(datos, "/plataforma");
+  const codigo = await verificarCodigoDeLaSesion(String(datos.get("codigo_2fa") ?? ""));
+  if (codigo && !codigo.ok) {
+    await dejarAviso("/plataforma", { error: codigo.error });
+    redirect("/plataforma");
+  }
   const r = await llamarApi("/api/v1/plataforma/segunda_clave/restablecer", {
     metodo: "POST",
     cuerpo: { correo: texto(datos, "correo") ?? "", motivo: texto(datos, "motivo") ?? "" },
   });
-  volver("/plataforma", r, "Restablecí la segunda clave. La persona la configura de nuevo al entrar; sus sesiones se cerraron.");
+  await dejarAviso(
+    "/plataforma",
+    r.ok
+      ? { ok: "Restablecí la segunda clave. La persona la configura de nuevo al entrar; sus sesiones se cerraron." }
+      : { error: r.error?.campos?.[0]?.mensaje ?? r.error?.mensaje ?? "Algo falló." },
+  );
+  redirect("/plataforma");
 }
 
 /** B10: el fundador marca si Meta ya aprobó una plantilla de WhatsApp (su lista; no cambia el envío). */

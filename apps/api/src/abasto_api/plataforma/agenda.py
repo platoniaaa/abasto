@@ -208,6 +208,80 @@ def _foto(fila: Mapping[str, Any]) -> dict[str, object]:
     return {"id": str(fila["id"]), "estado": fila["estado"], "inicia_en": fila["inicia_en"].isoformat()}
 
 
+_ADMINISTRADORES = text(
+    "SELECT u.id, u.correo, u.nombre FROM abasto.membresia m JOIN abasto.usuario u ON u.id = m.usuario_id "
+    "WHERE m.empresa_id = :e AND m.estado = 'activa' AND m.rol = 'administrador' AND u.eliminado_en IS NULL ORDER BY u.correo"
+)
+
+
+async def _correo_invitado(sesion: AsyncSession, empresa_id: UUID, usuario_id: UUID, pedido: str | None) -> str:
+    """A quién va la invitación: un Administrador activo de la empresa (revisión 12-12-2026 #17).
+
+    Antes iba al correo que se escribía en el formulario (o al de contacto, que también se escribe): cualquiera mandaba
+    invitaciones con la marca de Abasto a una dirección ajena. Sin correo pedido va a quien agenda, si es Administrador; si no,
+    al primero. Un invitado de fuera de la empresa lo agrega el fundador."""
+    administradores = (await sesion.execute(_ADMINISTRADORES, {"e": empresa_id})).all()
+    if pedido:
+        for fila in administradores:
+            if str(fila.correo).lower() == pedido.strip().lower():
+                return str(fila.correo)
+        raise ErrorAbasto(
+            CodigoError.VALIDACION,
+            mensaje="La invitación va al correo de un Administrador de tu empresa. Elige uno o déjalo en blanco.",
+        )
+    propio = next((f for f in administradores if f.id == usuario_id), None)
+    elegido = propio or (administradores[0] if administradores else None)
+    if elegido is None:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Tu empresa no tiene un Administrador activo a quien invitar.")
+    return str(elegido.correo)
+
+
+async def _al_dia_el_invitado(sesion: AsyncSession, fila: Mapping[str, Any], usuario_id: UUID | None) -> None:
+    """Antes de reprogramar o cancelar, el invitado vuelve a ser un Administrador activo (tercera vuelta de seguridad, N13).
+
+    El correo se eligió al agendar; si esa persona dejó la empresa o ya no es Administradora, el cambio (con los datos de la
+    reunión y el enlace de la videollamada) iba igual a su correo. Va a quien hace el cambio, si es Administrador, o al primero.
+    Sin ningún Administrador activo (solo lo puede hacer el fundador) se deja el de antes: ver el plan de seguridad.
+
+    Cuarta vuelta: también cambia el nombre («Con: …» del correo y del .ics iba con el de la persona anterior, T46), y lo
+    llama el recordatorio de 24 horas (`sin quien_cambia`), que antes salía al correo guardado al agendar."""
+    administradores = (await sesion.execute(_ADMINISTRADORES, {"e": fila["empresa_id"]})).all()
+    await _cambiar_invitado(sesion, fila, administradores, usuario_id)
+
+
+async def _cambiar_invitado(
+    sesion: AsyncSession, fila: Mapping[str, Any], administradores: Sequence[Any], usuario_id: UUID | None
+) -> None:
+    correos = {str(f.correo).lower() for f in administradores}
+    if not administradores or str(fila["persona_correo"]).lower() in correos:
+        return
+    propio = next((f for f in administradores if usuario_id is not None and f.id == usuario_id), None)
+    elegido = propio or administradores[0]
+    await sesion.execute(
+        text("UPDATE abasto.reunion SET persona_correo = :c, persona_nombre = :n WHERE id = :id"),
+        {"c": str(elegido.correo), "n": (elegido.nombre or "").strip() or str(elegido.correo), "id": fila["id"]},
+    )
+
+
+_IDS_ADMINISTRADORES = text(
+    "SELECT usuario_id FROM abasto.membresia WHERE empresa_id = :e AND estado = 'activa' AND rol = 'administrador'"
+)
+_USUARIOS = text("SELECT id, correo, nombre FROM abasto.usuario WHERE id = ANY(:ids) AND eliminado_en IS NULL ORDER BY correo")
+
+
+async def ids_de_administradores(sesion: AsyncSession, empresa_id: UUID) -> list[UUID]:
+    """Los Administradores activos, leídos en el contexto de la empresa: el trabajador no lee membresías como plataforma."""
+    return [f.usuario_id for f in await sesion.execute(_IDS_ADMINISTRADORES, {"e": empresa_id})]
+
+
+async def invitado_al_dia(sesion: AsyncSession, reunion_id: UUID, administradores: Sequence[UUID]) -> None:
+    """Para el recordatorio de 24 horas (cuarta vuelta): el invitado vuelve a ser un Administrador activo antes de escribirle."""
+    fila = (await sesion.execute(_REUNION, {"id": reunion_id})).mappings().first()
+    if fila is not None:
+        personas = (await sesion.execute(_USUARIOS, {"ids": list(administradores)})).all()
+        await _cambiar_invitado(sesion, dict(fila), personas, None)
+
+
 async def agendar(
     sesion: AsyncSession, usuario_id: UUID, *, inicia_en: datetime, persona_nombre: str, persona_correo: str | None
 ) -> UUID:
@@ -227,6 +301,7 @@ async def agendar(
     if int(canceladas) >= TOPE_CANCELACIONES:
         raise _limite("Ya cancelaste varias reuniones. Escríbenos y la agendamos contigo.")
     termina_en = await _exigir_libre(sesion, inicia_en, con_anticipacion=True, propia=None)
+    correo = await _correo_invitado(sesion, solicitud["empresa_id"], usuario_id, persona_correo)
     margen = int((await sesion.execute(text("SELECT margen_minutos FROM abasto.agenda_configuracion"))).scalar_one())
     reunion_id = await _con_exclusion(
         sesion,
@@ -239,7 +314,7 @@ async def agendar(
             "t": termina_en,
             "m": margen,
             "n": persona_nombre,
-            "c": persona_correo or str(solicitud["contacto_correo"]),
+            "c": correo,
         },
     )
     await _pasar_solicitud(sesion, solicitud, "llamada_agendada", inicia_en)
@@ -293,6 +368,7 @@ async def reprogramar(
         if int(fila["secuencia"]) >= TOPE_REPROGRAMACIONES:
             raise _limite("Ya cambiaste varias veces esta reunión. Escríbenos y la movemos contigo.")
     termina_en = await _exigir_libre(sesion, inicia_en, con_anticipacion=not por_fundador, propia=reunion_id)
+    await _al_dia_el_invitado(sesion, fila, usuario_id)
     margen = int((await sesion.execute(text("SELECT margen_minutos FROM abasto.agenda_configuracion"))).scalar_one())
     await _con_exclusion(
         sesion,
@@ -317,6 +393,7 @@ async def reprogramar(
 
 
 async def _marcar_cancelada(sesion: AsyncSession, fila: Mapping[str, Any], usuario_id: UUID, motivo: str | None) -> None:
+    await _al_dia_el_invitado(sesion, fila, usuario_id)
     await sesion.execute(
         text(
             "UPDATE abasto.reunion SET estado = 'cancelada', cancelada_en = now(), cancelada_por = :u, motivo_cancelacion = :m, "

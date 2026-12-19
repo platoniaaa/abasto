@@ -16,6 +16,7 @@ La rotación sigue `docs/runbooks/rotar-secreto.md`: cada `secreto_rotacion_mese
 | `CLIENTE_REF_CLAVE_HMAC` | Trabajador | Pruebas, producción | Fundador | Sin rotar |
 | `BD_MIGRACIONES_PRUEBAS_URL` | GitHub (secreto del repositorio) | Pruebas | Fundador | Sin rotar |
 | `BD_RESPALDO_PRUEBAS_URL` | GitHub (secreto del repositorio) | Pruebas | Fundador | Sin rotar |
+| `RESPALDO_CLAVE_PUBLICA` | GitHub (secreto del repositorio) | Pruebas: cifra el volcado previo a migrar | Fundador | Sin rotar |
 | `RENDER_GANCHO_PRUEBAS` | GitHub (secreto del repositorio) | Pruebas | Fundador | Sin rotar |
 | `VERCEL_TOKEN` | GitHub (secreto del repositorio) | Pruebas | Fundador | Sin rotar |
 | `HASHES_PROHIBIDOS` | GitHub (secreto del repositorio) | CI | Fundador | Sin rotar |

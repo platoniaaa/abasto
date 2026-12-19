@@ -13,10 +13,11 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.compras import comprador, proveedor_confirma, rebotes_oc, seguimiento
 from abasto_api.compras import proveedores as fichas_proveedor
 from abasto_api.controles import dependencias_de_empresa
@@ -25,6 +26,7 @@ from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.permisos import Accion
 from abasto_api.registros import obtener_registrador
+from abasto_api.revision_fila import if_match_opcional
 from abasto_api.trabajos.encolado import encolador_configurado
 
 enrutador = APIRouter(tags=["comprador digital"])
@@ -39,6 +41,10 @@ TEXTO_EN_COLA = "Aprobaste la OC N° {numero}. La estoy enviando al proveedor co
 TEXTO_WHATSAPP = "Aprobaste la OC N° {numero}. Se la mandé al proveedor por WhatsApp con el enlace para confirmar."
 TEXTO_FALTA_WHATSAPP = (
     "La OC N° {numero} quedó aprobada, pero el proveedor no tiene WhatsApp de pedidos. Complétalo para enviarla."
+)
+TEXTO_WHATSAPP_FALLO = (
+    "La OC N° {numero} quedó aprobada, pero el WhatsApp al proveedor no salió. Revisa su número de WhatsApp de pedidos, o "
+    "descárgala y mándasela tú."
 )
 TEXTO_PORTAL = (
     "Aprobaste la OC N° {numero}. Carga este pedido en el portal de {proveedor}: te dejé el Excel y el CSV en la orden."
@@ -257,7 +263,13 @@ async def bandeja(solicitud: Request) -> Bandeja:
     )
 
 
-@enrutador.post("/abastin/revision", response_model=RevisionSalida, dependencies=_EDITAR)
+@enrutador.post(
+    "/abastin/revision",
+    response_model=RevisionSalida,
+    # Corre el cálculo: mismo límite que /calculos, con su propio contador para no gastar los cálculos que la web lanza sola
+    # al terminar una carga (revisión 12-12-2026 #19).
+    dependencies=[*_EDITAR, Depends(exigir_tasa("tasa_recalculo_por_hora", ambito="revision"))],
+)
 async def revisar_ahora(solicitud: Request) -> RevisionSalida:
     """«Revisar ahora»: la misma revisión del trabajador, con los datos vigentes (05 RF-ABA-140.CA4)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
@@ -272,12 +284,19 @@ async def revisar_ahora(solicitud: Request) -> RevisionSalida:
 
 
 @enrutador.post("/abastin/propuestas/{orden_id}/aprobar", response_model=EnvioSalida, dependencies=_APROBAR)
-async def aprobar(solicitud: Request, orden_id: UUID, cuerpo: AprobarEntrada) -> EnvioSalida:
-    """«Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel."""
+async def aprobar(
+    solicitud: Request,
+    orden_id: UUID,
+    cuerpo: AprobarEntrada,
+    revision: Annotated[int | None, Depends(if_match_opcional)] = None,
+) -> EnvioSalida:
+    """«Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel.
+
+    Con `If-Match`, 412 si la propuesta cambió desde que se vio: no se aprueba un monto que nadie miró."""
     del cuerpo  # la marca `dale` ya la validó el modelo de entrada
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        envio = await comprador.aprobar(sesion, orden_id, identidad.usuario_id)
+        envio = await comprador.aprobar(sesion, orden_id, identidad.usuario_id, revision)
     return await _responder_envio(solicitud, identidad, envio)
 
 
@@ -290,7 +309,8 @@ async def _responder_envio(solicitud: Request, identidad: ContextoSolicitud, env
     if envio.estado == "whatsapp":
         from abasto_api.rutas.proveedor_publico import enviar_por_whatsapp  # noqa: PLC0415 -- evita el ciclo entre rutas
 
-        await enviar_por_whatsapp(solicitud, identidad, envio.orden_id)
+        if not await enviar_por_whatsapp(solicitud, identidad, envio.orden_id):
+            return EnvioSalida(estado="falta_whatsapp", numero=numero, mensaje=TEXTO_WHATSAPP_FALLO.format(numero=numero))
         return EnvioSalida(estado="whatsapp", numero=numero, mensaje=TEXTO_WHATSAPP.format(numero=numero))
     if envio.estado == "portal":
         from abasto_api.rutas.proveedor_publico import avisar_portal  # noqa: PLC0415

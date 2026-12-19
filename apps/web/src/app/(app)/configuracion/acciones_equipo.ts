@@ -38,7 +38,11 @@ export async function devolverAcceso(id: string, revision: number, nombre: strin
   volver(undefined, `${nombre} volvió a tener acceso a la empresa.`);
 }
 
-export async function reenviarInvitacion(id: string, revision: number, correo: string) {
+export async function reenviarInvitacion(id: string, revision: number, correo: string, datos: FormData) {
+  // La de un Administrador pide reautenticación en la API (revisión 12-12-2026 #5): como al devolver el acceso, la pantalla pide la
+  // contraseña o el código y se confirma antes. Vacío no confirma nada (la API dirá si falta).
+  const identidad = await confirmarIdentidad(datos);
+  if (identidad !== null) volver(identidad);
   // Si ya venció, la API crea una nueva (201) con el mismo resultado para quien invita (RF-PLAT-032.CA2).
   const r = await llamarApi(`/api/v1/invitaciones/${id}/reenviar`, { metodo: "POST", revision, idempotencia: randomUUID() });
   if (!r.ok) volver(r.error.mensaje);

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { type Ambiente, esAmbiente } from "./ambiente";
 import plantillasGeneradas from "./correo.plantillas.generado.json";
 
-export type PlantillaDeCuenta = "verificacion" | "recuperacion" | "ya_tienes_cuenta" | "contrasena_cambiada" | "bloqueo_por_intentos";
+export type PlantillaDeCuenta = "verificacion" | "recuperacion" | "crea_tu_contrasena" | "ya_tienes_cuenta" | "contrasena_cambiada" | "bloqueo_por_intentos";
 
 export type MensajeDeCuenta = {
   plantilla: PlantillaDeCuenta;

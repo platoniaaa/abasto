@@ -24,8 +24,8 @@ from abasto_api.bd.adaptador import RolContexto
 from abasto_api.compras import (
     ahorro,
     ahorro_medido,
+    aislado,
     formato_sistema,
-    hilos,
     indicadores,
     lector,
     ordenes,
@@ -43,13 +43,17 @@ from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.ip_cliente import ip_del_cliente
 from abasto_api.permisos import Accion, actor_de, permitido
-from abasto_api.revision_fila import exigir_if_match
+from abasto_api.revision_fila import exigir_if_match, if_match_opcional
 from abasto_api.rutas.comprador import encolar_correo_oc
 from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
 
 enrutador = APIRouter(tags=["compras"])
 
 TEXTO_RECALCULA = "Recalcula para ver el detalle completo."
+_CARGAR = [*dependencias_de_empresa(Accion.PRODUCTOS_EDITAR), Depends(exigir_tasa("tasa_cargas_por_hora"))]
+_RECALCULAR = [*dependencias_de_empresa(Accion.PRODUCTOS_EDITAR), Depends(exigir_tasa("tasa_recalculo_por_hora"))]
+"""Las cargas en un paso y el cálculo a pedido cuentan en su límite de 06 RF-SEG-017 (revisión 12-12-2026 #1 y #16): diez
+`POST /calculos` seguidos tomaban las 10 conexiones del pool de toda la API."""
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -305,6 +309,8 @@ class OrdenesArmadas(BaseModel):
     ordenes: list[UUID]
     pendientes_provisional: list[UUID] = []
     """Sugerencias referenciales que no entraron porque falta marcar «Entiendo que es provisional»."""
+    ya_en_otra_orden: list[int] = []
+    """El número de la OC de cada producto que ya estaba en otra y no se agregó, uno por producto (04 RF-COM-001.CA3)."""
 
 
 class ArmarEntrada(ModeloEntrada):
@@ -448,18 +454,18 @@ def _adjunto(contenido: bytes, tipo: str, nombre: str) -> Response:
     return Response(contenido, media_type=tipo, headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
 
 
-def _leer(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
-    """La subida en un paso lee igual que la carga en dos pasos, sin mapeo elegido (el .xlsx de la plantilla)."""
+async def _leer(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
+    """La subida en un paso lee igual que la carga en dos pasos, sin mapeo elegido (el .xlsx de la plantilla): en un proceso
+    hijo con topes (`aislado`), con el turno de lecturas del proceso. La API sigue atendiendo a los demás mientras tanto."""
     try:
-        return lector.analizar(tipo, contenido, "archivo.xlsx").lectura
+        return (await aislado.analizar_bytes(tipo, contenido, "archivo.xlsx")).lectura
     except lector.ArchivoInvalido as error:
         return Lectura(errores=[ErrorFila(0, "", str(error))])
 
 
 async def _cargar(solicitud: Request, tipo: TipoPlanilla, politica: servicio.PoliticaReemplazo | None = None) -> CargaSalida:
     identidad = _identidad(solicitud)
-    # Leer el .xlsx es CPU puro (minutos con decenas de miles de filas): en un hilo, la API sigue atendiendo a los demás.
-    lectura = await hilos.en_hilo("cargas", _leer, tipo, await solicitud.body())
+    lectura = await _leer(tipo, await solicitud.body())
     async with abrir_transaccion(solicitud, identidad) as sesion:
         resultado = await servicio.cargar(sesion, tipo, lectura, politica)
     errores = resultado.errores
@@ -480,20 +486,22 @@ async def descargar_plantilla(tipo: Literal["productos", "proveedores", "ventas"
 
 
 @enrutador.post(
-    "/cargas/proveedores", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PROVEEDORES_EDITAR)
+    "/cargas/proveedores",
+    response_model=CargaSalida,
+    dependencies=[*dependencias_de_empresa(Accion.PROVEEDORES_EDITAR), Depends(exigir_tasa("tasa_cargas_por_hora"))],
 )
 async def cargar_proveedores(solicitud: Request) -> CargaSalida:
     """Sube la planilla de proveedores; el cuerpo es el .xlsx."""
     return await _cargar(solicitud, "proveedores")
 
 
-@enrutador.post("/cargas/productos", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+@enrutador.post("/cargas/productos", response_model=CargaSalida, dependencies=_CARGAR)
 async def cargar_productos(solicitud: Request) -> CargaSalida:
     """Sube la planilla de productos; el cuerpo es el .xlsx."""
     return await _cargar(solicitud, "productos")
 
 
-@enrutador.post("/cargas/ventas", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+@enrutador.post("/cargas/ventas", response_model=CargaSalida, dependencies=_CARGAR)
 async def cargar_ventas(solicitud: Request, reemplazar: Literal["periodo", "pares"] | None = None) -> CargaSalida:
     """Sube la planilla de ventas; reemplaza el período que trae.
 
@@ -505,7 +513,7 @@ async def cargar_ventas(solicitud: Request, reemplazar: Literal["periodo", "pare
     return await _cargar(solicitud, "ventas", politica)
 
 
-@enrutador.post("/cargas/stock", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+@enrutador.post("/cargas/stock", response_model=CargaSalida, dependencies=_CARGAR)
 async def cargar_stock(solicitud: Request) -> CargaSalida:
     """Sube la planilla de stock."""
     return await _cargar(solicitud, "stock")
@@ -518,7 +526,7 @@ async def resumen(solicitud: Request) -> ResumenDatos:
         return ResumenDatos(**await servicio.resumen_de_datos(sesion))
 
 
-@enrutador.post("/calculos", response_model=CalculoSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+@enrutador.post("/calculos", response_model=CalculoSalida, dependencies=_RECALCULAR)
 async def calcular(solicitud: Request, cuerpo: CalculoEntrada) -> CalculoSalida:
     """Calcula con lo cargado; la corrida nueva pasa a ser la vigente."""
     parametros = Parametros(cuerpo.nivel_servicio, cuerpo.dias_recientes, cuerpo.dias_cobertura)
@@ -599,7 +607,9 @@ async def armar(solicitud: Request, cuerpo: ArmarEntrada | None = None) -> Orden
     entendidas = [] if cuerpo is None else cuerpo.provisionales_entendidas
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         armado = await servicio.armar_ordenes(sesion, seleccion, provisionales_entendidas=entendidas)
-    return OrdenesArmadas(ordenes=armado.ordenes, pendientes_provisional=armado.pendientes_provisional)
+    return OrdenesArmadas(
+        ordenes=armado.ordenes, pendientes_provisional=armado.pendientes_provisional, ya_en_otra_orden=armado.ya_en_otra_orden
+    )
 
 
 def _resumen(fila: Any) -> OrdenResumen:
@@ -773,11 +783,11 @@ async def retirar(solicitud: Request, orden_id: UUID) -> None:
 
 
 @enrutador.post("/ordenes/{orden_id}/aprobar", status_code=204, dependencies=_APROBAR)
-async def aprobar(solicitud: Request, orden_id: UUID) -> None:
-    """`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007)."""
+async def aprobar(solicitud: Request, orden_id: UUID, revision: Annotated[int | None, Depends(if_match_opcional)] = None) -> None:
+    """`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007). Con `If-Match`, 412 si la OC cambió desde que se vio."""
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        await ordenes.aprobar(sesion, orden_id, identidad.usuario_id)
+        await ordenes.aprobar(sesion, orden_id, identidad.usuario_id, revision)
 
 
 @enrutador.post("/ordenes/{orden_id}/rechazar", status_code=204, dependencies=_APROBAR)

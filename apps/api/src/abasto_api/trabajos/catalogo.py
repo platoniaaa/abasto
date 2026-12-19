@@ -10,7 +10,7 @@ from typing import Any, Final, Literal
 
 from procrastinate.periodic import PeriodicTask
 
-from abasto_api.trabajos import abastin, agenda, borrado_empresa, conectores, correos_ciclo, recepcion, respaldo
+from abasto_api.trabajos import abastin, agenda, borrado_empresa, conectores, correos_ciclo, limpieza, recepcion, respaldo
 
 Motivo = Literal["interrumpida", "colgada", "en_cola", "sin_correr", "fallando", "no_registrada"]
 
@@ -61,6 +61,7 @@ CATALOGO: Final[tuple[TareaVigilada, ...]] = (
     TareaVigilada(recepcion.NOMBRE_TRABAJO, "Pregunta diaria de recepción de pedidos", recepcion.MINUTOS_ENTRE_PASADAS),
     TareaVigilada(borrado_empresa.NOMBRE_TRABAJO, "Borrado de empresas", 60),
     TareaVigilada(borrado_empresa.NOMBRE_ATRASADOS, "Aviso de borrados atrasados", 60),
+    TareaVigilada(limpieza.NOMBRE_TRABAJO, "Limpieza de los trabajos terminados", 24 * 60),
     TareaVigilada(respaldo.NOMBRE_TRABAJO, "Revisión del respaldo", 60, respaldo.AMBIENTES_CON_RESPALDO),
 )
 """Una prueba compara los minutos con el cron con que cada tarea se registra."""

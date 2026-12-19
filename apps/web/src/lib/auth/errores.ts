@@ -115,6 +115,8 @@ export async function traducirRespuestaAuth(respuesta: Response, solicitudId: st
   const codigo = await codigoDeBetterAuth(respuesta);
   if (codigo === "INVALID_EMAIL_OR_PASSWORD") return respuestaError(401, "CREDENCIALES_INVALIDAS", { solicitudId });
   if (codigo === "EMAIL_NOT_VERIFIED") return respuestaError(403, "CORREO_NO_VERIFICADO", { solicitudId });
+  // Revisión #3: una sesión con la segunda clave activa que todavía no escribió el código (`servidor.ts`).
+  if (codigo === "SEGUNDO_FACTOR_REQUERIDO") return respuestaError(403, "SIN_PERMISO", { solicitudId, detalle: { accion: "segundo_factor_requerido" } });
   if (codigo !== null && (CODIGOS_PROBLEMA_DE_CONTRASENA as readonly string[]).includes(codigo)) {
     // El mensaje es nuestro (01 RF-PLAT-001.CA4), nunca el de Better Auth, que está en inglés.
     const mensaje = mensajeDelProblema(codigo as ProblemaDeContrasena);

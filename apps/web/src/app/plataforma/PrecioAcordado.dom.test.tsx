@@ -87,7 +87,7 @@ test("al confirmar, el panel muestra el monto anual y deja corregirlo con su mot
 
 test("si el cliente canceló sin pagar, el fundador confirma o anula la transferencia con motivo, sin corregirla", () => {
   act(() => raiz.render(<Solicitud s={{ ...ACTIVA, estado: "cancelada", transferencia_atrasada: true }} destino="/x" />));
-  expect(contenedor.textContent).toContain("El cliente canceló y volvió a Gratis");
+  expect(contenedor.textContent).toContain("El cliente canceló sin que confirmaras su transferencia");
   expect(contenedor.textContent).toContain("Cancelada por el cliente");
   expect(contenedor.textContent).toContain("Confirmar transferencia");
   const anular = contenedor.querySelector('form[aria-label="Anular la transferencia"]');
@@ -111,4 +111,44 @@ test("sin transferencia pendiente, reabrirla está solo en la ficha de la empres
   expect([puesta?.value, puesta?.required]).toEqual(["", true]);
   act(() => raiz.render(<Solicitud s={{ ...sin, transferencia_confirmada_en: "2026-11-21T12:00:00Z" }} destino="/x" conEmpresa={false} />));
   expect(contenedor.querySelector("form[aria-label]")).toBeNull();
+});
+
+const CAMBIO = { plan_actual: "pago", ultimo_dia: "2026-12-26", sube: true, dias: 10, credito_clp: 20000, avisos: [] };
+const INTEGRANDO: SolicitudPanel = { ...ACTIVA, plan_codigo: "corporativo", periodicidad: "mensual", condiciones: null, estado: "integrando", transferencia_pendiente: false, transferencia_monto: null, cambio_de_plan: CAMBIO };
+
+test("al activar un cambio de plan viene el descuento sugerido y muestra el primer pago", () => {
+  act(() => raiz.render(<Solicitud s={INTEGRANDO} destino="/x" />));
+  expect(contenedor.textContent).toContain("Canceló Premium, pero lo tiene pagado hasta el");
+  const descuento = () => contenedor.querySelector<HTMLInputElement>('[name="descuento_dias_clp"]');
+  expect([descuento()?.value, descuento()?.required]).toEqual(["20000", true]);
+  escribir("150000");
+  expect(contenedor.textContent).toContain("Primer pago: $130.000 + IVA.");
+  escribir("5000"); // el primer pago no alcanza para todo el descuento
+  expect(descuento()?.value).toBe("5000");
+  expect(contenedor.textContent).toContain("quedan $15.000 a favor del cliente");
+});
+
+test("al corregir el monto se ve y se puede cambiar el descuento; si pasó por factura, parte en 0", () => {
+  const condiciones = { precio_acordado_clp: 150000, cambio_de_plan: { plan_anterior: "pago", dias: 10, descuento_clp: 20000, saldo_a_favor_clp: 0 } };
+  const activa = { ...ACTIVA, periodicidad: "mensual", condiciones };
+  act(() => raiz.render(<Solicitud s={activa} destino="/x" />));
+  expect(contenedor.querySelector<HTMLInputElement>('[name="descuento_dias_clp"]')?.value).toBe("20000");
+  expect(contenedor.textContent).toContain("Primer pago: $130.000 + IVA.");
+  act(() => raiz.unmount());
+  raiz = createRoot(contenedor);
+  const facturada = { ...activa, transferencia_pendiente: false, condiciones: { ...condiciones, transferencia_quitada_en: "2026-11-22T12:00:00Z" } };
+  act(() => raiz.render(<Solicitud s={facturada} destino="/x" conEmpresa={false} />));
+  expect(contenedor.querySelector<HTMLInputElement>('[name="descuento_dias_clp"]')?.value).toBe("0");
+  expect(contenedor.textContent).toContain("Déjalo en 0 si ya lo descontaste en la factura.");
+});
+
+test("sin un precio en pesos no inventa el descuento, y al bajar de plan no deja activar antes de tiempo", () => {
+  act(() => raiz.render(<Solicitud s={{ ...INTEGRANDO, cambio_de_plan: { ...CAMBIO, credito_clp: null, avisos: ["Calcula tú el descuento."] } }} destino="/x" />));
+  expect(contenedor.querySelector<HTMLInputElement>('[name="descuento_dias_clp"]')?.value).toBe("");
+  expect(contenedor.textContent).toContain("Calcula tú el descuento.");
+  act(() => raiz.render(<Solicitud s={{ ...INTEGRANDO, plan_codigo: "pago", cambio_de_plan: { ...CAMBIO, plan_actual: "corporativo", sube: false } }} destino="/x" />));
+  expect(contenedor.textContent).toContain("Podrás activar Premium desde el día siguiente");
+  expect(contenedor.querySelector('form[aria-label="Activar el plan elegido"]')).toBeNull();
+  act(() => raiz.render(<Solicitud s={{ ...INTEGRANDO, cambio_de_plan: null }} destino="/x" />));
+  expect(contenedor.querySelector('[name="descuento_dias_clp"]')).toBeNull();
 });

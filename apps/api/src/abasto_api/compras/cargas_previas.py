@@ -18,10 +18,13 @@ TODO(definitiva): el trabajo `cargas.procesar` en el trabajador de Procrastinate
 la API, y la clave `carga_tamano_max_mb` leída de `configuracion_plataforma`.
 """
 
+import contextlib
 import json
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+import tempfile
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from dataclasses import asdict
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any, Final, Literal
 from uuid import UUID
 
@@ -32,7 +35,7 @@ from abasto_api import planes
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.bd.adaptador import ContextoC7, punto_de_guardado, sesion_de_empresa
-from abasto_api.compras import hilos, lector, servicio
+from abasto_api.compras import aislado, lector, servicio, xls
 from abasto_api.compras.planillas import CAMPOS, Lectura, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 
@@ -192,7 +195,12 @@ _MESES_SIN_PARES: Final = text(
 async def _meses_de_la_carga(
     sesion: AsyncSession, lectura: Lectura, resueltas: Sequence[servicio.Resuelta], modo: Modo
 ) -> dict[str, Any]:
-    fechas = [f["fecha"] for _, f in lectura.filas if isinstance(f.get("fecha"), date)]
+    fechas = [
+        dia
+        for _, f in lectura.filas
+        if isinstance(f.get("fecha"), date)
+        for dia in (f["fecha"], lector.ultimo_dia_de_venta(f))  # una venta mensual cubre su mes entero
+    ]
     if not fechas:
         return {}
     sucursales, pares = servicio.rangos_de_ventas(resueltas)
@@ -341,6 +349,80 @@ def _no_encontrada() -> ErrorAbasto:
     return ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje="No encontramos esa carga. Súbela de nuevo.")
 
 
+HORAS_CARGA_ABANDONADA: Final = 24
+"""Una carga `rechazada` sin cambios por más que esto se da por abandonada: se borran sus partes."""
+HORAS_SUBIDA_ABANDONADA: Final = 2
+"""Una carga que sigue `subiendo` después de esto se da por cortada (revisión 12-12-2026 #13): 100 MB en 2 horas son 14 KB/s.
+Con 24 horas, una subida que se cortó dejaba a la empresa sin espacio para reintentarla hasta el día siguiente."""
+DIAS_CARGA_LISTA: Final = 40
+"""Una carga `lista` (por ejemplo, guardada para confirmarla el mes siguiente por el cupo del plan) se borra después de esto."""
+PENDIENTE_MAX_MB: Final = 100
+"""Lo más que una empresa puede tener subido sin confirmar, sumando sus cargas abiertas (revisión 12-12-2026 #1 y #5): sin
+tope, una cuenta Gratis llenaba los 500 MB de Supabase Free en minutos con cargas que nunca confirmaba."""
+
+_PURGAR_ABANDONADAS = text(
+    """
+    WITH viejas AS (
+        SELECT id FROM abasto.carga_previa
+         WHERE (estado = 'subiendo' AND actualizado_en < now() - make_interval(hours => :horas_subida))
+            OR (estado = 'rechazada' AND actualizado_en < now() - make_interval(hours => :horas))
+            OR (estado = 'lista' AND actualizado_en < now() - make_interval(days => :dias))
+         FOR UPDATE SKIP LOCKED
+    ), partes AS (
+        DELETE FROM abasto.carga_parte WHERE carga_previa_id IN (SELECT id FROM viejas)
+    )
+    UPDATE abasto.carga_previa SET estado = 'descartada' WHERE id IN (SELECT id FROM viejas) RETURNING id
+    """
+)
+_PENDIENTE = text(
+    "SELECT coalesce(sum(tamano_bytes), 0) FROM abasto.carga_previa c WHERE estado IN ('subiendo', 'analizando', 'lista', "
+    "'confirmando') OR (estado = 'rechazada' AND EXISTS (SELECT 1 FROM abasto.carga_parte p WHERE p.carga_previa_id = c.id))"
+)
+"""Lo subido sin confirmar. Una `rechazada` sin partes (el archivo no se podía leer, `_rechazar`) ya no ocupa espacio."""
+_ABIERTAS = text(
+    "SELECT id, tipo, nombre_archivo, tamano_bytes, estado, actualizado_en FROM abasto.carga_previa c "
+    "WHERE (estado IN ('subiendo', 'lista') "
+    "OR (estado = 'rechazada' AND EXISTS (SELECT 1 FROM abasto.carga_parte p WHERE p.carga_previa_id = c.id))) "
+    "AND (CAST(:con_proveedores AS boolean) OR tipo <> 'proveedores') "
+    "ORDER BY tamano_bytes DESC, actualizado_en DESC LIMIT 50"
+)
+"""Las cargas que ocupan espacio y se pueden descartar (`descartar`), para la lista «Archivos sin terminar» de Datos.
+
+Cuarta vuelta: primero las que más pesan (T53). La lista corta en 50 y el tope de espacio suma todas: así, descartar lo
+que se ve libera lo que hace falta. Las de proveedores, solo para quien puede editar proveedores (T51)."""
+_CANDADO_DE_CARGAS = text("SELECT pg_advisory_xact_lock(hashtext('carga_previa:' || CAST(app.empresa_actual() AS text)))")
+"""Crear una carga se hace de a una por empresa (tercera vuelta): sin candado, diez creaciones a la vez leían el mismo espacio
+libre antes de que las otras insertaran y pasaban juntas el tope (cerca de 1 GB en vez de 100 MB)."""
+TEXTO_PENDIENTE: Final = (
+    "Tienes otros archivos subidos sin terminar que ya ocupan el espacio disponible. Descártalos en Datos, en «Archivos "
+    "sin terminar», y vuelve a subir este. Una subida que se cortó se libera sola en 2 horas."
+)
+_CODIGOS_QUE_DEPENDEN_DE_LAS_OPCIONES: Final = frozenset({"HOJA_NO_ENCONTRADA"})
+
+
+async def _rechazar(sesion: AsyncSession, carga_id: UUID, error: lector.ArchivoInvalido, **otros: Any) -> None:
+    """Deja la carga `rechazada`. Si el archivo mismo no se puede leer (grande, con macros, roto), reintentarlo con otras
+    opciones no sirve: se borran sus partes para que no siga ocupando el espacio de la empresa (revisión 12-12-2026 #13)."""
+    if error.codigo not in _CODIGOS_QUE_DEPENDEN_DE_LAS_OPCIONES:
+        await sesion.execute(text("DELETE FROM abasto.carga_parte WHERE carga_previa_id = :c"), {"c": carga_id})
+    await _cambiar(sesion, carga_id, estado="rechazada", mensaje_error=str(error), progreso=100, **otros)
+
+
+async def purgar_abandonadas(sesion: AsyncSession) -> int:
+    """Descarta las cargas abandonadas de la empresa (la RLS la acota) y borra sus partes; devuelve cuántas."""
+    filas = await sesion.execute(
+        _PURGAR_ABANDONADAS,
+        {"horas": HORAS_CARGA_ABANDONADA, "horas_subida": HORAS_SUBIDA_ABANDONADA, "dias": DIAS_CARGA_LISTA},
+    )
+    return len(filas.all())
+
+
+def exigir_espacio(pendiente: int, tamano: int) -> None:
+    """413 si con esta carga la empresa pasa `PENDIENTE_MAX_MB` sin confirmar."""
+    if pendiente + tamano > PENDIENTE_MAX_MB * 1024 * 1024:
+        raise ErrorAbasto(CodigoError.ARCHIVO_DEMASIADO_GRANDE, mensaje=TEXTO_PENDIENTE, detalle={"maximo_mb": PENDIENTE_MAX_MB})
+
+
 async def crear(sesion: AsyncSession, tipo: str, nombre: str, tamano: int) -> dict[str, Any]:
     if tipo not in _TIPOS:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Ese tipo de archivo no existe.")
@@ -348,6 +430,15 @@ async def crear(sesion: AsyncSession, tipo: str, nombre: str, tamano: int) -> di
         raise ErrorAbasto(CodigoError.FORMATO_NO_SOPORTADO, mensaje="Sube un Excel (.xlsx o .xls) o un CSV (.csv o .txt).")
     if tamano > TAMANO_MAX_BYTES:
         raise ErrorAbasto(CodigoError.ARCHIVO_DEMASIADO_GRANDE, detalle={"maximo_mb": TAMANO_MAX_MB})
+    if lector.extension(nombre) in (".csv", ".txt") and tamano > lector.CSV_MAX_BYTES:
+        # El lector lo rechazaría igual, pero recién después de subir y juntar todas las partes (cuarta vuelta, 12-12-2026).
+        mensaje = xls.mensaje_libro_grande(tipo).replace("Este Excel", "Este archivo")
+        raise ErrorAbasto(
+            CodigoError.ARCHIVO_DEMASIADO_GRANDE, mensaje=mensaje, detalle={"maximo_mb": lector.CSV_MAX_BYTES // (1024 * 1024)}
+        )
+    await sesion.execute(_CANDADO_DE_CARGAS)
+    await purgar_abandonadas(sesion)
+    exigir_espacio(int((await sesion.execute(_PENDIENTE)).scalar_one()), tamano)
     partes = max(1, -(-tamano // PARTE_MAX_BYTES))
     fila = (
         await sesion.execute(
@@ -378,8 +469,13 @@ async def guardar_parte(sesion: AsyncSession, carga_id: UUID, numero: int, conte
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Este archivo ya se terminó de subir.")
     if not 0 <= numero < previa.partes_esperadas:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Esa parte no corresponde a este archivo.")
-    if not contenido or len(contenido) > PARTE_MAX_BYTES:
-        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Cada parte debe traer entre 1 byte y 1 MB.")
+    # Cada parte pesa exactamente lo que le toca del tamaño declarado (revisión 12-12-2026 #12): el tope de espacio de la
+    # empresa suma lo declarado, así que una carga de 10 bytes no puede guardar 100 partes de 1 MB.
+    esperado = previa.tamano_bytes - numero * PARTE_MAX_BYTES if numero == previa.partes_esperadas - 1 else PARTE_MAX_BYTES
+    if not contenido or len(contenido) != esperado:
+        raise ErrorAbasto(
+            CodigoError.VALIDACION, mensaje="Esa parte no calza con el tamaño del archivo. Recarga la página y súbelo de nuevo."
+        )
     await sesion.execute(
         text(
             "INSERT INTO abasto.carga_parte (carga_previa_id, numero, contenido) VALUES (:c, :n, :b) "
@@ -387,25 +483,51 @@ async def guardar_parte(sesion: AsyncSession, carga_id: UUID, numero: int, conte
         ),
         {"c": carga_id, "n": numero, "b": contenido},
     )
+    # Cada parte renueva `actualizado_en` (el disparador lo marca): las 2 horas de una subida cortada se cuentan desde la última
+    # parte, no desde que se creó (tercera vuelta: una subida lenta pero viva se descartaba a la mitad).
+    await sesion.execute(text("UPDATE abasto.carga_previa SET progreso = progreso WHERE id = :c"), {"c": carga_id})
     recibidas = (
         await sesion.execute(text("SELECT count(*) FROM abasto.carga_parte WHERE carga_previa_id = :c"), {"c": carga_id})
     ).scalar_one()
     return {"recibidas": recibidas, "partes": previa.partes_esperadas}
 
 
-async def _contenido(sesion: AsyncSession, previa: Any) -> bytes:
+async def abiertas(sesion: AsyncSession, *, con_proveedores: bool = True) -> list[dict[str, Any]]:
+    """Las cargas de la empresa que ocupan espacio sin confirmarse (revisión #13): sin esta lista, una carga `lista` que se
+    dejó a medias ocupaba el espacio 40 días sin forma de descartarla."""
+    filas = await sesion.execute(_ABIERTAS, {"con_proveedores": con_proveedores})
+    return [dict(f) for f in filas.mappings()]
+
+
+@contextlib.asynccontextmanager
+async def _archivo(sesion: AsyncSession, previa: Any) -> AsyncIterator[Path]:
+    """El archivo de la carga en un temporal del disco, escrito parte por parte, para que lo lea el hijo (`aislado`).
+
+    Antes se juntaban todas las partes en memoria con `fetchall` y un `join` (cuarta vuelta, 12-12-2026): con 100 MB eran unos
+    300 MB en la API (el bytea llega como texto hex, más las partes, más el archivo entero), antes del turno de lectura.
+    """
     partes = (
         await sesion.execute(
-            text("SELECT numero, contenido FROM abasto.carga_parte WHERE carga_previa_id = :c ORDER BY numero"),
+            text(
+                "SELECT numero, octet_length(contenido) AS largo FROM abasto.carga_parte WHERE carga_previa_id = :c "
+                "ORDER BY numero"
+            ),
             {"c": previa.id},
         )
     ).all()
     if [p.numero for p in partes] != list(range(previa.partes_esperadas)):
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Faltan partes del archivo. Súbelo de nuevo.")
-    contenido = b"".join(bytes(p.contenido) for p in partes)
-    if len(contenido) != previa.tamano_bytes:
+    if sum(p.largo for p in partes) != previa.tamano_bytes:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="El archivo llegó incompleto. Súbelo de nuevo.")
-    return contenido
+    una_parte = text("SELECT contenido FROM abasto.carga_parte WHERE carga_previa_id = :c AND numero = :n")
+    with tempfile.TemporaryDirectory(prefix="abasto-carga-", ignore_cleanup_errors=True) as carpeta:
+        ruta = Path(carpeta) / "archivo"
+        with ruta.open("wb") as archivo:
+            for numero in range(previa.partes_esperadas):
+                contenido = (await sesion.execute(una_parte, {"c": previa.id, "n": numero})).scalar_one()
+                archivo.write(contenido)
+                del contenido
+        yield ruta
 
 
 async def recordado(sesion: AsyncSession, tipo: str) -> dict[str, str]:
@@ -471,25 +593,24 @@ async def _probar_guardado(
 async def _ejecutar(
     sesion: AsyncSession,
     tipo: TipoPlanilla,
-    contenido: bytes,
+    ruta: Path,
     nombre: str,
     opciones: dict[str, Any],
     mapeo_guardado: dict[str, str],
     existentes: list[str],
     hoy: date | None,
 ) -> lector.Analisis:
-    """Lee el archivo en un hilo, sin pasar del tope de lecturas del proceso (`hilos`), con la fila de la carga tomada.
+    """Lee el archivo en un proceso hijo con topes de memoria y tiempo (`aislado`), sin pasar del tope de lecturas del proceso
+    (`hilos`), con la fila de la carga tomada.
 
     La lectura es CPU pura y no toca la base: en el bucle lo bloqueaba entero (otra tarea de fondo no alcanzaba a tomar su fila) y
     la transacción quedaba callada más de los 60 s de la conexión. Antes se amplía la espera de esta transacción (`SET LOCAL`,
     vuelve a la de la conexión al terminarla), también para el rato que espera turno en el tope.
     """
     await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{ESPERA_DURANTE_LA_LECTURA}'"))
-    return await hilos.en_hilo(
-        "cargas",
-        lector.analizar,
+    return await aislado.analizar_archivo(
         tipo,
-        contenido,
+        ruta,
         nombre,
         hoja=opciones["hoja"],
         fila_encabezado=opciones["fila_encabezado"],
@@ -498,7 +619,6 @@ async def _ejecutar(
         fusiones=opciones["fusiones"],
         existentes=existentes,
         hoy=hoy,
-        progreso=None,
         sin_cantidad=opciones["sin_cantidad"],
     )
 
@@ -516,14 +636,12 @@ async def _analizar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dict
     tipo: TipoPlanilla = previa.tipo
     opciones = _opciones(cuerpo)
     _validar_opciones(tipo, opciones)
-    contenido = await _contenido(sesion, previa)
+    mapeo_guardado, existentes = await recordado(sesion, tipo), await _codigos_existentes(sesion, tipo)
     try:
-        analisis = await _ejecutar(
-            sesion, tipo, contenido, previa.nombre_archivo, opciones, await recordado(sesion, tipo),
-            await _codigos_existentes(sesion, tipo), hoy,
-        )  # fmt: skip
+        async with _archivo(sesion, previa) as ruta:
+            analisis = await _ejecutar(sesion, tipo, ruta, previa.nombre_archivo, opciones, mapeo_guardado, existentes, hoy)
     except lector.ArchivoInvalido as error:
-        await _cambiar(sesion, carga_id, estado="rechazada", mensaje_error=str(error), progreso=100, analisis=None)
+        await _rechazar(sesion, carga_id, error, analisis=None)
         return {"estado": "rechazada", "mensaje_error": str(error), "codigo": error.codigo}
     if not analisis.faltantes and analisis.lectura.filas and not analisis.lectura.errores:
         await _probar_guardado(sesion, tipo, analisis.lectura, quedarse=False)
@@ -565,14 +683,12 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
     tipo: TipoPlanilla = previa.tipo
     opciones = _opciones(cuerpo)
     _validar_opciones(tipo, opciones)
-    contenido = await _contenido(sesion, previa)
+    mapeo_guardado, existentes = await recordado(sesion, tipo), await _codigos_existentes(sesion, tipo)
     try:
-        analisis = await _ejecutar(
-            sesion, tipo, contenido, previa.nombre_archivo, opciones, await recordado(sesion, tipo),
-            await _codigos_existentes(sesion, tipo), hoy,
-        )  # fmt: skip
+        async with _archivo(sesion, previa) as ruta:
+            analisis = await _ejecutar(sesion, tipo, ruta, previa.nombre_archivo, opciones, mapeo_guardado, existentes, hoy)
     except lector.ArchivoInvalido as error:
-        await _cambiar(sesion, carga_id, estado="rechazada", mensaje_error=str(error), progreso=100)
+        await _rechazar(sesion, carga_id, error)
         return {"estado": "rechazada", "mensaje_error": str(error)}
     lectura = analisis.lectura
     modo: Modo | None = "periodo"

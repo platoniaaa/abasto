@@ -12,18 +12,22 @@ from datetime import date
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.compras import cargas_previas, ejemplo
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.esquemas.base import ModeloEntrada
-from abasto_api.permisos import Accion, verificar_permiso
+from abasto_api.permisos import Accion, actor_de, permitido, verificar_permiso
 
 enrutador = APIRouter(tags=["cargas"])
 
 _EDITAR = dependencias_de_empresa(Accion.PRODUCTOS_EDITAR)
+_CREAR = [*_EDITAR, Depends(exigir_tasa("tasa_cargas_por_hora"))]
+"""Crear una carga cuenta en `tasa_cargas_por_hora` (06 RF-SEG-017; revisión 12-12-2026 #1): sin tope, una cuenta Gratis llenaba
+la base de Supabase Free con cargas sin confirmar."""
 
 
 class CargaNueva(ModeloEntrada):
@@ -71,13 +75,23 @@ def _cuerpo(opciones: OpcionesCarga | None) -> dict[str, Any]:
     return (opciones or OpcionesCarga()).model_dump(mode="json")
 
 
-@enrutador.post("/cargas/previas", status_code=201, dependencies=_EDITAR)
+@enrutador.post("/cargas/previas", status_code=201, dependencies=_CREAR)
 async def crear(solicitud: Request, cuerpo: CargaNueva) -> dict[str, Any]:
     """Declara el archivo que se va a subir; responde el id y en cuántas partes mandarlo."""
     identidad = _identidad(solicitud)
     _exigir_tipo(identidad, cuerpo.tipo)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         return await cargas_previas.crear(sesion, cuerpo.tipo, cuerpo.nombre_archivo, cuerpo.tamano_bytes)
+
+
+@enrutador.get("/cargas/previas", dependencies=_EDITAR)
+async def abiertas(solicitud: Request) -> list[dict[str, Any]]:
+    """Las cargas que ocupan espacio sin confirmarse (subiendo, listas o rechazadas con su archivo), para descartarlas."""
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        # Cuarta vuelta (T51): el Comprador no ve ni descarta las cargas de proveedores del Administrador.
+        con_proveedores = permitido(Accion.PROVEEDORES_EDITAR, actor_de(identidad.contexto))
+        return await cargas_previas.abiertas(sesion, con_proveedores=con_proveedores)
 
 
 @enrutador.post("/cargas/previas/{carga_id}/partes/{numero}", dependencies=_EDITAR)
@@ -151,6 +165,7 @@ async def descartar(solicitud: Request, carga_id: UUID) -> None:
     """Descarta la carga y borra el archivo; no se guardó nada."""
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
+        _exigir_tipo(identidad, (await cargas_previas.estado(sesion, carga_id))["tipo"])  # T51: como crear y confirmar
         await cargas_previas.descartar(sesion, carga_id)
 
 

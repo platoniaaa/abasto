@@ -7,6 +7,8 @@ const puedo = vi.fn(async (accion: string) => accion.length > 0);
 vi.mock("../../../lib/api", () => ({ llamarApi: (ruta: string) => llamarApi(ruta) }));
 vi.mock("../../../lib/rol", () => ({ puedo: (accion: string) => puedo(accion) }));
 vi.mock("../../../componentes/app/PieHistorial", () => ({ PieHistorial: () => null }));
+const aviso: { actual: { ok?: string; error?: string } } = { actual: {} };
+vi.mock("../../../lib/aviso_pagina", () => ({ tomarAviso: async (ruta: string) => (ruta === "/ordenes" ? aviso.actual : {}) }));
 
 import Ordenes from "./page";
 
@@ -34,6 +36,7 @@ describe("04 RF-COM-035 · Órdenes marca los pedidos por confirmar", () => {
   beforeEach(() => {
     llamarApi.mockReset();
     puedo.mockResolvedValue(true);
+    aviso.actual = {};
   });
 
   it("las OC con la pregunta de hoy van en su propio grupo, arriba de «Por recibir»", async () => {
@@ -49,5 +52,32 @@ describe("04 RF-COM-035 · Órdenes marca los pedidos por confirmar", () => {
   it("sin preguntas no aparece el grupo", async () => {
     expect((await dibujar([])).map((g) => g.titulo)).toEqual(["Por recibir", "Todas las demás"]);
     expect(ancla).toBeNull();
+  });
+});
+
+describe("04 RF-COM-001.CA3 · Órdenes avisa lo que ya estaba en otra OC", () => {
+  beforeEach(() => {
+    llamarApi.mockReset();
+    puedo.mockResolvedValue(true);
+  });
+
+  it("muestra el aviso que dejó «Crear OC» al armar varias órdenes", async () => {
+    aviso.actual = { ok: "2 productos ya estaban en otra OC (N° 12) y no se agregaron." };
+    llamarApi.mockImplementation(async (ruta: string) =>
+      ruta === "/api/v1/ordenes"
+        ? { ok: true, estado: 200, datos: [orden("oc-1", 13, "borrador"), orden("oc-2", 14, "borrador")] }
+        : { ok: true, estado: 200, datos: { preguntas: [] } },
+    );
+    const doc = new DOMParser().parseFromString(renderToStaticMarkup(await Ordenes()), "text/html");
+    expect(doc.querySelector(".aviso.exito")?.textContent).toBe("2 productos ya estaban en otra OC (N° 12) y no se agregaron.");
+  });
+
+  it("sin aviso no muestra nada", async () => {
+    aviso.actual = {};
+    llamarApi.mockImplementation(async (ruta: string) =>
+      ruta === "/api/v1/ordenes" ? { ok: true, estado: 200, datos: [orden("oc-1", 13, "borrador")] } : { ok: true, estado: 200, datos: { preguntas: [] } },
+    );
+    const doc = new DOMParser().parseFromString(renderToStaticMarkup(await Ordenes()), "text/html");
+    expect(doc.querySelector(".aviso")).toBeNull();
   });
 });

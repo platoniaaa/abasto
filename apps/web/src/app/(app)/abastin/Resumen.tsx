@@ -58,7 +58,7 @@ export async function AbastinPropone() {
               <div className="acciones">
                 <Link className="btn fantasma peq" href="/abastin">Revisar</Link>
                 {aprobarOc && !preguntadas.has(p.id) && (
-                  <form action={aprobar.bind(null, p.id)}>
+                  <form action={aprobar.bind(null, p.id, p.revision)}>
                     <button className="btn peq" type="submit">{textoBotonAprobar(envia)}</button>
                   </form>
                 )}

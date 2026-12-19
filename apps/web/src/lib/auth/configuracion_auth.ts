@@ -57,6 +57,8 @@ export function oauthSimuladoPermitido(ambiente: Ambiente): boolean {
 export function leerConfiguracionAuth(entorno: Entorno): ConfiguracionAuth {
   const ambiente = exigir(entorno, "ABASTO_AMBIENTE");
   if (!esAmbiente(ambiente)) throw new Error("La variable de entorno ABASTO_AMBIENTE no es válida");
+  // `local` abre /entrar-local, /dev y el correo de mentira: en Vercel (pruebas o producción) nunca puede quedar así.
+  if (ambiente === "local" && valor(entorno, "VERCEL") !== undefined) throw new Error("ABASTO_AMBIENTE=local no se puede usar en Vercel");
   const urlWeb = exigir(entorno, "BETTER_AUTH_URL");
   const secreto = exigir(entorno, "BETTER_AUTH_SECRET");
   const bdWebUrl = exigir(entorno, "BD_WEB_URL");

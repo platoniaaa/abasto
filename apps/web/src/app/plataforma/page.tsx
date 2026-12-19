@@ -4,13 +4,14 @@ import Link from "next/link";
 import { EstadoVacio } from "../../componentes/EstadoVacio";
 import { type ColumnaTabla, Tabla } from "../../componentes/Tabla";
 import { llamarApi } from "../../lib/api";
+import { tomarAviso } from "../../lib/aviso_pagina";
 import { CampoCodigo } from "../CampoCodigo";
 import { restablecerSegundaClave } from "./acciones";
 import { ALCANCE, ESTADO_EMPRESA, ESTADO_SOLICITUD, type EmpresaPanel, fecha, fechaHora, haceDias, plan } from "../../lib/plataforma";
 
 export const metadata: Metadata = { title: "Empresas" };
 
-type Filtros = { q?: string; plan_codigo?: string; estado?: string; con_solicitud_abierta?: string; sobre_limite?: string; error?: string };
+type Filtros = { q?: string; plan_codigo?: string; estado?: string; con_solicitud_abierta?: string; sobre_limite?: string };
 
 function Uso({ uso, limite }: { uso: number | null; limite: number | null }) {
   if (uso === null || limite === null) return <span className="sin-dato">Sin dato</span>;
@@ -105,6 +106,8 @@ const COLUMNAS: ColumnaTabla<EmpresaPanel>[] = [
 /** 01 RF-ADM-002: todas las empresas con plan, estado, uso frente a límites, solicitud, alertas y soporte. */
 export default async function Empresas({ searchParams }: { searchParams: Promise<Filtros> }) {
   const filtros = await searchParams;
+  // Revisión #49: el aviso viene de la cookie que dejó Abasto, nunca de la dirección.
+  const { error: aviso, ok: listo } = await tomarAviso("/plataforma");
   const q = new URLSearchParams();
   for (const clave of ["q", "plan_codigo", "estado", "con_solicitud_abierta", "sobre_limite"] as const) {
     const valor = filtros[clave];
@@ -143,9 +146,14 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
           </p>
         </div>
       )}
-      {filtros.error && (
+      {aviso && (
         <div className="aviso error" role="alert">
-          <p>{filtros.error}</p>
+          <p>{aviso}</p>
+        </div>
+      )}
+      {listo && (
+        <div className="aviso exito" role="status">
+          <p>{listo}</p>
         </div>
       )}
       <form className="tarjeta mb" method="get" aria-label="Filtrar empresas">

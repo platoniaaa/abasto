@@ -6,7 +6,7 @@ import "server-only";
 import { isAPIError } from "better-auth/api";
 import type { Pool } from "pg";
 
-import { cuentaBloqueada, limpiarIntentos, registrarIntentoFallido } from "./bloqueo";
+import { limpiarIntentos, registrarFalloDeSesion, sesionBloqueada } from "./bloqueo";
 import type { AuthAbasto } from "./servidor";
 
 export type ResultadoReautenticacion =
@@ -28,7 +28,7 @@ export async function reautenticarConCabeceras(
   const datos = await auth.api.getSession({ headers: cabeceras });
   if (!datos) return { ok: false, motivo: "sin_sesion" };
   const { user, session } = datos;
-  if (await cuentaBloqueada(pool, user.id)) return { ok: false, motivo: "bloqueada" };
+  if (await sesionBloqueada(pool, user.id)) return { ok: false, motivo: "bloqueada" };
   // Una cuenta solo con Google no tiene contraseña: la Tarea 17 le ofrece volver a entrar con Google.
   const credencial = await pool.query('SELECT 1 FROM account WHERE "userId" = $1 AND "providerId" = \'credential\'', [user.id]);
   if (credencial.rows.length === 0) return { ok: false, motivo: "sin_contrasena" };
@@ -37,7 +37,7 @@ export async function reautenticarConCabeceras(
   } catch (error) {
     if (!isAPIError(error) || (error.body as { code?: string } | undefined)?.code !== "INVALID_PASSWORD") throw error;
     // 14.8: una contraseña errada de la reautenticación también suma, para que una sesión robada no pueda adivinarla.
-    const intento = await registrarIntentoFallido(pool, user.id);
+    const intento = await registrarFalloDeSesion(pool, user.id);
     if (intento.recienBloqueada && opciones.alBloquear) await opciones.alBloquear(user.email);
     return { ok: false, motivo: "contrasena_incorrecta" };
   }

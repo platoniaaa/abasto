@@ -130,6 +130,12 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
     if (resto.length === 0 && guardadas.length > 0 && TIPOS.every((t) => cargados[t] > 0 || guardadas.some((f) => f.tipo === t))) void calcularSolo();
   }
 
+  /** Libera en Abasto lo subido de una carga que no sigue (revisión 12-12-2026 #13): si no, ocupa el espacio de la empresa y el
+   * reintento del mismo archivo da «sin espacio». Si falla, la API la borra sola en unas horas. */
+  function soltarCarga(id: string | null) {
+    if (id) void fetch(`/flujo/cargas/previas/${id}/descartar`, { method: "POST" }).catch(() => undefined);
+  }
+
   async function revisar(id: string, nombre: string, cuerpo: Opciones) {
     setFase("revisando");
     setAvance(0);
@@ -144,6 +150,7 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
       return;
     }
     if (estado.estado === "rechazada" || !estado.analisis) {
+      soltarCarga(id);
       terminar({ archivo: nombre, aceptada: false, texto: estado.mensaje_error ?? "No pudimos leer el archivo." });
       return;
     }
@@ -162,10 +169,12 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
     }
     setFase("subiendo");
     setAvance(0);
+    let creadaId: string | null = null;
     try {
       const r = await fetch("/flujo/cargas/previas", { method: "POST", body: JSON.stringify({ tipo: elegido, nombre_archivo: actual.name, tamano_bytes: actual.size }) });
       const creada = await json<{ id: string; partes: number; parte_max_bytes: number }>(r);
       if (!r.ok) throw new Error(creada.error?.mensaje ?? "No pudimos empezar a subir el archivo.");
+      creadaId = creada.id;
       const trozos = partes(actual.size, creada.parte_max_bytes);
       for (const trozo of trozos) {
         const parte = await fetch(`/flujo/cargas/previas/${creada.id}/partes/${trozo.numero}`, { method: "POST", body: actual.slice(trozo.desde, trozo.hasta) });
@@ -173,8 +182,10 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
         setAvance(Math.round(((trozo.numero + 1) / trozos.length) * 100));
       }
       setCargaId(creada.id);
+      creadaId = null; // desde aquí la carga sigue en la revisión, que decide si se suelta
       await revisar(creada.id, actual.name, { mapeo: {}, fusiones: [] });
     } catch (e) {
+      soltarCarga(creadaId);
       terminar({ archivo: actual.name, aceptada: false, texto: e instanceof Error ? e.message : "No pudimos subir el archivo." });
     }
   }
@@ -301,7 +312,7 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
           </div>
           <div className="mt">
             <button className="btn" type="button" onClick={() => { revisar(cargaId, archivo.name, opciones).catch((e: unknown) => terminar({ archivo: archivo.name, aceptada: false, texto: e instanceof Error ? e.message : "No pudimos revisar el archivo." })); }}>Revisar de nuevo</button>{" "}
-            <button className="btn sec" type="button" onClick={() => terminar({ archivo: archivo.name, aceptada: false, texto: "Lo saltaste: no guardé nada." })}>Saltar este archivo</button>
+            <button className="btn sec" type="button" onClick={() => { soltarCarga(cargaId); terminar({ archivo: archivo.name, aceptada: false, texto: "Lo saltaste: no guardé nada." }); }}>Saltar este archivo</button>
           </div>
         </section>
       )}

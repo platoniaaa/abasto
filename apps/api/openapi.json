@@ -66,6 +66,21 @@
       "Activar": {
         "additionalProperties": false,
         "properties": {
+          "descuento_dias_clp": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descuento Dias Clp"
+          },
           "forma_cobro": {
             "enum": [
               "transferencia",
@@ -1033,6 +1048,17 @@
           "proveedor_tiene_correo": {
             "title": "Proveedor Tiene Correo",
             "type": "boolean"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
           }
         },
         "required": [
@@ -3419,6 +3445,21 @@
       "CorregirTransferencia": {
         "additionalProperties": false,
         "properties": {
+          "descuento_dias_clp": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descuento Dias Clp"
+          },
           "motivo": {
             "maxLength": 300,
             "minLength": 3,
@@ -9308,6 +9349,14 @@
             },
             "title": "Pendientes Provisional",
             "type": "array"
+          },
+          "ya_en_otra_orden": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Ya En Otra Orden",
+            "type": "array"
           }
         },
         "required": [
@@ -10941,6 +10990,18 @@
             "title": "Respuesta",
             "type": "string"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
           "texto": {
             "anyOf": [
               {
@@ -11070,6 +11131,10 @@
             "title": "Puede Aprobar",
             "type": "boolean"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "texto": {
             "title": "Texto",
             "type": "string"
@@ -11078,6 +11143,7 @@
         "required": [
           "pregunta_id",
           "orden_id",
+          "revision",
           "numero",
           "proveedor",
           "monto_clp",
@@ -17614,7 +17680,7 @@
     },
     "/api/v1/abastin/propuestas/{orden_id}/aprobar": {
       "post": {
-        "description": "«Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel.",
+        "description": "«Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel.\n\nCon `If-Match`, 412 si la propuesta cambió desde que se vio: no se aprueba un monto que nadie miró.",
         "operationId": "aprobar_api_v1_abastin_propuestas__orden_id__aprobar_post",
         "parameters": [
           {
@@ -17625,6 +17691,22 @@
               "format": "uuid",
               "title": "Orden Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
             }
           }
         ],
@@ -18267,6 +18349,31 @@
       }
     },
     "/api/v1/cargas/previas": {
+      "get": {
+        "description": "Las cargas que ocupan espacio sin confirmarse (subiendo, listas o rechazadas con su archivo), para descartarlas.",
+        "operationId": "abiertas_api_v1_cargas_previas_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Abiertas Api V1 Cargas Previas Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Abiertas",
+        "tags": [
+          "cargas"
+        ]
+      },
       "post": {
         "description": "Declara el archivo que se va a subir; responde el id y en cuántas partes mandarlo.",
         "operationId": "crear_api_v1_cargas_previas_post",
@@ -21785,7 +21892,7 @@
     },
     "/api/v1/ordenes/{orden_id}/aprobar": {
       "post": {
-        "description": "`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007).",
+        "description": "`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007). Con `If-Match`, 412 si la OC cambió desde que se vio.",
         "operationId": "aprobar_api_v1_ordenes__orden_id__aprobar_post",
         "parameters": [
           {
@@ -21796,6 +21903,22 @@
               "format": "uuid",
               "title": "Orden Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
             }
           }
         ],
@@ -22576,7 +22699,7 @@
     },
     "/api/v1/plan/cancelar": {
       "post": {
-        "description": "El cliente cancela su plan de pago y vuelve a Gratis sin perder datos (spec §3).",
+        "description": "El cliente cancela: su plan sigue hasta el último día pagado y después es Gratis, sin perder datos (spec 2026-12-16).",
         "operationId": "cancelar_plan_api_v1_plan_cancelar_post",
         "parameters": [
           {
@@ -22631,6 +22754,58 @@
           }
         },
         "summary": "Cancelar Plan",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/plan/seguir": {
+      "post": {
+        "description": "El cliente se arrepiente de cancelar, antes del último día pagado (spec 2026-12-16).",
+        "operationId": "seguir_con_el_plan_api_v1_plan_seguir_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Seguir Con El Plan Api V1 Plan Seguir Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Seguir Con El Plan",
         "tags": [
           "plan_y_soporte"
         ]

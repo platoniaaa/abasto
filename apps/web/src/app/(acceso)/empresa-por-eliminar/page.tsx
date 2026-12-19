@@ -9,7 +9,7 @@ import { CamposIdentidad } from "../../../componentes/datos/CamposIdentidad";
 import { Descargar } from "../../../componentes/datos/Descargar";
 import { llamarApi } from "../../../lib/api";
 import { confirmarIdentidad } from "../../../lib/auth/confirmar";
-import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../../lib/auth/segunda_clave";
+import { debeActivarSegundaClave, debeCodigoDeSesion, RUTA_CODIGO_DE_SESION, RUTA_SEGUNDA_CLAVE } from "../../../lib/auth/segunda_clave";
 import { sesionActual } from "../../../lib/auth/sesion";
 import type { Eliminacion } from "../../../lib/eliminacion";
 import type { SesionApi } from "../../../lib/entrada";
@@ -46,6 +46,8 @@ export default async function EmpresaPorEliminar({ searchParams }: { searchParam
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   if (sesion.esSuperAdmin) redirect("/plataforma");
+  // Entró con Google o Microsoft sin el código: se le pide, en vez de «No pudimos abrir tu sesión» (revisión 12-12-2026 #8).
+  if (debeCodigoDeSesion(sesion)) redirect(RUTA_CODIGO_DE_SESION);
   const queda = presupuesto();
   const s = await llamarApi<SesionApi>("/api/v1/sesion", { plazoMs: queda() }).catch(reportarYSeguir);
   if (!s) return <SinRespuesta ruta={RUTA} />;

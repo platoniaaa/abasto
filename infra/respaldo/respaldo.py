@@ -15,6 +15,10 @@ Los archivos del almacenamiento se leen con otra credencial, de solo lectura (`A
 desechable del servidor de `RESTAURACION_ADMIN_URL` (en local, `BD_ADMIN_URL`), compara filas y revisión con el manifiesto, mide
 cuánto demoró y borra la base. Nunca restaura sobre la base de producción.
 
+El respaldo lleva los dueños y los permisos (revisión del 16-12-2026): sin ellos, la base restaurada quedaba sin que la API
+pudiera leer nada y con las funciones de puerta a nombre de quien restauró. Por eso el servidor de destino necesita antes los
+roles de `infra/sql/roles.sql`, y el simulacro falla si los permisos no volvieron.
+
 Ninguna salida lleva URLs, claves ni datos: solo nombres de archivo, tamaños, conteos y tiempos.
 """
 
@@ -269,7 +273,7 @@ def respaldar(entorno: Mapping[str, str] = os.environ, ahora: datetime | None = 
         esquemas = [a for e in ESQUEMAS for a in ("-n", e)]
         manifiesto = _manifiesto_de(url)
         correr(
-            [binario("pg_dump", entorno), *esquemas, "-Fc", "--no-owner", "--no-privileges", "-f", str(volcado)],
+            [binario("pg_dump", entorno), *esquemas, "-Fc", "-f", str(volcado)],
             entorno_pg(url),
             "pg_dump",
         )
@@ -328,11 +332,13 @@ def probar_restauracion(entorno: Mapping[str, str] = os.environ, archivo: str | 
         if hashlib.sha256(cifrado.read_bytes()).hexdigest() != manifiesto.get("sha256"):
             raise ErrorRespaldo("el SHA-256 del respaldo no coincide con su manifiesto")
         with psycopg.connect(url_admin, autocommit=True) as admin:
+            _exigir_roles(admin)
             admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(base)))
         try:
             url_base = make_conninfo(url_admin, dbname=base)
             _restaurar(binario("pg_restore", entorno), entorno_pg(url_base), base, cifrado, privada)
             restaurado = _manifiesto_de(url_base)
+            sin_permisos = _permisos_que_faltan(url_base)
         finally:
             with psycopg.connect(url_admin, autocommit=True) as admin:
                 admin.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(base)))
@@ -345,13 +351,50 @@ def probar_restauracion(entorno: Mapping[str, str] = os.environ, archivo: str | 
     }
     if restaurado["revision"] != manifiesto.get("revision"):
         diferencias["alembic_version"] = (0, 1)
+    if sin_permisos:
+        diferencias["permisos"] = (0, sin_permisos)
     revision = cast(str | None, restaurado["revision"])
     return Restauracion(archivo, round(time.monotonic() - inicio, 1), len(obtenidas), revision, diferencias)
 
 
+ROLES_DEL_RESPALDO: Final = (
+    "abasto_owner", "abasto_puerta", "abasto_api", "abasto_worker", "abasto_auth", "abasto_migraciones", "abasto_respaldo",
+)  # fmt: skip
+
+
+def _exigir_roles(admin: psycopg.Connection) -> None:
+    existen = {f[0] for f in admin.execute("SELECT rolname FROM pg_roles WHERE rolname = ANY(%s)", (list(ROLES_DEL_RESPALDO),))}
+    if faltan := [r for r in ROLES_DEL_RESPALDO if r not in existen]:
+        raise ErrorRespaldo(f"faltan los roles {', '.join(faltan)}: corre antes infra/sql/roles.sql en ese servidor")
+
+
+def _permisos_que_faltan(url_base: str) -> int:
+    """Cuántos permisos o dueños no volvieron: los esquemas y la tabla que usa cada servicio, y los objetos que quedaron a nombre
+    de quien restauró (las funciones de puerta correrían con sus permisos)."""
+    with psycopg.connect(url_base) as con:
+        fila = con.execute(
+            """
+            SELECT (SELECT count(*) FROM (VALUES ('abasto_api', 'abasto'), ('abasto_api', 'app'),
+                                                 ('abasto_worker', 'abasto'),
+                                                 ('abasto_worker', 'procrastinate'), ('abasto_auth', 'better_auth')
+                    ) v (rol, esquema)
+                     WHERE NOT has_schema_privilege(v.rol, v.esquema, 'USAGE'))
+                 + (SELECT count(*) FROM (VALUES ('abasto_api', 'abasto.empresa'), ('abasto_worker', 'abasto.empresa'),
+                                                 ('abasto_auth', 'better_auth.session')) v (rol, tabla)
+                     WHERE NOT has_table_privilege(v.rol, v.tabla, 'SELECT'))
+                 + (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                     WHERE n.nspname = ANY(%(e)s) AND c.relkind IN ('r', 'p') AND pg_get_userbyid(c.relowner) = current_user)
+                 + (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                     WHERE n.nspname = ANY(%(e)s) AND p.prosecdef AND pg_get_userbyid(p.proowner) = current_user)
+            """,
+            {"e": list(ESQUEMAS)},
+        ).fetchone()
+    return int(fila[0]) if fila else 1
+
+
 def _restaurar(pg_restore: str, pg_env: Mapping[str, str], base: str, cifrado: Path, privada: str) -> None:
     proceso = subprocess.Popen(  # noqa: S603
-        [pg_restore, "--no-owner", "--no-privileges", "--exit-on-error", "-d", base],
+        [pg_restore, "--exit-on-error", "-d", base],
         stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -557,6 +600,30 @@ def _motivo(error: BaseException) -> str:
     return str(error) if isinstance(error, ErrorRespaldo) else type(error).__name__
 
 
+def cifrar_volcado(entrada: Path, salida: Path, clave_publica: str) -> None:
+    """Cifra un volcado con la clave pública y borra la copia sin cifrar, también si el cifrado falla."""
+    try:
+        with entrada.open("rb") as origen, salida.open("wb") as destino:
+            cifrar(origen, destino, clave_publica)
+    except BaseException:
+        salida.unlink(missing_ok=True)
+        raise
+    finally:
+        entrada.unlink(missing_ok=True)
+
+
+def descifrar_volcado(entrada: Path, salida: Path, clave_privada: str) -> None:
+    """Descifra un volcado guardado en GitHub. Si falla a medias no deja el archivo; el cifrado queda donde estaba."""
+    if salida.exists():
+        raise ErrorRespaldo("el archivo de salida ya existe")
+    try:
+        with entrada.open("rb") as origen, salida.open("wb") as destino:
+            descifrar(origen, destino, clave_privada)
+    except BaseException:
+        salida.unlink(missing_ok=True)
+        raise
+
+
 def principal(argumentos: list[str] | None = None) -> int:
     lector = argparse.ArgumentParser(description="Respaldo externo de Abasto y simulacro de restauración.")
     ordenes = lector.add_subparsers(dest="orden", required=True)
@@ -564,6 +631,12 @@ def principal(argumentos: list[str] | None = None) -> int:
     ordenes.add_parser("respaldar")
     prueba = ordenes.add_parser("probar-restauracion")
     prueba.add_argument("--archivo")
+    volcado = ordenes.add_parser("cifrar-volcado")  # el volcado previo a migrar, antes de guardarlo en GitHub
+    volcado.add_argument("--entrada", type=Path, required=True)
+    volcado.add_argument("--salida", type=Path, required=True)
+    legible = ordenes.add_parser("descifrar-volcado")  # en el computador del fundador, para volver atrás una migración
+    legible.add_argument("--entrada", type=Path, required=True)
+    legible.add_argument("--salida", type=Path, required=True)
     opciones = lector.parse_args(argumentos)
     try:
         if opciones.orden == "generar-claves":
@@ -574,6 +647,12 @@ def principal(argumentos: list[str] | None = None) -> int:
         elif opciones.orden == "respaldar":
             for linea in respaldar_y_registrar():
                 print(linea)  # noqa: T201
+        elif opciones.orden == "cifrar-volcado":
+            cifrar_volcado(opciones.entrada, opciones.salida, exigir(os.environ, "RESPALDO_CLAVE_PUBLICA"))
+            print("Volcado cifrado; la copia sin cifrar se borró.")  # noqa: T201
+        elif opciones.orden == "descifrar-volcado":
+            descifrar_volcado(opciones.entrada, opciones.salida, exigir(os.environ, "RESPALDO_CLAVE_PRIVADA"))
+            print("Volcado descifrado: trae datos de clientes, bórralo apenas termines.")  # noqa: T201
         else:
             r = probar_restauracion(archivo=opciones.archivo)
             estado = "APROBADO" if r.aprobada else f"FALLÓ (tablas distintas: {sorted(r.diferencias)})"

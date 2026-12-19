@@ -1,0 +1,10 @@
+{
+  "tasa_reuniones_por_dia": {
+    "valor": 6,
+    "motivo": "Agendar, reprogramar o cancelar la reunión de puesta en marcha, por empresa y día; antes contaba en tasa_invitaciones_por_dia (tercera vuelta de seguridad, #17)"
+  },
+  "tasa_consulta_invitacion_por_minuto": {
+    "valor": 20,
+    "motivo": "Consultas públicas de la página de una invitación por IP y minuto; antes compartía tasa_enlace_proveedor_por_minuto (tercera vuelta de seguridad, N12)"
+  }
+}

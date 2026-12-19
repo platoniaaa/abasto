@@ -127,9 +127,10 @@ def test_csv_latin1_punto_y_coma_y_ventas_por_mes() -> None:
     assert a.granularidad == "mes"
     assert a.lectura.errores == []
     assert a.limpieza.meses_repartidos == 5
-    agosto = [f for _, f in a.lectura.filas if f["codigo_producto"] == "000123" and f["fecha"].month == 8]
+    (mes,) = [f for _, f in a.lectura.filas if f["codigo_producto"] == "000123" and f["fecha"].month == 8]
+    agosto = list(lector.dias_de_venta(mes))  # los días se arman al guardar, no al leer (cuarta vuelta)
     assert len(agosto) == 31
-    assert sum(f["cantidad"] for f in agosto) == pytest.approx(Decimal(1240), abs=Decimal("0.0001"))
+    assert sum(cantidad for _, cantidad in agosto) == pytest.approx(Decimal(1240), abs=Decimal("0.0001"))
     assert a.limpieza.filas_totales == [8]
 
 

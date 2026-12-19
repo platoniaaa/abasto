@@ -56,6 +56,8 @@ class PlanAsignado(BloqueEmpresa, BloqueAutoriaEditable, Base):
         ),
         CheckConstraint("hasta > desde", name="hasta_posterior"),
         CheckConstraint("vence_en > desde", name="vence_posterior"),
+        CheckConstraint("termina_en > desde", name="termino_posterior"),
+        CheckConstraint("(termina_en IS NULL) = (termino_pedido_en IS NULL)", name="termino_coherente"),
         CheckConstraint("app.limites_validos(limites_propios)", name="limites_validos"),
         CheckConstraint(en_lista("forma_cobro", FormaCobro), name="forma_cobro_valida"),
         CheckConstraint("forma_cobro IS DISTINCT FROM 'en_linea'", name="sin_cobro_en_linea"),
@@ -69,6 +71,10 @@ class PlanAsignado(BloqueEmpresa, BloqueAutoriaEditable, Base):
     hasta: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     # El término de la prueba (decisión del fundador, 17-11-2026); solo lo tiene el plan `prueba`.
     vence_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    # El cliente canceló (`termino_pedido_en`) y el plan sigue hasta el fin de lo pagado: desde `termina_en` la empresa está en
+    # Gratis (spec 2026-12-16). Lo responde C6 en `planes.py`; ningún trabajo cierra la fila.
+    termina_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    termino_pedido_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     limites_propios: Mapped[Any] = mapped_column(JSONB, server_default=text("'{}'"))
     precio_acordado_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
     forma_cobro: Mapped[str | None] = mapped_column(Text)

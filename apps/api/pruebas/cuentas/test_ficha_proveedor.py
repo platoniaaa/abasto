@@ -274,6 +274,33 @@ def test_planilla_con_columna_contacto_y_monto_minimo_cero(cuentas: Any) -> None
 
 
 @pytest.mark.bd
+def test_planilla_sin_minimo_ni_multiplo_no_pisa_lo_guardado(cuentas: Any) -> None:
+    """Sin la columna «Mínimo de compra» o «Múltiplo», o con la celda vacía, el proveedor que ya estaba queda con los suyos: 0 y 1
+    son solo para el proveedor nuevo. Un valor escrito, aunque sea 0, sí se guarda."""
+    persona = cuentas.persona("fichaminimo@abasto.test")
+    empresa = cuentas.empresa(persona, "Ficha Minimo")
+    cab = cuentas.cabeceras(persona, empresa)
+    encabezados = ["Código proveedor", "Nombre", "Plazo", "Mínimo de compra", "Múltiplo"]
+    assert _subir(cuentas, cab, "proveedores", _xlsx(encabezados, [["PV1", "Proveedor Uno", 9, 10, 12]]))["aceptada"]
+    consulta = "SELECT codigo, moq_defecto, multiplo_defecto FROM abasto.proveedor WHERE empresa_id = %(e)s ORDER BY codigo"
+    assert cuentas.filas(consulta, e=empresa) == [("PV1", 10, 12)]
+    # Una planilla solo para poner los correos: PV1 sigue pidiendo en cajas de 12 y PV2, que es nuevo, parte en 0 y 1.
+    correos = _xlsx(
+        ["Código proveedor", "Nombre", "Plazo", "Correo de pedidos"],
+        [["PV1", "Proveedor Uno", 9, "pedidos@proveedor-uno.test"], ["PV2", "Proveedor Dos", 5, "pedidos@proveedor-dos.test"]],
+    )
+    assert _subir(cuentas, cab, "proveedores", correos)["aceptada"]
+    assert cuentas.filas(consulta, e=empresa) == [("PV1", 10, 12), ("PV2", 0, 1)]
+    # Con las columnas y la celda vacía tampoco se pisa; lo escrito se guarda, también un 0.
+    vacias = _xlsx(encabezados, [["PV1", "Proveedor Uno", 9, None, None], ["PV2", "Proveedor Dos", 5, 4, 6]])
+    assert _subir(cuentas, cab, "proveedores", vacias)["aceptada"]
+    assert cuentas.filas(consulta, e=empresa) == [("PV1", 10, 12), ("PV2", 4, 6)]
+    cero = _xlsx(encabezados, [["PV1", "Proveedor Uno", 9, 0, None]])
+    assert _subir(cuentas, cab, "proveedores", cero)["aceptada"]
+    assert cuentas.filas(consulta, e=empresa) == [("PV1", 0, 12), ("PV2", 4, 6)]
+
+
+@pytest.mark.bd
 def test_abastin_propone_datos_del_proveedor_sin_escribir(cuentas: Any) -> None:
     empresa, cab = _empresa(cuentas, "Ficha Abastin", "fichaabastin@abasto.test")
     proveedor = _id(cuentas, empresa)

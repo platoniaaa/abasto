@@ -9,6 +9,7 @@ import {
 } from "./errores";
 import { ipDelProxy } from "./ip_proxy";
 import { proveedoresActivos } from "./proveedores";
+import { cookieDeRegistro, hashDeContrasena } from "./prueba_registro";
 import { cuerpoSocialPermitido, rutaPermitida } from "./rutas";
 import { type AuthAbasto, type DependenciasAuth, obtenerAuth } from "./servidor";
 import { puedeEnviarCorreoCuenta } from "./tasa";
@@ -21,8 +22,8 @@ const CABECERA_IP = "x-forwarded-for";
 const IP_DESCONOCIDA = "sin-ip";
 const CODIGO_USUARIO_EXISTENTE = "USER_ALREADY_EXISTS";
 
-function respuestaDeRegistro(): Response {
-  return Response.json(RESPUESTA_REGISTRO, { status: 200, headers: { "Cache-Control": "no-store" } });
+function respuestaDeRegistro(cookie: string): Response {
+  return Response.json(RESPUESTA_REGISTRO, { status: 200, headers: { "Cache-Control": "no-store", "Set-Cookie": cookie } });
 }
 
 const FORMA_DE_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -54,9 +55,23 @@ function conIp(peticion: Request, cuerpo: string | undefined): Request {
 
 const MENSAJE_TERMINOS = "Para crear tu cuenta tienes que aceptar los Términos y la Política de privacidad.";
 
+const LARGO_NOMBRE = { min: 2, max: 80 } as const; // el mismo de `NombrePersona` en la API
+const MENSAJE_LARGO_NOMBRE = `Escribe tu nombre: entre ${LARGO_NOMBRE.min} y ${LARGO_NOMBRE.max} letras.`;
+const MENSAJE_FORMA_NOMBRE = "Escribe solo tu nombre, sin enlaces, correos ni saltos de línea.";
+
+/** El nombre va en correos que salen a una dirección sin comprobar: sin tope ni enlaces, cualquiera mandaría su texto desde Abasto. */
+export function problemaDeNombre(nombre: string): string | null {
+  const limpio = nombre.trim();
+  if (limpio.length < LARGO_NOMBRE.min || limpio.length > LARGO_NOMBRE.max) return MENSAJE_LARGO_NOMBRE;
+  // Un enlace, un correo o algo con forma de dominio («sitio.cl»); «J. Pérez» y «María P.» valen.
+  return /[\p{Cc}\p{Cf}@/\\<>]|www\.|[\p{L}\p{N}]\.[\p{L}]{2,}/iu.test(limpio) ? MENSAJE_FORMA_NOMBRE : null;
+}
+
 /** La contraseña (06 RF-SEG-013.CA1) y la aceptación de los términos (01 RF-PLAT-001.CA5) del registro. */
 function validarRegistro(datos: Record<string, unknown>, correo: string | null): CampoInvalido[] {
   const campos: CampoInvalido[] = [];
+  const nombre = typeof datos.name === "string" && datos.name.trim() !== "" ? problemaDeNombre(datos.name) : null;
+  if (nombre !== null) campos.push({ campo: "name", codigo: "FUERA_DE_RANGO", mensaje: nombre });
   const clave = datos.password;
   const problema = typeof clave === "string" ? problemaDeContrasena(clave, correo ?? "") : mensajeContrasena();
   if (problema !== null) {
@@ -72,6 +87,18 @@ export function crearManejador(
   dependencias: DependenciasAuth,
 ): (peticion: Request) => Promise<Response> {
   const proveedores = proveedoresActivos(config);
+
+  /**
+   * La cookie de quien repite el registro: prueba la contraseña solo si la cuenta sigue sin confirmar y es la misma que ya tiene.
+   * Siempre compara o hashea, para que la demora no diga en qué estado está la cuenta.
+   */
+  async function cookieDeRepetido(fila: { id: string; emailVerified: boolean }, clave: string): Promise<string> {
+    const { password } = await auth.$context;
+    const hash = fila.emailVerified ? null : await hashDeContrasena(dependencias.pool, fila.id);
+    if (hash === null) await password.hash(clave);
+    const misma = hash !== null && (await password.verify({ hash, password: clave }));
+    return cookieDeRegistro(dependencias.pool, config, misma ? fila.id : null);
+  }
 
   async function registrar(peticion: Request, solicitudId: string): Promise<Response> {
     const texto = await peticion.text();
@@ -92,7 +119,10 @@ export function crearManejador(
     delete paraBetterAuth.acepta_terminos;
     const textoParaBetterAuth = valido === null && Object.keys(datos).length === 0 ? texto : JSON.stringify(paraBetterAuth);
     if (correo !== null) {
-      const existe = await dependencias.pool.query('SELECT 1 FROM "user" WHERE email = $1', [correo]);
+      const existe = await dependencias.pool.query<{ id: string; emailVerified: boolean }>(
+        'SELECT id, "emailVerified" FROM "user" WHERE email = $1',
+        [correo],
+      );
       if (existe.rows.length > 0) {
         // No se llama a Better Auth para crear nada, pero la regla de tasa por IP de la ruta se cuenta igual (con un cuerpo vacío que
         // Better Auth rechaza sin tocar la base): si no, el 429 distinguiría a los correos nuevos de los existentes.
@@ -105,12 +135,17 @@ export function crearManejador(
             datos: { enlace_entrar: `${config.urlWeb}/entrar`, enlace_recuperar: `${config.urlWeb}/recuperar-contrasena` },
           });
         }
-        return respuestaDeRegistro();
+        return respuestaDeRegistro(await cookieDeRepetido(existe.rows[0], paraBetterAuth.password as string));
       }
     }
     const respuesta = await auth.handler(conIp(peticion, textoParaBetterAuth));
-    if (respuesta.ok) return respuestaDeRegistro();
-    if ((await codigoDeBetterAuth(respuesta))?.startsWith(CODIGO_USUARIO_EXISTENTE)) return respuestaDeRegistro();
+    if (respuesta.ok) {
+      const { rows } = await dependencias.pool.query<{ id: string }>('SELECT id FROM "user" WHERE email = $1', [correo]);
+      return respuestaDeRegistro(await cookieDeRegistro(dependencias.pool, config, rows[0]?.id ?? null));
+    }
+    if ((await codigoDeBetterAuth(respuesta))?.startsWith(CODIGO_USUARIO_EXISTENTE)) {
+      return respuestaDeRegistro(await cookieDeRegistro(dependencias.pool, config, null));
+    }
     return traducirRespuestaAuth(respuesta, solicitudId);
   }
 

@@ -24,6 +24,18 @@ export function debeActivarSegundaClave(
   return persona.esSuperAdmin || persona.esAdministrador === true;
 }
 
+/** Ruta donde una sesión ya abierta escribe el código de su segunda clave (la misma del segundo paso del ingreso). */
+export const RUTA_CODIGO_DE_SESION = "/entrar/segunda-clave";
+
+/**
+ * Si esta sesión todavía debe el código: la persona activó la segunda clave y la sesión no lo verificó. Pasa al entrar con Google o
+ * Microsoft, porque el plugin de Better Auth solo pide el código en el ingreso con correo (revisión 12-12-2026 #12). Sin el dato
+ * (`undefined`, una sesión armada a mano en una prueba) no se exige.
+ */
+export function debeCodigoDeSesion(persona: { segundaClave: boolean; segundoFactorVerificado?: boolean }): boolean {
+  return persona.segundaClave && persona.segundoFactorVerificado === false;
+}
+
 /** El código de 6 dígitos sin espacios; un código de respaldo (letras, números y guiones); o `null` si no parece ninguno. */
 export function limpiarCodigo(texto: string): { tipo: "totp" | "respaldo"; codigo: string } | null {
   const limpio = texto.replace(/\s+/g, "");

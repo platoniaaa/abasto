@@ -24,8 +24,10 @@ async function verificar(datos: FormData) {
   if (!r.ok) redirect(`/entrar/segunda-clave?error=${r.status === ESTADO_DEMASIADAS ? "muchos" : "codigo"}`);
   const galletas = await cookies();
   copiarCookies(r, galletas);
+  // Revisión #12: quien entró con Google ya tiene sesión; Better Auth la marca y no manda cookie nueva, así que sigue con la suya.
+  const cookie = cookieDe(r) || (cabeceras.get("cookie") ?? "");
   cabeceras.delete("cookie");
-  redirect(await destinoTrasEntrar(cookieDe(r), cabeceras, galletas));
+  redirect(await destinoTrasEntrar(cookie, cabeceras, galletas));
 }
 
 const ERRORES: Record<string, string> = {

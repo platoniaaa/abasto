@@ -455,3 +455,14 @@ def test_tasa_de_invitaciones_por_dia(cuentas) -> None:
     r = invitar(cuentas, ana, a, correo="carla@abasto.test")
     assert (r.status_code, r.json()["error"]["codigo"], "Retry-After" in r.headers) == (429, "DEMASIADAS_SOLICITUDES", True)
     assert cuentas.valor("SELECT count(*) FROM abasto.invitacion WHERE correo = 'carla@abasto.test'") == 0
+
+
+@pytest.mark.bd
+def test_reenviar_una_invitacion_de_administrador_pide_reautenticacion(cuentas) -> None:
+    """Revisión 12-12-2026 #38: reenviar abre otra vez la puerta al rol más alto, así que pide lo mismo que crearla."""
+    ana, a = admin_y_empresa(cuentas)
+    i = invitar(cuentas, ana, a, correo="otra.admin@abasto.test", rol="administrador").json()
+    r = reenviar(cuentas, ana, a, i["id"], reautenticado_hace=None)
+    assert r.status_code == 403, r.text
+    assert r.json()["error"]["codigo"] == "REAUTENTICACION_REQUERIDA"
+    assert reenviar(cuentas, ana, a, i["id"]).status_code == 200  # recién reautenticada, pasa

@@ -101,6 +101,7 @@ ACCIONES_DE_04 = frozenset(
         "cobro.pagado",
         "cobro.anulado",
         "plan.cancelado",
+        "plan.cancelacion_deshecha",
         "envio_correo.rebotado",
         # Rebotes en la cola y en el correo de la OC (docs/superpowers/specs/2026-11-27-rebotes.md).
         "orden_compra.correo_rebotado",

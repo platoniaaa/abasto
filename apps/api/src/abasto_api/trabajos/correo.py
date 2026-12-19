@@ -282,8 +282,14 @@ async def _frenar_si_pausado(
     return ResultadoTrabajoCorreo.OMITIDO_CORREO_OC_PAUSADO
 
 
-def _clave_de_idempotencia(argumentos: ArgumentosCorreo) -> str:
-    return f"{argumentos.tipo}:{argumentos.referencia_id}:{argumentos.revision}"
+def _clave_de_idempotencia(argumentos: ArgumentosCorreo, token_hash: str | None = None, destinatario: str | None = None) -> str:
+    """La clave que Resend guarda 24 horas. Una invitación lleva además el comienzo del hash de su token: cada envío o reenvío
+    tiene otro enlace, y con la misma clave y otro cuerpo Resend responde 409 y el enlace nuevo nunca llega (revisión
+    12-12-2026 #13)."""
+    base = f"{argumentos.tipo}:{argumentos.referencia_id}:{argumentos.revision}"
+    if destinatario is not None:  # una OC reenviada a otra dirección es otro correo: con la misma clave no saldría
+        base = f"{base}:{hashlib.sha256(destinatario.encode()).hexdigest()[:16]}"
+    return base if token_hash is None else f"{base}:{token_hash[:16]}"
 
 
 async def _preparar_invitacion(
@@ -335,7 +341,7 @@ async def _preparar_invitacion(
         entidad="invitacion",
         entidad_id=argumentos.referencia_id,
         empresa_id=argumentos.empresa_id,
-        clave_idempotencia=_clave_de_idempotencia(argumentos),
+        clave_idempotencia=_clave_de_idempotencia(argumentos, token_hash),
     )
     return _Preparado(envio_id, mensaje, token_hash)
 
@@ -460,12 +466,18 @@ async def _preparar_oc(
         entidad="orden_compra",
         entidad_id=argumentos.referencia_id,
         empresa_id=argumentos.empresa_id,
-        clave_idempotencia=_clave_de_idempotencia(argumentos),
+        clave_idempotencia=_clave_de_idempotencia(argumentos, destinatario=destinatario),
         adjuntos=adjuntos,
         responder_a=str(responder) if responder else None,
         empresa_nombre=datos.get("empresa"),
     )
     return _Preparado(envio_id, mensaje)
+
+
+_FALLO_OC_PROVEEDOR = text(
+    "UPDATE abasto.orden_compra SET correo_estado = 'fallido' "
+    "WHERE id = :id AND estado = 'aprobada' AND correo_estado = 'pendiente' AND correo_para = :para"
+)
 
 
 async def _fila_de_anulacion(sesion: AsyncSession, orden_id: UUID, actor: UUID | None) -> Any:
@@ -489,8 +501,11 @@ async def _fila_de_anulacion(sesion: AsyncSession, orden_id: UUID, actor: UUID |
     ).first()
 
 
-async def _marcar_oc(sesion: AsyncSession, tipo: str, orden_id: UUID, resultado: ResultadoEnvio) -> None:
-    """El correo de la OC salió: la OC pasa a `enviada` por correo (04 RF-COM-011.CA3). Suprimido en pruebas, no salió nada."""
+async def _marcar_oc(sesion: AsyncSession, tipo: str, orden_id: UUID, resultado: ResultadoEnvio, destinatario: str) -> None:
+    """El correo de la OC salió: la OC pasa a `enviada` por correo (04 RF-COM-011.CA3). Suprimido en pruebas, no salió nada.
+
+    Si mientras salía alguien corrigió el correo del proveedor y reenvió la OC (`correo_para` es otro), no se marca: sigue
+    pendiente y el trabajo del reenvío la manda a la dirección nueva. Si el proveedor quedó sin correo, vale el que salió."""
     from abasto_api.auditoria.acciones import Accion as AccionAuditada  # noqa: PLC0415
     from abasto_api.auditoria.registro import registrar_auditoria  # noqa: PLC0415
     from abasto_api.compras.ordenes import fijar_fechas_esperadas  # noqa: PLC0415
@@ -514,8 +529,8 @@ async def _marcar_oc(sesion: AsyncSession, tipo: str, orden_id: UUID, resultado:
         return
     if resultado.estado != "enviado":
         await sesion.execute(
-            text("UPDATE abasto.orden_compra SET correo_estado = 'fallido' WHERE id = :id AND estado = 'aprobada'"),
-            {"id": orden_id},
+            _FALLO_OC_PROVEEDOR,
+            {"id": orden_id, "para": destinatario},
         )
         return
     dia = hoy()
@@ -523,10 +538,10 @@ async def _marcar_oc(sesion: AsyncSession, tipo: str, orden_id: UUID, resultado:
         await sesion.execute(
             text(
                 "UPDATE abasto.orden_compra SET estado = 'enviada', correo_estado = 'enviado', medio_envio = 'correo', "
-                "fecha_envio = :hoy, enviada_en = now(), enviada_por = aprobada_por WHERE id = :id AND estado = 'aprobada' "
-                "RETURNING id"
+                "fecha_envio = :hoy, enviada_en = now(), enviada_por = aprobada_por, correo_para = :para "
+                "WHERE id = :id AND estado = 'aprobada' AND (correo_para IS NULL OR correo_para = :para) RETURNING id"
             ),
-            {"id": orden_id, "hoy": dia},
+            {"id": orden_id, "hoy": dia, "para": destinatario},
         )
     ).first()
     if cambiada is None:
@@ -637,7 +652,12 @@ async def _preparar(
 
 
 async def marcar_fila_de_dominio(
-    sesion: AsyncSession, tipo: str, referencia_id: UUID, resultado: ResultadoEnvio, token_hash: str | None = None
+    sesion: AsyncSession,
+    tipo: str,
+    referencia_id: UUID,
+    resultado: ResultadoEnvio,
+    destinatario: str,
+    token_hash: str | None = None,
 ) -> None:
     """Marca la fila de dominio en la misma transacción que `envio_correo` (07 RF-BD-031.CA2).
 
@@ -650,7 +670,7 @@ async def marcar_fila_de_dominio(
     """
     parametros: dict[str, object] = {"id": referencia_id}
     if tipo in _TIPOS_DE_OC:
-        await _marcar_oc(sesion, tipo, referencia_id, resultado)
+        await _marcar_oc(sesion, tipo, referencia_id, resultado, destinatario)
         return
     if tipo == "invitacion":
         vigente = "estado = 'pendiente'"
@@ -678,7 +698,9 @@ async def _cerrar_envio(
         ),
         {"id": preparado.envio_id, "estado": resultado.estado, "proveedor": resultado.proveedor_mensaje_id},
     )
-    await marcar_fila_de_dominio(sesion, argumentos.tipo, argumentos.referencia_id, resultado, preparado.token_hash)
+    await marcar_fila_de_dominio(
+        sesion, argumentos.tipo, argumentos.referencia_id, resultado, preparado.mensaje.destinatario, preparado.token_hash
+    )
 
 
 async def _registrar_falla(
@@ -723,8 +745,8 @@ async def _registrar_falla(
                 )
             if agotado and argumentos.tipo == "oc_proveedor":  # 04 RF-COM-011.CA5: la OC sigue aprobada
                 await sesion.execute(
-                    text("UPDATE abasto.orden_compra SET correo_estado = 'fallido' WHERE id = :id AND estado = 'aprobada'"),
-                    {"id": argumentos.referencia_id},
+                    _FALLO_OC_PROVEEDOR,
+                    {"id": argumentos.referencia_id, "para": preparado.mensaje.destinatario},
                 )
         elif agotado:
             await sesion.execute(

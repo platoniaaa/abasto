@@ -141,7 +141,7 @@ function TarjetaPropuesta({ p, permisos, premium = false }: { p: Propuesta; perm
       </div>
       <div className="acciones mt">
         {espera && permisos.aprobar && (
-          <form action={aprobar.bind(null, p.id)}>
+          <form action={aprobar.bind(null, p.id, p.revision)}>
             <button className="btn" type="submit">{textoBotonAprobar(permisos.enviaPedidos)}</button>
           </form>
         )}

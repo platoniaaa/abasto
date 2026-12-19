@@ -61,9 +61,15 @@ class ValorInvalido(ValueError):  # noqa: N818 -- el nombre dice lo que pasó
     """El mensaje es el que ve la persona."""
 
 
+LARGO_NORMALIZADO: Final = 4096
+"""Letras de un texto que se normalizan. NFKD crece con el cuadrado del largo en algunos caracteres (U+FDFA se descompone
+en 18): una celda de 200.000 tardaba 6,6 s sin soltar el GIL (cuarta vuelta, 12-12-2026). Ningún código, encabezado ni
+nombre que se compare es tan largo."""
+
+
 def normalizar(texto: object) -> str:
-    """Minúsculas, sin tildes, solo letras y números (02 §3.4.2)."""
-    sin_tildes = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode()
+    """Minúsculas, sin tildes, solo letras y números (02 §3.4.2), de las primeras `LARGO_NORMALIZADO` letras."""
+    sin_tildes = unicodedata.normalize("NFKD", str(texto)[:LARGO_NORMALIZADO]).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]", "", sin_tildes.lower())
 
 
@@ -504,7 +510,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             _cantidad_no_negativa,
             obligatorio=False,
             alias=("minimo", "moq", "pedido minimo", "cantidad minima"),
-            ayuda="En unidades, por producto.",
+            ayuda="En unidades, por producto. Si lo dejas vacío, queda el que tenía (0 al empezar).",
         ),
         Campo(
             "multiplo",
@@ -512,7 +518,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             _cantidad_positiva,
             obligatorio=False,
             alias=("multiplo compra", "caja", "unidades por caja", "empaque"),
-            ayuda="En unidades, por producto.",
+            ayuda="En unidades, por producto. Si lo dejas vacío, queda el que tenía (1 al empezar).",
         ),
         Campo(
             "correo",
@@ -853,17 +859,19 @@ def _fila_de_encabezado(filas: list[tuple[Any, ...]], tipo: TipoPlanilla) -> int
 
 def _abrir(contenido: bytes) -> list[tuple[Any, ...]]:
     # Import local: `lector` importa de este módulo.
-    from abasto_api.compras.lector import ArchivoInvalido, _revisar_zip, filas_acotadas
+    from abasto_api.compras.lector import ArchivoInvalido, Cuenta, _revisar_zip, filas_acotadas, revisar_hoja_xml
 
     try:
-        _revisar_zip(contenido)
+        peso_textos = _revisar_zip(contenido)
         libro = load_workbook(io.BytesIO(contenido), read_only=True, data_only=True)
     except ArchivoInvalido as error:
         raise ValorInvalido(str(error)) from None
     except InvalidFileException, zipfile.BadZipFile, KeyError, OSError, ValueError:
         raise ValorInvalido("El archivo no se pudo abrir. Súbelo como Excel (.xlsx).") from None
     try:
-        return filas_acotadas(libro.worksheets[0])
+        hoja = libro.worksheets[0]
+        revisar_hoja_xml(contenido, str(getattr(hoja, "_worksheet_path", "")))
+        return filas_acotadas(hoja, None, Cuenta(peso=peso_textos))
     except ArchivoInvalido as error:
         raise ValorInvalido(str(error)) from None
     finally:

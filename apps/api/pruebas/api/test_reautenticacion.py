@@ -41,7 +41,15 @@ def test_con_segunda_clave_activa_la_accion_sensible_pide_el_codigo(mundo_auth) 
         'UPDATE better_auth."user" SET "twoFactorEnabled" = true WHERE id = %s', (actor.usuario.auth_user_id,)
     )
     try:
-        con_contrasena = mundo_auth.token(actor, reauth_en=ahora() - timedelta(minutes=1))
+        sin_codigo = mundo_auth.token(actor, reauth_en=ahora() - timedelta(minutes=1))
+        r = mundo_auth.post("/api/v1/pruebas_auth/accion_sensible", token=sin_codigo)
+        # Revisión 12-12-2026 #12: con la segunda clave activa, una sesión sin el código no entra (ingreso con Google).
+        assert (r.status_code, r.json()["error"]["codigo"]) == (403, "SEGUNDO_FACTOR_REQUERIDO")
+        viejo = (ahora() - timedelta(minutes=30)).replace(microsecond=0)
+        mundo_auth._auth.execute(
+            "UPDATE better_auth.session SET segundo_factor_verificado_en = %s WHERE id = %s", (viejo, actor.sesion.sid)
+        )
+        con_contrasena = mundo_auth.token(actor, reauth_en=ahora() - timedelta(minutes=1), mfa=True, mfa_en=viejo)
         r = mundo_auth.post("/api/v1/pruebas_auth/accion_sensible", token=con_contrasena)
         assert (r.status_code, r.json()["error"]["codigo"], r.json()["error"]["detalle"]) == (
             403,

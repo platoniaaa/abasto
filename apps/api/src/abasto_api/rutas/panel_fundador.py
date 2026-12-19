@@ -36,10 +36,10 @@ from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.planes import FILA_PLAN_ASIGNADO
-from abasto_api.plataforma import correos, correos_reunion, panel, precios, resumen, tareas
+from abasto_api.plataforma import cobro, correos, correos_reunion, panel, precios, resumen, tareas
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.rutas.canales_webhook import RUTA_WHATSAPP
-from abasto_api.trabajos.correos_ciclo import avisar_evento, referencia_de
+from abasto_api.trabajos.correos_ciclo import avisar_evento, descuento_por_dias, referencia_de
 
 enrutador = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
@@ -81,6 +81,8 @@ class Activar(ModeloEntrada):
     limite_usuarios: Annotated[int, Field(ge=1)] | None = None
     limite_productos: Annotated[int, Field(ge=1)] | None = None
     motivo: Annotated[str, Field(max_length=300)] | None = None
+    descuento_dias_clp: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=0)] | None = None
+    """Por los días sin usar del plan que canceló; obligatorio (puede ser 0) si todavía corre (spec 2026-12-16)."""
 
 
 class ExtenderPrueba(ModeloEntrada):
@@ -309,16 +311,26 @@ async def activar(
             forma_cobro=cuerpo.forma_cobro,
             limites_propios=limites or None,
             motivo=(cuerpo.motivo or "").strip() or None,
+            descuento_dias_clp=cuerpo.descuento_dias_clp,
         )
         activada = (
             await sesion.execute(
                 text(
-                    "SELECT empresa_id, plan_codigo, transferencia_confirmar_antes_de IS NOT NULL AS por_cobrar "
+                    "SELECT empresa_id, plan_codigo, condiciones, transferencia_confirmar_antes_de IS NOT NULL "
+                    "AND transferencia_confirmada_en IS NULL AS por_cobrar "
                     "FROM abasto.solicitud_plan_pago WHERE id = :id"
                 ),
                 {"id": solicitud_id},
             )
         ).one()
+        debe = bool(
+            (
+                await sesion.execute(
+                    text("SELECT EXISTS (SELECT 1 FROM abasto.cobro WHERE empresa_id = :e AND estado = 'pendiente')"),
+                    {"e": activada.empresa_id},
+                )
+            ).scalar_one()
+        )
     avisados: bool | None = None  # sin transferencia por confirmar no hay un correo del ciclo
     if activada.por_cobrar:
         avisados = await avisar_evento(
@@ -328,8 +340,18 @@ async def activar(
             referencia_id=solicitud_id,
         )
     detalle = f"Terminamos la puesta en marcha: tu plan {_NOMBRE_PLAN[activada.plan_codigo]} quedó activo."
+    descuento = descuento_por_dias(activada.condiciones)
+    if descuento:
+        detalle += f" Descontamos {cobro.pesos(descuento)} + IVA del primer pago por los días que te quedaban del plan anterior."
+    saldo = int(((activada.condiciones or {}).get("cambio_de_plan") or {}).get("saldo_a_favor_clp") or 0)
+    if saldo:
+        detalle += f" Quedan {cobro.pesos(saldo)} + IVA a tu favor: te escribiremos para acordar cómo usarlos."
     if cuerpo.forma_cobro == "transferencia" and not activada.por_cobrar:
-        detalle += " No tienes ningún pago pendiente."  # con factura, lo que se cobra va fuera de Abasto
+        detalle += (
+            " No tienes que pagar nada por el plan nuevo. Sigue pendiente el cobro mensual que ves en Plan y soporte."
+            if debe
+            else " No tienes ningún pago pendiente."
+        )  # con factura, lo que se cobra va fuera de Abasto
     await correos.avisar_solicitud(
         solicitud,
         solicitud_id,
@@ -388,6 +410,7 @@ async def pedir_acceso(
 ) -> dict[str, UUID]:
     """01 RF-ADM-040: pide el acceso; lo autoriza un Administrador de la empresa."""
     identidad = _identidad(solicitud)
+    await panel.vencer_accesos_como_sistema(solicitud.app.state.motores.api, cuerpo.empresa_id, identidad.contexto.solicitud_id)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         nuevo = await panel.pedir_acceso(
             sesion,
@@ -593,6 +616,8 @@ class CorregirTransferencia(ModeloEntrada):
     puesta_en_marcha_uf: Annotated[Decimal, Field(ge=0, le=1000, decimal_places=4)] | None = None
     """Si no viene, queda la que se acordó al contratar."""
     motivo: Annotated[str, Field(min_length=3, max_length=300)]
+    descuento_dias_clp: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=0)] | None = None
+    """El descuento por los días del plan anterior; sin él se conserva el que había (al reabrir, 0)."""
 
 
 @enrutador.post(
@@ -616,7 +641,19 @@ async def corregir_transferencia(
             precio_acordado_clp=cuerpo.precio_acordado_clp,
             puesta_en_marcha_uf=cuerpo.puesta_en_marcha_uf,
             motivo=cuerpo.motivo.strip(),
+            usuario_id=_identidad(solicitud).usuario_id,
+            descuento_dias_clp=cuerpo.descuento_dias_clp,
         )
+    if hecha["cubierta"]:
+        await correos.avisar_solicitud(
+            solicitud,
+            solicitud_id,
+            al_fundador="Corregiste el monto y el descuento cubre el primer pago",
+            al_cliente="El primer pago de tu plan está cubierto",
+            detalle=f"Plan {_NOMBRE_PLAN[hecha['plan_codigo']]}. Los días que te quedaban del plan anterior cubren el primer "
+            "pago: no tienes que transferir nada por él.",
+        )
+        return {"transferencia_monto": hecha["monto"], "aviso_en_cola": True}
     en_cola = await avisar_evento(
         getattr(solicitud.app.state, "cola", None),
         "transferencia_corregida",

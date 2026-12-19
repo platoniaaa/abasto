@@ -6,6 +6,8 @@ export type RespuestaPregunta = "dale" | "ajustar" | "ahora_no";
 export type Pregunta = {
   pregunta_id: string;
   orden_id: string;
+  /** La revisión de la orden que se muestra: vuelve con la respuesta. */
+  revision: number;
   numero: number;
   proveedor: string;
   monto_clp: number;

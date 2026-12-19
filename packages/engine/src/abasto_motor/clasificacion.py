@@ -237,8 +237,12 @@ def temporada_vigente(
     """Paso 3 (RF-MOT-084): ventana de compra de la próxima temporada que termina en D o después, factor F y DD_temp."""
     primero, ultimo = temporada[0], temporada[-1]
     anio = fecha_datos.year
-    inicio_anio = anio if fecha_datos.month <= ultimo or primero > ultimo else anio + 1
-    fin_anio = inicio_anio + (1 if primero > ultimo else 0)
+    if primero > ultimo:  # cruza el año: entre enero y el último mes, la temporada en curso empezó el año anterior
+        inicio_anio = anio - 1 if fecha_datos.month <= ultimo else anio
+        fin_anio = inicio_anio + 1
+    else:
+        inicio_anio = anio if fecha_datos.month <= ultimo else anio + 1
+        fin_anio = inicio_anio
     if ultimo_dia(fin_anio, ultimo) < fecha_datos:
         inicio_anio, fin_anio = inicio_anio + 1, fin_anio + 1
     inicio = cal.siguiente_habil(date(inicio_anio, primero, 1))

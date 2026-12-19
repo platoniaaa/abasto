@@ -1,6 +1,9 @@
 import "server-only";
 
+import { headers } from "next/headers";
+
 import { obtenerAuth } from "./auth/servidor";
+import { cabecerasDeIp } from "./ip_cliente";
 import { PLAZO_AL_ENTRAR_MS, PLAZO_TOTAL_MS } from "./plazo";
 import { reportarError } from "./reportar";
 
@@ -28,13 +31,24 @@ export async function esperarInvitacion(token: string): Promise<Consulta> {
   }
 }
 
+/** La IP del visitante para la API (revisión 12-12-2026 #18): sin ella, `/consultar` contaba su límite por IP contra la de
+ * salida de Vercel, compartida por todos, y un goteo de 60 por minuto dejaba a cada invitado real en «No pudimos revisar tu
+ * invitación». Fuera de una solicitud (pruebas) no hay cabeceras que pasar. */
+async function cabecerasDelVisitante(): Promise<Record<string, string>> {
+  try {
+    return cabecerasDeIp(await headers());
+  } catch {
+    return {};
+  }
+}
+
 /** `/consultar` es pública: el token va en el cuerpo y es su único control (07 RF-API-008; T12-1). Distingue «no sirve» de una falla pasajera. */
 export async function consultarInvitacion(token: string, plazoMs = PLAZO_AL_ENTRAR_MS, reportar = true): Promise<Consulta> {
   if (!/^[A-Za-z0-9_-]+$/.test(token)) return { estado: "no_sirve", mensaje: "El enlace no es válido." };
   try {
     const r = await fetch(`${obtenerAuth().config.urlApi}/api/v1/invitaciones/consultar`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "application/json", ...(await cabecerasDelVisitante()) },
       body: JSON.stringify({ token }),
       cache: "no-store",
       signal: AbortSignal.timeout(plazoMs),

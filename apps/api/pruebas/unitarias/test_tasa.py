@@ -42,7 +42,7 @@ def test_limitador_en_memoria_con_retry_after() -> None:
 def test_claves_de_tasa_de_la_api() -> None:
     claves = claves_tasa_de_la_api(valores_configuracion_semilla())
     assert set(claves) == set(claves_tasa_de_06(RUTA_06)) - {"tasa_correo_cuenta_por_destinatario_hora"}
-    assert len(claves) == 23 and claves["tasa_api_lectura_por_minuto"] == 300 and claves["tasa_invitaciones_por_dia"] == 20
+    assert len(claves) == 25 and claves["tasa_api_lectura_por_minuto"] == 300 and claves["tasa_invitaciones_por_dia"] == 20
     conteo = {
         f: fila["Clave del conteo"]
         for fila in tabla_markdown(RUTA_06, "RF-SEG-017 · Límites de tasa")
@@ -80,3 +80,23 @@ def test_limite_en_cero_responde_429_y_no_500() -> None:
     with pytest.raises(ErrorAbasto) as error:
         limitador.consumir(limite, "u1")
     assert (error.value.codigo, error.value.reintentar_en_segundos) == (CodigoError.DEMASIADAS_SOLICITUDES, 60)
+
+
+def test_limitador_olvida_sujetos_vencidos_y_tiene_tope() -> None:
+    """Revisión 12-12-2026 (#15, #18): tokens o IP inventados no pueden hacer crecer la memoria sin fin."""
+    from abasto_api.autenticacion.tasa import BARRIDO_CADA_SEGUNDOS
+
+    reloj = RelojFalso(1000.0)
+    limitador = LimitadorTasa(reloj=reloj, max_sujetos=50)
+    limite = LimiteTasa(clave="tasa_enlace_proveedor_token_por_minuto", limite=5, ventana_segundos=60)
+    for n in range(500):
+        limitador.consumir(limite, f"token-{n}")
+        assert len(limitador) <= 50
+    reloj.avanzar(60 + BARRIDO_CADA_SEGUNDOS)
+    limitador.consumir(limite, "otro")
+    assert len(limitador) == 1  # las colas vencidas se barrieron
+    # El tope no rompe el conteo de un sujeto que sigue activo.
+    for _ in range(5):
+        limitador.consumir(limite, "u1")
+    with pytest.raises(ErrorAbasto):
+        limitador.consumir(limite, "u1")

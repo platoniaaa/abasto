@@ -535,6 +535,8 @@ export interface paths {
         /**
          * Aprobar
          * @description «Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel.
+         *
+         *     Con `If-Match`, 412 si la propuesta cambió desde que se vio: no se aprueba un monto que nadie miró.
          */
         post: operations["aprobar_api_v1_abastin_propuestas__orden_id__aprobar_post"];
         delete?: never;
@@ -790,7 +792,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Abiertas
+         * @description Las cargas que ocupan espacio sin confirmarse (subiendo, listas o rechazadas con su archivo), para descartarlas.
+         */
+        get: operations["abiertas_api_v1_cargas_previas_get"];
         put?: never;
         /**
          * Crear
@@ -2194,7 +2200,7 @@ export interface paths {
         put?: never;
         /**
          * Aprobar
-         * @description `borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007).
+         * @description `borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007). Con `If-Match`, 412 si la OC cambió desde que se vio.
          */
         post: operations["aprobar_api_v1_ordenes__orden_id__aprobar_post"];
         delete?: never;
@@ -2519,9 +2525,29 @@ export interface paths {
         put?: never;
         /**
          * Cancelar Plan
-         * @description El cliente cancela su plan de pago y vuelve a Gratis sin perder datos (spec §3).
+         * @description El cliente cancela: su plan sigue hasta el último día pagado y después es Gratis, sin perder datos (spec 2026-12-16).
          */
         post: operations["cancelar_plan_api_v1_plan_cancelar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan/seguir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Seguir Con El Plan
+         * @description El cliente se arrepiente de cancelar, antes del último día pagado (spec 2026-12-16).
+         */
+        post: operations["seguir_con_el_plan_api_v1_plan_seguir_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4714,6 +4740,8 @@ export interface components {
         };
         /** Activar */
         Activar: {
+            /** Descuento Dias Clp */
+            descuento_dias_clp?: number | string | null;
             /**
              * Forma Cobro
              * @enum {string}
@@ -4978,6 +5006,8 @@ export interface components {
             proveedor: string;
             /** Proveedor Tiene Correo */
             proveedor_tiene_correo: boolean;
+            /** Revision */
+            revision?: number | null;
         };
         /** AprobarEntrada */
         AprobarEntrada: {
@@ -5744,6 +5774,8 @@ export interface components {
         };
         /** CorregirTransferencia */
         CorregirTransferencia: {
+            /** Descuento Dias Clp */
+            descuento_dias_clp?: number | string | null;
             /** Motivo */
             motivo: string;
             /** Precio Acordado Clp */
@@ -7726,6 +7758,11 @@ export interface components {
              * @default []
              */
             pendientes_provisional: string[];
+            /**
+             * Ya En Otra Orden
+             * @default []
+             */
+            ya_en_otra_orden: number[];
         };
         /**
          * Pagina
@@ -8232,6 +8269,8 @@ export interface components {
              * @enum {string}
              */
             respuesta: "dale" | "ajustar" | "ahora_no";
+            /** Revision */
+            revision?: number | null;
             /** Texto */
             texto?: string | null;
         };
@@ -8288,6 +8327,8 @@ export interface components {
             proveedor: string;
             /** Puede Aprobar */
             puede_aprobar: boolean;
+            /** Revision */
+            revision: number;
             /** Texto */
             texto: string;
         };
@@ -10792,7 +10833,9 @@ export interface operations {
     aprobar_api_v1_abastin_propuestas__orden_id__aprobar_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path: {
                 orden_id: string;
             };
@@ -11202,6 +11245,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    abiertas_api_v1_cargas_previas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
         };
@@ -13486,7 +13551,9 @@ export interface operations {
     aprobar_api_v1_ordenes__orden_id__aprobar_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path: {
                 orden_id: string;
             };
@@ -14021,6 +14088,39 @@ export interface operations {
                 "application/json": components["schemas"]["abasto_api__rutas__cobro__Cancelar"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    seguir_con_el_plan_api_v1_plan_seguir_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
