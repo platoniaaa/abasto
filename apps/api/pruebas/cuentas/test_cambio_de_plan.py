@@ -12,6 +12,7 @@ from cuentas.test_cancelar_fin_de_periodo import _activar, _cancelar, _pasar_el_
 from cuentas.test_cobro_mensual import MES, OCHO, _cobros, _diario, _encender, _premium
 from cuentas.test_contratacion import _contratar, _rev
 
+from abasto_api.autenticacion.tasa import LimitadorTasa
 from abasto_api.correo.plantillas import ZONA_SANTIAGO
 from abasto_api.errores import ErrorAbasto
 from abasto_api.planes import PLANES_OFRECIDOS
@@ -180,6 +181,7 @@ def test_sube_a_corporativo_sin_esperar_y_se_descuentan_los_dias(cuentas: Any, m
     with monkeypatch.context() as m:
         m.setattr(de_la_empresa, "PLANES_OFRECIDOS", (*PLANES_OFRECIDOS, "una_sucursal"))
         assert _contratar(cuentas, cuentas.cabeceras(ana, a), "una_sucursal").status_code == 409  # y cortaría lo pagado
+    cuentas.cliente.app.state.limitador = LimitadorTasa()  # los tres rechazos ya gastaron el cupo del día; aquí no se mide
 
     nueva = _pedir(cuentas, ana, a, "corporativo")
     plan = _plan(cuentas, ana, a)
