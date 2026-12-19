@@ -709,6 +709,7 @@ El flujo que ve el usuario (registro, inicio de sesión, invitaciones, cuándo s
 | Pedidos de subida (`POST /api/v1/cargas/subidas`) y registros de carga (`POST /api/v1/cargas`), cada uno | 30 por hora | Empresa | `tasa_cargas_por_hora` |
 | Invitaciones creadas o reenviadas (revocar no devuelve cupo) | 20 por día | Empresa | `tasa_invitaciones_por_dia` |
 | Solicitudes de plan de pago | 3 por día | Empresa | `tasa_solicitudes_plan_por_dia` |
+| Seguir con un plan cancelado (`POST /plan/seguir`) | 3 por día, en un contador aparte | Empresa | `tasa_solicitudes_plan_por_dia` |
 | Recalcular a pedido | 6 por hora | Empresa | `tasa_recalculo_por_hora` |
 | Mensajes a Abastin | 20 por minuto y 300 por día | Usuario | `tasa_abastin_por_minuto`, `tasa_abastin_por_dia` |
 | Exportaciones y documentos | 30 por hora | Usuario | `tasa_exportaciones_por_hora` |

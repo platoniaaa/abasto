@@ -46,7 +46,8 @@ dejarlos con precio acordado 0. La bajada de la migración ya lo hace sola.
 
 `POST /api/v1/plan/seguir` (Administrador, `solicitud_plan.gestionar`, Idem), solo antes de `termina_en`: borra el término, la
 contratación vuelve a `activo` (transición nueva `cancelada → activo`) y audita `plan.cancelacion_deshecha`. Después de
-`termina_en`, 409: se contrata de nuevo.
+`termina_en`, 409: se contrata de nuevo. Hasta 3 por día por empresa (`tasa_solicitudes_plan_por_dia`, con su propio contador),
+porque cada vuelta manda correos. Cancelar no tiene ese límite.
 
 ## Cambiarse a otro plan
 
@@ -65,7 +66,7 @@ del primer pago (`plataforma/cambio_de_plan.py`).
 - **Bajar** (Corporativo → Premium): se puede pedir antes, pero se activa desde el día siguiente al último pagado, sin descuento.
   Mientras tanto rige el plan mayor, también con la solicitud en `integrando`.
 - El mismo plan no se contrata: está «Seguir con mi plan». Con una solicitud abierta no se puede deshacer la cancelación: primero se
-  retira. «1 sucursal» se activa al contratar, así que espera al término.
+  retira. «1 sucursal» no se ofrece: contratarla responde 422 (revisión 12-12-2026 #29).
 - El mes en que se contrata un plan nunca tiene cobro mensual: lo paga la primera transferencia.
 - Si cancela el plan nuevo sin haberlo pagado, **vuelve al anterior** hasta el día que ya tenía pagado, y no a Gratis; el
   descuento del plan nuevo queda en 0. Si ya pagó algún período del nuevo, no vuelve: esos días se los descontaron.

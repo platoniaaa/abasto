@@ -14,7 +14,8 @@ from cuentas.test_contratacion import _contratar, _rev
 
 from abasto_api.correo.plantillas import ZONA_SANTIAGO
 from abasto_api.errores import ErrorAbasto
-from abasto_api.plataforma import cambio_de_plan
+from abasto_api.planes import PLANES_OFRECIDOS
+from abasto_api.plataforma import cambio_de_plan, de_la_empresa
 from abasto_api.trabajos import correos_ciclo
 
 # ---------------------------------------------------------------- reglas puras
@@ -167,7 +168,7 @@ def _con_datos_de_transferencia(cuentas: Any) -> None:
 
 
 @pytest.mark.bd
-def test_sube_a_corporativo_sin_esperar_y_se_descuentan_los_dias(cuentas: Any) -> None:
+def test_sube_a_corporativo_sin_esperar_y_se_descuentan_los_dias(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     ana, a, _vieja = _cancelado(cuentas)
     fundador = _fundador(cuentas)
     _con_datos_de_transferencia(cuentas)
@@ -175,7 +176,10 @@ def test_sube_a_corporativo_sin_esperar_y_se_descuentan_los_dias(cuentas: Any) -
     hasta = plan["cancelado_hasta"]
     assert plan["puede_pedir_pago"] is True and [p["codigo"] for p in plan["planes_elegibles"]] == ["corporativo"]
     assert _contratar(cuentas, cuentas.cabeceras(ana, a), "pago").status_code == 409  # ese es el que ya tiene
-    assert _contratar(cuentas, cuentas.cabeceras(ana, a), "una_sucursal").status_code == 409  # cortaría lo pagado
+    assert _contratar(cuentas, cuentas.cabeceras(ana, a), "una_sucursal").status_code == 422  # ya no se ofrece (#29)
+    with monkeypatch.context() as m:
+        m.setattr(de_la_empresa, "PLANES_OFRECIDOS", (*PLANES_OFRECIDOS, "una_sucursal"))
+        assert _contratar(cuentas, cuentas.cabeceras(ana, a), "una_sucursal").status_code == 409  # y cortaría lo pagado
 
     nueva = _pedir(cuentas, ana, a, "corporativo")
     plan = _plan(cuentas, ana, a)

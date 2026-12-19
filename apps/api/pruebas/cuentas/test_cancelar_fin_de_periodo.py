@@ -22,7 +22,8 @@ from cuentas.test_cobro_mensual import (
 )
 
 from abasto_api.correo.plantillas import ZONA_SANTIAGO
-from abasto_api.plataforma import cobro
+from abasto_api.planes import PLANES_OFRECIDOS
+from abasto_api.plataforma import cobro, de_la_empresa
 
 FIN_DE_MES = (MES + timedelta(days=32)).replace(day=1) - timedelta(days=1)
 
@@ -198,8 +199,10 @@ def test_cancelar_sin_confirmar_la_transferencia_vuelve_a_gratis_al_instante(cue
 
 
 @pytest.mark.bd
-def test_al_contratar_de_nuevo_el_plan_cancelado_se_cierra_en_su_termino(cuentas: Any) -> None:
+def test_al_contratar_de_nuevo_el_plan_cancelado_se_cierra_en_su_termino(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """La historia no dice que tuvo Premium los días en que ya estaba en Gratis."""
+    # «1 sucursal» ya no se contrata (revisión 12-12-2026 #29); aquí se abre esa puerta para armar el caso sin reunión.
+    monkeypatch.setattr(de_la_empresa, "PLANES_OFRECIDOS", (*PLANES_OFRECIDOS, "una_sucursal"))
     ana, a = _premium(cuentas)
     _activar(cuentas, a, pagada_hace=5, hace=6)
     assert _cancelar(cuentas, ana, a).status_code == 200
