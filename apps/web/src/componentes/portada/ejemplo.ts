@@ -15,7 +15,7 @@ export const PEDIR = [
 export type ProductoPedido = { nombre: string; unidad: string; unidades: string; precio: number; sugerido: number };
 
 export const PEDIDO: readonly ProductoPedido[] = [
-  { nombre: "Látex exterior blanco", unidad: "galón", unidades: "galones", precio: 8900, sugerido: 52 },
+  { nombre: "Látex interior blanco", unidad: "galón", unidades: "galones", precio: 8900, sugerido: 52 },
   { nombre: "Esmalte al agua", unidad: "unidad", unidades: "unidades", precio: 5200, sugerido: 12 },
   { nombre: "Rodillo antigota", unidad: "unidad", unidades: "unidades", precio: 2650, sugerido: 32 },
   { nombre: "Diluyente sintético", unidad: "unidad", unidades: "unidades", precio: 1750, sugerido: 23 },

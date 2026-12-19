@@ -12,6 +12,7 @@ export function OrdenEjemplo() {
   const [elegido, setElegido] = useState(0);
   const [aprobada, setAprobada] = useState(false);
   const tarjeta = useRef<HTMLDivElement>(null);
+  const tocada = useRef(false);
   const barra = useRef<HTMLInputElement>(null);
   const producto = useRef<HTMLSelectElement>(null);
 
@@ -25,6 +26,11 @@ export function OrdenEjemplo() {
     barra.current?.style.setProperty("--avance", `${(100 * pide) / tope}%`);
   }, [pide, tope, aprobada]);
 
+  // Después de pintar: al aprobar, la tarjeta pierde el panel de ajuste y cambia de alto.
+  useEffect(() => {
+    if (tocada.current) tarjeta.current?.scrollIntoView({ block: "nearest" });
+  }, [aprobada]);
+
   function volver() {
     setCantidades(SUGERIDAS);
     setElegido(0);
@@ -32,8 +38,8 @@ export function OrdenEjemplo() {
 
   function aprobar() {
     if (aprobada) volver();
+    tocada.current = true;
     setAprobada(!aprobada);
-    tarjeta.current?.scrollIntoView({ block: "nearest" });
   }
 
   return (

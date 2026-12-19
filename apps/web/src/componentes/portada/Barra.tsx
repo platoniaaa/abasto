@@ -40,7 +40,7 @@ export function Barra() {
   return (
     <header ref={barra} className={`pt-barra${abierta ? " pt-barra--abierta" : ""}`}>
       <div className="pt-ancho pt-barra__fila">
-        <a className="pt-marca" href="#inicio" aria-label="Abasto, inicio">
+        <a className="pt-marca" href="#inicio" aria-label="Abasto, inicio" onClick={() => setAbierta(false)}>
           {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
           <img src="/marca/abasto-logo-horizontal-petroleo.png" alt="" width={720} height={152} />
         </a>

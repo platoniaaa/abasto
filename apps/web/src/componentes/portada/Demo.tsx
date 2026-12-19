@@ -74,10 +74,13 @@ export function Demo() {
                 setFalla(false);
                 setVista(true);
               }}
-              onError={fallar}
+              onError={(e) => {
+                // React también trae aquí el error de cada <source>: si falla el primero, el navegador sigue con el otro.
+                if (e.target === e.currentTarget) fallar();
+              }}
             >
               <source src="/portada/recorrido.webm" type="video/webm" />
-              <source src="/portada/recorrido.mp4" type="video/mp4" />
+              <source src="/portada/recorrido.mp4" type="video/mp4" onError={fallar} />
             </video>
             {!iniciada && (
               <button className="pt-tapa" type="button" aria-label="Ver demo de Abasto, 46 segundos" aria-controls="pt-video" onClick={reproducir}>

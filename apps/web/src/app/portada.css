@@ -1398,13 +1398,11 @@ html.pt-viendo {
 
   @keyframes pt-entrar {
     from {
-      opacity: 0;
-      transform: translateY(0.8rem);
+      opacity: 0; /* sin mover: en Firefox, el desplazamiento dejaba la página 4 px más ancha que el teléfono */
     }
 
     to {
       opacity: 1;
-      transform: none;
     }
   }
 }
@@ -2135,6 +2133,7 @@ html.pt-viendo {
   .pt .pt-plan__mas,
   .pt .pt-tapa,
   .pt .pt-menu,
+  .pt .pt-charla__preguntas,
   .pt .pt-ajuste,
   .pt .pt-orden__aprobar {
     display: none;

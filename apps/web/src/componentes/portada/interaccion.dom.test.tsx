@@ -66,6 +66,9 @@ test("el menú del celular se abre, y se cierra al elegir, con Escape o al tocar
   apretar(uno('nav a[href="#preguntas"]'));
   expect(abierto()).toBe("false");
   apretar(boton("Abrir menú"));
+  apretar(uno(".pt-marca"));
+  expect(abierto()).toBe("false");
+  apretar(boton("Abrir menú"));
   apretar(uno("#pt-titulo"));
   expect(abierto()).toBe("false");
 });
@@ -147,6 +150,15 @@ test("el video parte al pedirlo, se amplía bloqueando lo de atrás y Escape lo 
   expect(uno("#demo").className).not.toContain("pt-demo--ampliada");
   expect(uno("#planes").inert).toBe(false);
   expect(document.documentElement.className).not.toContain("pt-viendo");
+});
+
+test("si falla solo el primer formato, no se avisa: el navegador sigue con el otro", () => {
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  apretar(boton("Ver demo de Abasto, 46 segundos"));
+  act(() => void uno('source[type="video/webm"]').dispatchEvent(new Event("error")));
+  expect(caja.querySelector(".pt-demo__error[role=status]")).toBeNull();
+  act(() => void uno('source[type="video/mp4"]').dispatchEvent(new Event("error")));
+  expect(uno(".pt-demo__error[role=status]").textContent).toContain("no se pudo reproducir");
 });
 
 test("si el video falla, se ofrece descargarlo", () => {
