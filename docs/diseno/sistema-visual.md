@@ -118,7 +118,8 @@ destacado), **Globo de Abastín** (`abastin/GloboAbastin`: su voz en guía, vac�
 etiqueta** (cifra clave en `--fuente-marca` con su rótulo) y **Estado vacío** (nunca «0», «—» ni una tabla vacía:
 Abastín dice qué falta y hay un botón con el siguiente paso). Una pantalla no copia estas piezas ni pisa su aspecto:
 las ubica con un contenedor propio y, sobre una superficie oscura, las adapta con sus variables (`--globo-fondo`,
-`--globo-texto`, `--abastin-fondo`). La portada ya usa la etiqueta y el globo compartidos.
+`--globo-texto`, `--abastin-fondo`). La portada tiene su propio diseño
+(`app/portada.css`, todo dentro de `.pt`) y no usa estas piezas.
 
 Íconos: solo `lucide-react`, trazo 1,75, tamaño 20 o 24, con `aria-hidden` cuando acompañan texto. Nunca emoji.
 

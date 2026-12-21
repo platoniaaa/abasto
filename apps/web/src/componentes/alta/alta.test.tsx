@@ -7,7 +7,7 @@ import { MarcoAlta } from "./MarcoAlta";
 import { PanelBeneficios } from "./PanelBeneficios";
 import { type PasoAlta, PasosAlta } from "./PasosAlta";
 import { type RubroEjemplo, TarjetaEjemplo } from "./TarjetaEjemplo";
-import { COMPRA_EJEMPLO, PEDIR } from "../portada/VentanaEjemplo";
+import { COMPRA_EJEMPLO, PEDIR } from "../portada/ejemplo";
 
 const dibujar = (nodo: ReactNode): Document => new DOMParser().parseFromString(renderToStaticMarkup(nodo), "text/html");
 /** El texto como lo oye un lector de pantalla: seguido, con los espacios duros como espacios. */
