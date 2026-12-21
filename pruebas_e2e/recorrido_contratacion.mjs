@@ -94,7 +94,7 @@ await salir();
 await pagina.goto(`${BASE}/`);
 const portada = await texto();
 exigir(portada.includes("Premium") && portada.includes("Corporativo") && !portada.includes("/registro?plan=una_sucursal"), "Portada sin Premium y Corporativo");
-exigir(portada.includes("UF al mes más IVA"), "La portada no muestra el precio de Premium");
+exigir(portada.includes("UF/mes + IVA"), "La portada no muestra el precio de Premium");
 await foto("00-portada");
 paso("portada con Premium y Corporativo");
 
