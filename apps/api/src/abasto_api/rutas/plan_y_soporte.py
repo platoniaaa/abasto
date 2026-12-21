@@ -16,6 +16,7 @@ from sqlalchemy import text
 from abasto_api.auditoria.acciones import Accion as AccionAuditoria
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
+from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -23,8 +24,8 @@ from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.piloto import detalle_de_solicitud, titulo_de_solicitud
-from abasto_api.planes import PLANES_ELEGIBLES, plan_efectivo, planes_elegibles, resumen_c6
-from abasto_api.plataforma import cobro, correos, correos_reunion, de_la_empresa, precios
+from abasto_api.planes import plan_efectivo, planes_elegibles, resumen_c6
+from abasto_api.plataforma import cobro, correos, correos_reunion, de_la_empresa, panel, precios
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.trabajos.correos_ciclo import (
     CORREO_COMPROBANTE,
@@ -62,6 +63,10 @@ class Contratar(ModeloEntrada):
     notas_cliente: Annotated[str, Field(max_length=1000)] | None = None
 
 
+_PEDIR_PLAN = [*dependencias_de_empresa(Accion.SOLICITUD_PLAN_GESTIONAR), Depends(exigir_tasa("tasa_solicitudes_plan_por_dia"))]
+"""Pedir o contratar un plan cuenta en `tasa_solicitudes_plan_por_dia` (06 RF-SEG-017). Los correos de contratar y retirar van a
+los Administradores de la empresa, no al correo de contacto que se escribe en el formulario: si no, cualquiera mandaba correos
+con la marca de Abasto a una dirección ajena, una y otra vez (revisión 12-12-2026 #30)."""
 NOMBRE_PLAN = {"una_sucursal": "1 sucursal", "pago": "Premium", "corporativo": "Corporativo"}
 
 
@@ -110,9 +115,13 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         efectivo = await plan_efectivo(sesion)
         solicitudes = await de_la_empresa.mis_solicitudes(sesion)
         puede = await de_la_empresa.puede_pedir_pago(sesion)
-        catalogo = await planes_elegibles(sesion)
+        # El que canceló y todavía corre no se ofrece: para conservarlo está «Seguir con mi plan» (spec 2026-12-16).
+        catalogo = [
+            p for p in await planes_elegibles(sesion) if efectivo.termina_en is None or p["codigo"] != efectivo.codigo_asignado
+        ]
         condiciones = await precios.vigentes(sesion)
         cobro_mensual = cobro.resumen(await cobro.pendientes(sesion, cobro.hoy_en_santiago()))
+        cancelacion = await de_la_empresa.cancelacion_del_plan(sesion)
     abierta = next((s for s in solicitudes if s["estado"] in ("solicitada", "llamada_agendada", "integrando")), None)
     pendiente = next(
         (
@@ -150,7 +159,8 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
             "transferencia_datos": condiciones["transferencia_datos"],
             "correo_comprobante": CORREO_COMPROBANTE,
         },
-        "puede_cancelar": efectivo.codigo_asignado in PLANES_ELEGIBLES,
+        # Cancelar (spec 2026-12-16): `puede_cancelar`, hasta qué día seguiría el plan y, si ya canceló, su último día.
+        **cancelacion,
     }
 
 
@@ -160,7 +170,7 @@ async def listar_solicitudes(solicitud: Request) -> list[dict[str, Any]]:
         return await de_la_empresa.mis_solicitudes(sesion)
 
 
-@enrutador.post("/solicitudes_plan_pago", status_code=201, dependencies=dependencias_de_empresa(Accion.SOLICITUD_PLAN_GESTIONAR))
+@enrutador.post("/solicitudes_plan_pago", status_code=201, dependencies=_PEDIR_PLAN)
 async def pedir_pago(
     solicitud: Request, cuerpo: NuevaSolicitud, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, Any]:
@@ -179,9 +189,7 @@ async def pedir_pago(
     return {"solicitud": {"id": nueva, "estado": "solicitada"}, "enlace_agenda": enlace}
 
 
-@enrutador.post(
-    "/solicitudes_plan_pago/contratar", status_code=201, dependencies=dependencias_de_empresa(Accion.SOLICITUD_PLAN_GESTIONAR)
-)
+@enrutador.post("/solicitudes_plan_pago/contratar", status_code=201, dependencies=_PEDIR_PLAN)
 async def contratar(solicitud: Request, cuerpo: Contratar, _clave: Annotated[ClaveRegistrada, Depends(_idem)]) -> dict[str, Any]:
     """01 RF-PLAT-073.CA4. Responde con los datos de transferencia («1 sucursal») o el enlace de agenda («Multisucursal»)."""
     identidad = _identidad(solicitud)
@@ -235,7 +243,6 @@ async def contratar(solicitud: Request, cuerpo: Contratar, _clave: Annotated[Cla
             al_fundador=titulos[0],
             al_cliente=titulos[1],
             detalle=detalle,
-            correo_cliente=str(cuerpo.contacto_correo),
             entidad_id=hecha["id"],
         )
     return hecha
@@ -263,7 +270,6 @@ async def retirar(
             al_fundador="El cliente retiró su solicitud",
             al_cliente="Retiraste tu solicitud de plan",
             detalle=f"Plan {NOMBRE_PLAN.get(str(fila['plan_codigo']), fila['plan_codigo'])}.",
-            correo_cliente=str(fila["contacto_correo"]),
             entidad_id=solicitud_id,
         )
     await correos_reunion.avisar(solicitud, fila["reunion_cancelada_id"], "cancelada")
@@ -283,6 +289,11 @@ async def dar_acceso(
     solicitud: Request, cuerpo: AccesoDirecto, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, UUID]:
     identidad = _identidad(solicitud)
+    if identidad.contexto.empresa_id is not None:
+        # Cuarta vuelta (T47): el vencimiento por plazo queda a nombre del sistema, no del Administrador que da el acceso.
+        await panel.vencer_accesos_como_sistema(
+            solicitud.app.state.motores.api, identidad.contexto.empresa_id, identidad.contexto.solicitud_id
+        )
     async with abrir_transaccion(solicitud, identidad) as sesion:
         nuevo = await de_la_empresa.dar_acceso_directo(
             sesion, identidad.usuario_id, cuerpo.alcance, cuerpo.duracion_horas, cuerpo.motivo.strip()

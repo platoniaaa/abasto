@@ -558,6 +558,34 @@ def test_el_boton_de_whatsapp_no_aprueba_una_orden_que_cambio_de_monto(cuentas: 
 
 
 @pytest.mark.bd
+def test_el_boton_de_ayer_no_aprueba_el_total_que_se_pregunto_hoy(cuentas: Any, whatsapp: WhatsAppSimulado) -> None:  # noqa: F811
+    """Dos mensajes por la misma orden, con totales distintos: el «Dale» de cada uno vale solo para el suyo."""
+    empresa, cab = _empresa(cuentas, "Compañero Botón Viejo", "companeroboton@abasto.test")
+    admin = _admin(cuentas, empresa)
+    _verificar_whatsapp(cuentas, whatsapp, empresa, admin, cab)
+    assert _config(cuentas, cab, canal="whatsapp").status_code == 200
+    _revisar(cuentas, cab)
+    de_ayer = next(m for m in whatsapp.leer(empresa) if "Si respondes «dale»" in m["texto"])
+    orden = de_ayer["orden_id"]
+    cuentas.ejecutar(
+        "UPDATE abasto.pregunta_compra SET dia = dia - 1, creado_en = creado_en - interval '1 day' WHERE empresa_id = %(e)s",
+        e=empresa,
+    )
+    cuentas.ejecutar("UPDATE abasto.aviso_canal SET creado_en = creado_en - interval '1 day' WHERE empresa_id = %(e)s", e=empresa)
+    cuentas.ejecutar("UPDATE abasto.orden_compra SET monto_total_clp = monto_total_clp + 1000 WHERE id = %(o)s", o=orden)
+    # La pregunta de hoy, ya con el total nuevo.
+    cuentas.ejecutar(
+        "INSERT INTO abasto.pregunta_compra (empresa_id, orden_compra_id, usuario_id, dia, intento, monto_clp, productos, canal, "
+        "referencia_hash, vence_en) SELECT q.empresa_id, q.orden_compra_id, q.usuario_id, q.dia + 1, 2, o.monto_total_clp, "
+        "q.productos, q.canal, NULL, NULL FROM abasto.pregunta_compra q JOIN abasto.orden_compra o ON o.id = q.orden_compra_id "
+        "WHERE q.orden_compra_id = %(o)s",
+        o=orden,
+    )
+    assert _webhook(cuentas, [_boton(de_ayer["referencia"], "dale")]).json()["aplicados"] == 0
+    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=orden) == "borrador"
+
+
+@pytest.mark.bd
 def test_si_el_encargado_no_aprueba_y_su_reemplazo_si_a_el_le_llega_la_orden_por_aprobar(cuentas: Any) -> None:
     """Hallazgo 15: antes no se le preguntaba a nadie y la orden quedaba parada sin aviso."""
     empresa, cab = _empresa(cuentas, "Compañero Quince", "companero15@abasto.test")

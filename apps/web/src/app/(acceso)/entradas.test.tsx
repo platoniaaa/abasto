@@ -114,10 +114,10 @@ describe("/registro no pierde lo escrito", () => {
     llamarAuth.mockResolvedValue(Response.json({ error: { mensaje: "La contraseña es muy corta." } }, { status: 400 }));
     const accion = accionDe(await CrearCuenta({ searchParams: Promise.resolve({ plan: "pago" }) }));
     await expect(accion(datos({ nombre: "Ana Pérez", correo: "Ana@Ejemplo.cl", clave: "secreta-123", terminos: "si", plan: "pago" }))).rejects.toThrow(
-      /REDIRECT:\/registro\?error=.*&plan=pago/,
+      /^REDIRECT:\/registro\?plan=pago$/, // el mensaje va en la cookie del aviso (tercera vuelta, #6)
     );
     expect(galletas.get("abasto_registro")).not.toContain("secreta-123");
-    const pagina = await html(await CrearCuenta({ searchParams: Promise.resolve({ error: "La contraseña es muy corta.", plan: "pago" }) }));
+    const pagina = await html(await CrearCuenta({ searchParams: Promise.resolve({ plan: "pago" }) }));
     expect(pagina).toContain('value="Ana Pérez"');
     expect(pagina).toContain('value="ana@ejemplo.cl"');
     expect(pagina).not.toContain("secreta-123");
@@ -128,7 +128,10 @@ describe("/registro no pierde lo escrito", () => {
     galletas.set("abasto_registro", JSON.stringify({ nombre: "Otra", correo: "otra@ejemplo.cl" }));
     const pagina = await html(await CrearCuenta(sinBusqueda));
     expect(pagina).not.toContain("otra@ejemplo.cl");
-    expect(await html(await CrearCuenta({ searchParams: Promise.resolve({ corregir: "1" }) }))).toContain('value="otra@ejemplo.cl"');
+    // Cuarta vuelta (T50): `?corregir=1` en la dirección ya no lo muestra; solo el aviso que deja «Corregir mi correo».
+    expect(await html(await CrearCuenta({ searchParams: Promise.resolve({ corregir: "1" } as never) }))).not.toContain("otra@ejemplo.cl");
+    galletas.set("abasto_aviso", encodeURIComponent(JSON.stringify({ ruta: "/registro", corregir: "1" })));
+    expect(await html(await CrearCuenta(sinBusqueda))).toContain('value="otra@ejemplo.cl"');
   });
 
   it("el correo sale con el enlace que deja a la persona dentro", async () => {

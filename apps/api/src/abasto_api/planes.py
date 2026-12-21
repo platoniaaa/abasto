@@ -159,6 +159,14 @@ PLANES_CON_INTEGRACION: Final = (PLAN_DE_INTEGRACION, PLAN_CORPORATIVO)
 CLAVE_DIAS_DE_PRUEBA: Final = "prueba_dias"
 CLAVE_EXTENSION_MAXIMA: Final = "prueba_extension_max_dias"
 """Máximo de días con que el fundador extiende la prueba de una vez (`configuracion_plataforma`)."""
+_NIVEL_DE_PLAN: Final = {"una_sucursal": 0, PLAN_DE_INTEGRACION: 1, PLAN_CORPORATIVO: 2}
+
+
+def nivel_de_plan(codigo: str | None) -> int:
+    """El orden de los planes de pago, de menor a mayor; -1 si el plan no es de pago."""
+    return _NIVEL_DE_PLAN.get(codigo or "", -1)
+
+
 _AVISO_DE_USUARIOS: Final = ", contando las invitaciones pendientes"
 
 
@@ -186,6 +194,8 @@ class PlanEfectivo:
     por_integracion: bool
     prueba_vence_en: datetime | None = None
     prueba_vencida: bool = False
+    termina_en: datetime | None = None
+    """El cliente canceló: el plan de pago sigue hasta este instante y después es Gratis. Nulo si no canceló o si ya terminó."""
 
 
 @dataclass(frozen=True)
@@ -203,8 +213,14 @@ class ResumenC6:
 
 
 _CONTEXTO = text("SELECT app.empresa_actual(), app.rol_actual()")
+_TERMINO = "coalesce(pa.termina_en <= now(), false)"
+"""El cliente canceló y ya pasó lo que había pagado (spec 2026-12-16): la fila sigue vigente (`hasta` nulo) pero la empresa está
+en Gratis. Toda lectura del plan vigente usa `_CODIGO_VIGENTE` y no `p.codigo`."""
+_CODIGO_VIGENTE = f"CASE WHEN {_TERMINO} THEN 'gratis' ELSE p.codigo END"
+_PROPIOS_VIGENTES = f"CASE WHEN {_TERMINO} THEN '{{}}'::jsonb ELSE pa.limites_propios END"
 _ASIGNADO = text(
-    "SELECT pa.id, pa.limites_propios, p.codigo, pa.vence_en FROM abasto.plan_asignado pa "
+    f"SELECT pa.id, {_PROPIOS_VIGENTES}, {_CODIGO_VIGENTE}, pa.vence_en, "  # noqa: S608 -- solo constantes
+    f"CASE WHEN {_TERMINO} THEN NULL ELSE pa.termina_en END FROM abasto.plan_asignado pa "
     "JOIN abasto.plan p ON p.id = pa.plan_id "
     "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL"
 )
@@ -217,12 +233,15 @@ _BLOQUEAR_PLAN_ASIGNADO = text(
     "SELECT id FROM abasto.plan_asignado WHERE empresa_id = app.empresa_actual() AND hasta IS NULL FOR UPDATE"
 )
 _BLOQUEAR_EMPRESA = text("SELECT id FROM abasto.empresa WHERE id = app.empresa_actual() FOR UPDATE")
-_CERRAR_PLAN_ASIGNADO = text("UPDATE abasto.plan_asignado SET hasta = now() WHERE empresa_id = :empresa_id AND hasta IS NULL")
+# Un plan con término que ya pasó se cierra en su término, no hoy: después de ese instante la empresa estaba en Gratis.
+_CERRAR_PLAN_ASIGNADO = text(
+    "UPDATE abasto.plan_asignado SET hasta = least(now(), termina_en) WHERE empresa_id = :empresa_id AND hasta IS NULL"
+)
 _CREAR_PLAN_ASIGNADO = text(
     "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde, vence_en, limites_propios, precio_acordado_clp, forma_cobro, "
-    "activado_por, solicitud_plan_pago_id, motivo) "
+    "activado_por, solicitud_plan_pago_id, motivo, termina_en, termino_pedido_en) "
     "VALUES (:empresa_id, :plan_id, now(), :vence_en, CAST(:limites AS jsonb), :precio, :forma_cobro, :activado_por, :solicitud, "
-    ":motivo) "
+    ":motivo, :termina_en, :termino_pedido_en) "
     "RETURNING id"
 )
 _CONTAR_SUCURSALES = text(
@@ -289,13 +308,16 @@ async def plan_efectivo(sesion: AsyncSession) -> PlanEfectivo:
         codigo_asignado: str | None = None
         propios: Mapping[str, object] = {}
         vence_en: datetime | None = None
+        termina_en: datetime | None = None
     else:
         plan_asignado_id = UUID(str(asignado[0]))
         propios = dict(asignado[1] or {})
         codigo_asignado = str(asignado[2])
         vence_en = asignado[3]
+        termina_en = asignado[4]
     integrando = (await sesion.execute(_INTEGRANDO)).scalar()
-    por_integracion = integrando is not None and codigo_asignado != integrando
+    # Quien canceló un plan mayor y contrató uno menor sigue con el que pagó hasta su último día (spec 2026-12-16).
+    por_integracion = integrando is not None and nivel_de_plan(str(integrando)) > nivel_de_plan(codigo_asignado)
     codigo = str(integrando) if por_integracion else (codigo_asignado or PLAN_POR_DEFECTO)
     # Inerte desde 2026-11-25 (Gratis para siempre): ninguna empresa queda en solo lectura, ni siquiera una en `prueba` vencida
     # antes de correr `pasar-prueba-a-gratis`. El término se sigue informando; el código se borra en una rama futura.
@@ -316,6 +338,7 @@ async def plan_efectivo(sesion: AsyncSession) -> PlanEfectivo:
         por_integracion=por_integracion,
         prueba_vence_en=prueba_vence_en,
         prueba_vencida=vencida,
+        termina_en=termina_en,
     )
 
 
@@ -349,7 +372,8 @@ async def exigir_funcion(sesion: AsyncSession, clave: ClaveFuncion) -> None:
 
 
 _ASIGNADO_PARA_CAMBIAR = text(
-    "SELECT pa.id, p.codigo, pa.precio_acordado_clp, pa.forma_cobro, pa.limites_propios "
+    f"SELECT pa.id, {_CODIGO_VIGENTE} AS codigo, pa.precio_acordado_clp, pa.forma_cobro, "  # noqa: S608 -- solo constantes
+    f"{_PROPIOS_VIGENTES} AS limites_propios, pa.termina_en, pa.termino_pedido_en "
     "FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
     "WHERE pa.empresa_id = :e AND pa.hasta IS NULL FOR UPDATE OF pa"
 )
@@ -361,7 +385,8 @@ async def asignado_vigente_para_cambiar(sesion: AsyncSession, empresa_id: UUID) 
 
 
 _PRECIO_VIGENTE = text(
-    "SELECT p.codigo, pa.precio_acordado_clp FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    f"SELECT {_CODIGO_VIGENTE} AS codigo, pa.precio_acordado_clp "  # noqa: S608 -- solo constantes
+    "FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
     "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL"
 )
 
@@ -375,11 +400,13 @@ async def precio_acordado_vigente(sesion: AsyncSession) -> tuple[str, Decimal | 
 # --- cobro mensual y cancelación (docs/superpowers/specs/2026-11-27-cobro.md): el plan se lee aquí, en C6 (RF-PLAT-061.CA6)
 
 _ASIGNADO_PARA_CANCELAR = text(
-    "SELECT pa.id, p.codigo FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    f"SELECT pa.id, {_CODIGO_VIGENTE} AS codigo, pa.termina_en, "  # noqa: S608 -- solo constantes
+    "pa.termino_pedido_en FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
     "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL FOR UPDATE OF pa"
 )
 _COBRO_VIGENTE = text(
-    "SELECT p.codigo, pa.forma_cobro FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    f"SELECT {_CODIGO_VIGENTE} AS codigo, pa.forma_cobro, pa.termina_en "  # noqa: S608 -- solo constantes
+    "FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
     "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL"
 )
 _CONTRATADOS_EN_UF = text(
@@ -390,7 +417,8 @@ _CONTRATADOS_EN_UF = text(
       JOIN abasto.plan p ON p.id = pa.plan_id
       JOIN abasto.empresa e ON e.id = pa.empresa_id
       LEFT JOIN abasto.solicitud_plan_pago s ON s.id = pa.solicitud_plan_pago_id
-     WHERE pa.hasta IS NULL AND e.estado = 'activa' AND pa.forma_cobro = 'transferencia' AND pa.precio_acordado_clp IS NULL
+     WHERE pa.hasta IS NULL AND pa.termina_en IS NULL AND e.estado = 'activa' AND pa.forma_cobro = 'transferencia'
+       AND pa.precio_acordado_clp IS NULL
        AND p.codigo = ANY(CAST(:planes AS text[]))
      GROUP BY 1, 2, 3
      ORDER BY 1, 2
@@ -403,13 +431,33 @@ _CANDIDATO_A_COBRO = text(
       JOIN abasto.plan p ON p.id = pa.plan_id
       JOIN abasto.empresa e ON e.id = pa.empresa_id
      WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL AND e.estado = 'activa'
+       -- Canceló: sigue hasta lo que pagó y no se le cobra más (spec 2026-12-16), aunque el término caiga en un mes nuevo.
+       AND pa.termina_en IS NULL
        AND pa.forma_cobro = 'transferencia'
        AND p.codigo = ANY(CAST(:planes AS text[]))
-       AND pa.desde < (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
+       -- La empresa ya tenía un plan de pago al empezar el mes (no es el primer mes, que no se cobra). Se mira el plan que
+       -- regía ese instante y no el vigente: si el fundador cambia las condiciones el día 1 antes de que corra el trabajo, el
+       -- vigente nace ese día y el mes no se cobraría nunca (revisión 12-12-2026 #33). El precio es el del vigente.
+       AND EXISTS (
+           SELECT 1 FROM abasto.plan_asignado pini JOIN abasto.plan p2 ON p2.id = pini.plan_id
+            WHERE pini.empresa_id = pa.empresa_id AND pini.forma_cobro = 'transferencia'
+              AND p2.codigo = ANY(CAST(:planes AS text[]))
+              AND pini.desde < (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
+              AND (pini.hasta IS NULL OR pini.hasta > (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago'))
+           )
+       -- …y no lo ha dejado desde entonces: si canceló (al instante o al fin de lo pagado) y volvió a contratar este mes, su
+       -- primera transferencia ya lo paga.
+       AND NOT EXISTS (
+           SELECT 1 FROM abasto.plan_asignado corte JOIN abasto.plan p3 ON p3.id = corte.plan_id
+            WHERE corte.empresa_id = pa.empresa_id AND corte.hasta <= pa.desde
+              AND corte.hasta > (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
+              AND (corte.hasta = corte.termina_en OR p3.codigo <> ALL(CAST(:planes AS text[]))))
        AND NOT EXISTS (
            SELECT 1 FROM abasto.solicitud_plan_pago s
             WHERE s.empresa_id = pa.empresa_id AND s.estado = 'activo'
               AND (s.periodicidad = 'anual'
+                   -- Contratada este mes: su primera transferencia ya lo paga, también si subió de plan sin pasar por Gratis.
+                   OR s.activada_en >= (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
                    OR (s.transferencia_confirmar_antes_de IS NOT NULL AND s.transferencia_confirmada_en IS NULL)))
        AND NOT EXISTS (SELECT 1 FROM abasto.cobro c WHERE c.empresa_id = pa.empresa_id AND c.periodo = :periodo)
     """
@@ -426,13 +474,76 @@ async def bloquear_plan_de_la_empresa(sesion: AsyncSession) -> None:
 
 
 async def asignado_vigente_para_cancelar(sesion: AsyncSession) -> Row[Any] | None:
-    """`id` y `codigo` del plan asignado vigente de la empresa del contexto, bloqueado para que el cliente lo cancele."""
+    """El plan asignado vigente de la empresa del contexto (código y término), bloqueado para que el cliente lo cancele o se
+    arrepienta."""
     await bloquear_plan_de_la_empresa(sesion)
     return (await sesion.execute(_ASIGNADO_PARA_CANCELAR)).first()
 
 
+_HUBO_FACTURA = text(
+    "SELECT EXISTS (SELECT 1 FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = app.empresa_actual() AND (pa.hasta IS NULL OR pa.hasta > :desde) AND pa.forma_cobro = 'factura' "
+    "AND pa.precio_acordado_clp IS DISTINCT FROM 0 AND p.codigo = ANY(CAST(:planes AS text[])))"
+)
+
+
+async def hubo_factura_desde(sesion: AsyncSession, desde: datetime) -> bool:
+    """Si desde `desde` la empresa del contexto tuvo algún plan de pago cobrado con factura (y con precio)."""
+    parametros = {"desde": desde, "planes": list(PLANES_ELEGIBLES)}
+    return bool((await sesion.execute(_HUBO_FACTURA, parametros)).scalar_one())
+
+
+_PROGRAMAR_TERMINO = text(
+    "UPDATE abasto.plan_asignado SET termina_en = CAST(:termina_en AS timestamptz), "
+    "termino_pedido_en = CASE WHEN CAST(:termina_en AS timestamptz) IS NULL THEN NULL ELSE now() END "
+    "WHERE id = :id AND empresa_id = app.empresa_actual() AND hasta IS NULL"
+)
+
+
+async def programar_termino(sesion: AsyncSession, plan_asignado_id: UUID, termina_en: datetime | None) -> None:
+    """El plan de pago vigente de la empresa del contexto sigue hasta `termina_en` y después es Gratis; nulo quita el término.
+
+    Con la fila bloqueada por `asignado_vigente_para_cancelar`."""
+    await sesion.execute(_PROGRAMAR_TERMINO, {"id": plan_asignado_id, "termina_en": termina_en})
+
+
+@dataclass(frozen=True)
+class CanceladoQueCorre:
+    """Un plan de pago que el cliente canceló y que sigue hasta `termina_en` (o seguía, si lo cerró un cambio de plan)."""
+
+    codigo: str
+    precio_acordado_clp: Decimal | None
+    forma_cobro: str | None
+    limites_propios: Mapping[str, Any]
+    solicitud_plan_pago_id: UUID | None
+    termina_en: datetime
+    termino_pedido_en: datetime
+
+
+_CANCELADO = (
+    "SELECT p.codigo, pa.precio_acordado_clp, pa.forma_cobro, pa.limites_propios, pa.solicitud_plan_pago_id, pa.termina_en, "
+    "pa.termino_pedido_en FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = :e AND pa.termina_en > now() AND "
+)
+_CANCELADO_QUE_CORRE = text(_CANCELADO + "pa.hasta IS NULL")
+_CANCELADO_QUE_CERRO = text(_CANCELADO + "pa.hasta = :cierre")
+
+
+async def cancelado_que_corre(sesion: AsyncSession, empresa_id: UUID) -> CanceladoQueCorre | None:
+    """El plan vigente de `empresa_id`, si el cliente lo canceló y todavía no llega a su término."""
+    fila = (await sesion.execute(_CANCELADO_QUE_CORRE, {"e": empresa_id})).mappings().first()
+    return None if fila is None else CanceladoQueCorre(**fila)
+
+
+async def cancelado_que_cerro(sesion: AsyncSession, empresa_id: UUID, cierre: datetime) -> CanceladoQueCorre | None:
+    """El plan cancelado que cerró la activación de otro en el instante `cierre`, si sus días pagados todavía no terminan."""
+    fila = (await sesion.execute(_CANCELADO_QUE_CERRO, {"e": empresa_id, "cierre": cierre})).mappings().first()
+    return None if fila is None else CanceladoQueCorre(**fila)
+
+
 async def cobro_vigente(sesion: AsyncSession) -> Row[Any] | None:
-    """`codigo` y `forma_cobro` del plan asignado vigente de la empresa del contexto (los avisos del cobro mensual)."""
+    """`codigo`, `forma_cobro` y `termina_en` del plan asignado vigente de la empresa del contexto, sin bloquear (los avisos del
+    cobro mensual y la pantalla de cancelar)."""
     return (await sesion.execute(_COBRO_VIGENTE)).first()
 
 
@@ -825,6 +936,8 @@ async def asignar_plan(
     forma_cobro: str | None = None,
     solicitud_plan_pago_id: UUID | None = None,
     vence_en: datetime | None = None,
+    termina_en: datetime | None = None,
+    termino_pedido_en: datetime | None = None,
 ) -> UUID:
     """Cierra el `plan_asignado` vigente de `empresa_id` (`hasta = now()`) y crea el nuevo con la versión vigente de `codigo`.
 
@@ -849,6 +962,8 @@ async def asignar_plan(
         "solicitud": solicitud_plan_pago_id,
         "motivo": motivo,
         "vence_en": vence_en,
+        "termina_en": termina_en,
+        "termino_pedido_en": termino_pedido_en,
     }
     return UUID(str((await sesion.execute(_CREAR_PLAN_ASIGNADO, parametros)).scalar_one()))
 
@@ -857,12 +972,13 @@ async def asignar_plan(
 # contexto de plataforma; siguen aquí porque este es el único módulo que nombra el plan.
 
 _ASIGNADO_DE = text(
-    "SELECT p.codigo FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    f"SELECT {_CODIGO_VIGENTE} FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "  # noqa: S608 -- constantes
     "WHERE pa.empresa_id = :empresa_id AND pa.hasta IS NULL"
 )
 _HISTORIAL = text(
     """
-    SELECT pa.id, p.codigo AS plan_codigo, p.nombre AS plan_nombre, pa.desde, pa.hasta, pa.vence_en, pa.precio_acordado_clp,
+    SELECT pa.id, p.codigo AS plan_codigo, p.nombre AS plan_nombre, pa.desde, pa.hasta, pa.vence_en, pa.termina_en,
+           pa.precio_acordado_clp,
            pa.forma_cobro,
            pa.limites_propios, pa.activado_por, pa.motivo
       FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id
@@ -963,12 +1079,12 @@ async def extender_prueba(
 _EN_PLAN = text(
     "SELECT pa.empresa_id FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
     "JOIN abasto.empresa e ON e.id = pa.empresa_id "
-    "WHERE pa.hasta IS NULL AND p.codigo = :codigo AND e.estado <> 'eliminada' ORDER BY e.creado_en, e.id"
+    f"WHERE pa.hasta IS NULL AND {_CODIGO_VIGENTE} = :codigo AND e.estado <> 'eliminada' ORDER BY e.creado_en, e.id"  # noqa: S608
 )
 
 
 _PROPIOS_PARA_CAMBIAR = text(
-    "SELECT limites_propios FROM abasto.plan_asignado WHERE empresa_id = :e AND hasta IS NULL FOR UPDATE"
+    f"SELECT {_PROPIOS_VIGENTES} FROM abasto.plan_asignado pa WHERE pa.empresa_id = :e AND pa.hasta IS NULL FOR UPDATE"  # noqa: S608
 )
 
 

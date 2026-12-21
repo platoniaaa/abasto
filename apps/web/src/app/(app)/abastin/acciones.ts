@@ -32,8 +32,9 @@ export async function revisarAhora(destino: string) {
   volver(r, r.ok ? `Revisé tus datos. ${r.datos.mensaje}` : "", destino);
 }
 
-export async function aprobar(orden: string) {
-  const r = await llamarApi<Envio>(`/api/v1/abastin/propuestas/${orden}/aprobar`, { metodo: "POST", cuerpo: { confirmacion: "dale" } });
+/** `revision` es la de la OC que mostraba la pantalla: si cambió después, la API no la aprueba. */
+export async function aprobar(orden: string, revision: number) {
+  const r = await llamarApi<Envio>(`/api/v1/abastin/propuestas/${orden}/aprobar`, { metodo: "POST", cuerpo: { confirmacion: "dale" }, revision });
   volver(r, r.ok ? r.datos.mensaje : "");
 }
 
@@ -132,10 +133,10 @@ export async function responderEnlace(
 }
 
 /** La respuesta a «¿Envío la orden a X por $Y?» (05 RF-ABA-152). «Dale» manda la marca que solo pone este botón. */
-export async function responderPregunta(orden: string, respuesta: RespuestaPregunta, destino: string, datos?: FormData) {
+export async function responderPregunta(orden: string, revision: number, respuesta: RespuestaPregunta, destino: string, datos?: FormData) {
   const r = await llamarApi<{ mensaje: string; url: string | null }>(`/api/v1/abastin/preguntas/${orden}/responder`, {
     metodo: "POST",
-    cuerpo: { respuesta, confirmacion: respuesta === "dale" ? "dale" : null, ...(respuesta === "ahora_no" ? motivoDe(datos) : {}) },
+    cuerpo: { respuesta, revision, confirmacion: respuesta === "dale" ? "dale" : null, ...(respuesta === "ahora_no" ? motivoDe(datos) : {}) },
     idempotencia: randomUUID(),
   });
   if (r.ok && respuesta === "ajustar") redirect(`/ordenes/${orden}`);

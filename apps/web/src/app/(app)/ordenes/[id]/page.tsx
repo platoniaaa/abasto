@@ -170,6 +170,12 @@ async function transicion(id: string, accion: string, ok: string, datos?: FormDa
   await volver(id, await llamarApi(`/api/v1/ordenes/${id}/${accion}`, { metodo: "POST", cuerpo }), ok);
 }
 
+async function aprobar(id: string, revision: number) {
+  "use server";
+  // Con la revisión que se vio: si alguien cambió la OC mientras tanto, la API no la aprueba y la pantalla muestra la nueva.
+  await volver(id, await llamarApi(`/api/v1/ordenes/${id}/aprobar`, { metodo: "POST", revision }), "Aprobaste la OC.");
+}
+
 async function enviarAlProveedor(id: string) {
   "use server";
   const r = await llamarApi<{ mensaje: string }>(`/api/v1/ordenes/${id}/enviar_correo`, { metodo: "POST" });
@@ -400,7 +406,7 @@ export default async function Orden({ params, searchParams }: { params: Promise<
             </form>
           )}
           {(estado === "borrador" || estado === "por_aprobar") && puedeAprobar && (
-            <form action={transicion.bind(null, id, "aprobar", "Aprobaste la OC.")}>
+            <form action={aprobar.bind(null, id, orden.revision)}>
               <button className="btn" type="submit">Aprobar</button>
             </form>
           )}

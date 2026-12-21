@@ -133,7 +133,7 @@ export async function registrarYVerificar(inst: Instancia, correo: string, contr
   if (registro.status !== 200) throw new Error(`El registro de prueba respondió ${registro.status}`);
   const [enlace] = (await esperarCorreo(inst, correo, "verificacion")).enlaces;
   const url = new URL(enlace);
-  const verificacion = await pedir(inst, url.pathname + url.search);
+  const verificacion = await pedir(inst, url.pathname + url.search, { cookie: cookieDe(registro) }); // el mismo navegador
   if (verificacion.status >= 400) throw new Error(`La verificación de prueba respondió ${verificacion.status}`);
   const [fila] = await consulta<{ id: string }>(inst.pool, 'SELECT id FROM "user" WHERE email = $1', [correo]);
   return fila.id;

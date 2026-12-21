@@ -217,6 +217,31 @@ def test_una_url_publica_pasa_la_revision() -> None:
     assert revisar_url_publica("https://exportaciones.cliente.cl:443/stock.csv") == "exportaciones.cliente.cl"
 
 
+class _SinLeer(httpx.AsyncBaseTransport):
+    """Como `httpx.MockTransport`, pero sin leer la respuesta antes de entregarla (como la red): `ClienteHttpx` lee lo crudo."""
+
+    def __init__(self, responder: Any) -> None:
+        self._responder = responder
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        respuesta: httpx.Response = self._responder(request)
+        if not isinstance(respuesta.stream, httpx.ByteStream):
+            return respuesta  # ya es un flujo propio de la prueba
+        crudo = b"".join([trozo async for trozo in respuesta.stream])  # sin descomprimir: `.content` ya viene descomprimido
+        return httpx.Response(respuesta.status_code, headers=respuesta.headers, stream=_EnTrozos(crudo))
+
+
+class _EnTrozos(httpx.AsyncByteStream):
+    """El cuerpo en trozos de 64 KiB, como lo entrega httpcore."""
+
+    def __init__(self, datos: bytes) -> None:
+        self._datos = datos
+
+    async def __aiter__(self):  # noqa: ANN204
+        for i in range(0, len(self._datos), 65_536):
+            yield self._datos[i : i + 65_536]
+
+
 def test_el_cliente_real_no_se_conecta_si_el_nombre_resuelve_a_la_red_interna() -> None:
     pedidos: list[httpx.Request] = []
 
@@ -231,7 +256,7 @@ def test_el_cliente_real_no_se_conecta_si_el_nombre_resuelve_a_la_red_interna() 
         return ["93.184.216.34"]
 
     async def probar() -> None:
-        async with httpx.AsyncClient(transport=httpx.MockTransport(responder)) as cliente:
+        async with httpx.AsyncClient(transport=_SinLeer(responder)) as cliente:
             with pytest.raises(ErrorConector, match="público"):
                 await ClienteHttpx(cliente, interno).pedir("GET", "https://exportaciones.cliente.cl/stock.csv")
             assert pedidos == []
@@ -243,6 +268,48 @@ def test_el_cliente_real_no_se_conecta_si_el_nombre_resuelve_a_la_red_interna() 
             assert pedidos[0].url.host == "93.184.216.34"
             assert pedidos[0].headers["host"] == "exportaciones.cliente.cl"
             assert pedidos[0].extensions["sni_hostname"] == "exportaciones.cliente.cl"
+
+    correr(probar())
+
+
+def test_el_cliente_real_corta_una_respuesta_gigante_sin_tenerla_entera_en_memoria(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Revisión 12-12-2026 #6: el tope se mira mientras se lee (ya descomprimido), no después de bajar todo."""
+    import gzip
+
+    from abasto_api.conectores import http as conector_http
+
+    monkeypatch.setattr(conector_http, "RESPUESTA_MAX_BYTES", 1000)
+    leidos: list[int] = []
+
+    class Gigante(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for _ in range(10_000):  # 10.000 trozos de 1 KB: nunca debería llegar al final
+                leidos.append(1)
+                yield b"x" * 1024
+
+    bomba = gzip.compress(b"\0" * 200_000)
+
+    def responder(pedido: httpx.Request) -> httpx.Response:
+        if pedido.url.path == "/declarado.csv":
+            return httpx.Response(200, headers={"content-length": "5000"}, content=b"y" * 5000)
+        if pedido.url.path == "/bomba.csv":
+            return httpx.Response(200, headers={"content-encoding": "gzip"}, content=bomba)
+        if pedido.url.path == "/chico.csv":
+            return httpx.Response(200, content=b"codigo;stock\nP-1;3\n")
+        return httpx.Response(200, stream=Gigante())
+
+    async def publico(_host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    async def probar() -> None:
+        async with httpx.AsyncClient(transport=_SinLeer(responder)) as cliente:
+            real = ClienteHttpx(cliente, publico)
+            for ruta in ("/sin_largo.csv", "/declarado.csv", "/bomba.csv"):
+                with pytest.raises(ErrorConector, match="demasiado grande"):
+                    await real.pedir("GET", f"https://exportaciones.cliente.cl{ruta}")
+            assert len(leidos) < 10
+            r = await real.pedir("GET", "https://exportaciones.cliente.cl/chico.csv")
+            assert (r.estado, r.cuerpo) == (200, b"codigo;stock\nP-1;3\n")
 
     correr(probar())
 
@@ -296,3 +363,141 @@ def test_el_cursor_de_ventas_no_pasa_la_venta_omitida_mas_antigua() -> None:
     sin_fecha = ResumenTipo("ventas", omitidas=1)
     sin_fecha.anotar_omitida(None)
     assert _ventas_hasta(sin_fecha, desde, hoy) == date(2026, 11, 2)  # la próxima vuelve a pedir desde `desde`
+
+
+def test_el_cliente_real_descomprime_con_tope_y_rechaza_gzip_encadenado(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Revisión 12-12-2026 #9: httpx descomprimía cada trozo entero y encadenaba `gzip, gzip`; ahora se descomprime aquí con
+    `max_length`, así una bomba no pide más memoria que el tope."""
+    import gzip
+    import tracemalloc
+
+    from abasto_api.conectores import http as conector_http
+
+    monkeypatch.setattr(conector_http, "RESPUESTA_MAX_BYTES", 100_000)
+    bomba = gzip.compress(b"\0" * 50_000_000)
+    doble = gzip.compress(gzip.compress(b"\0" * 1_000_000))
+    normal = gzip.compress(b"codigo;stock\nP-1;3\n")
+
+    def responder(pedido: httpx.Request) -> httpx.Response:
+        if pedido.url.path == "/bomba.csv":  # como flujo: con `content=` httpx la descomprimiría al armar la respuesta de prueba
+            return httpx.Response(200, headers={"content-encoding": "gzip"}, stream=_EnTrozos(bomba))
+        if pedido.url.path == "/doble.csv":
+            return httpx.Response(200, headers={"content-encoding": "gzip, gzip"}, content=doble)
+        if pedido.url.path == "/br.csv":
+            return httpx.Response(200, headers={"content-encoding": "br"}, content=b"???")
+        return httpx.Response(200, headers={"content-encoding": "gzip"}, content=normal)
+
+    async def publico(_host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    async def probar() -> None:
+        async with httpx.AsyncClient(transport=_SinLeer(responder)) as cliente:
+            real = ClienteHttpx(cliente, publico)
+            tracemalloc.start()
+            try:
+                with pytest.raises(ErrorConector, match="demasiado grande"):
+                    await real.pedir("GET", "https://exportaciones.cliente.cl/bomba.csv")
+                _, pico = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+            assert pico < 5_000_000  # la bomba son 50 MB descomprimidos: nunca se arman
+            for ruta in ("/doble.csv", "/br.csv"):
+                with pytest.raises(ErrorConector, match="solo gzip"):
+                    await real.pedir("GET", f"https://exportaciones.cliente.cl{ruta}")
+            r = await real.pedir("GET", "https://exportaciones.cliente.cl/normal.csv")
+            assert r.cuerpo == b"codigo;stock\nP-1;3\n"
+            assert "content-encoding" not in {k.lower() for k in r.encabezados}
+
+    correr(probar())
+
+
+def test_las_urls_de_un_conector_tienen_tope_de_lo_que_traen_juntas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tercera vuelta: se piden todas antes de guardar, y 20 fuentes de 20 MB eran 400 MB en memoria."""
+    from abasto_api.conectores import archivo  # noqa: PLC0415
+    from abasto_api.conectores.http import Respuesta  # noqa: PLC0415
+
+    class Exportaciones:
+        def __init__(self) -> None:
+            self.pedidos = 0
+
+        async def pedir(self, metodo: str, url: str, **_kwargs: Any) -> Respuesta:
+            self.pedidos += 1
+            return Respuesta(200, b"codigo;stock\n" + b"P-1;3\n" * 10)
+
+    monkeypatch.setattr(archivo, "URLS_MAX_BYTES", 150)
+    fuentes = [{"tipo": "ventas", "url": f"https://exportaciones.cliente.cl/v{n}.csv"} for n in range(5)]
+    http = Exportaciones()
+    with pytest.raises(ErrorConector, match="suman más de"):
+        correr(ConectorArchivo(http, uuid4(), fuentes).archivos())
+    assert http.pedidos == 3  # 73 bytes cada una: la tercera pasa el tope y no se piden las demás
+    assert len(correr(ConectorArchivo(Exportaciones(), uuid4(), fuentes[:2]).archivos())) == 2
+
+
+def test_los_archivos_de_una_carpeta_se_leen_recien_al_guardarlos(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    empresa = uuid4()
+    monkeypatch.setenv(VARIABLE_CARPETA, str(tmp_path))
+    carpeta = tmp_path / str(empresa) / "ventas"
+    carpeta.mkdir(parents=True)
+    (carpeta / "ventas.csv").write_text("Código producto;Cantidad\nA;1\n", encoding="utf-8")
+    (recibido,) = correr(
+        ConectorArchivo(ClienteGrabado([]), empresa, [{"tipo": "ventas", "carpeta": "ventas", "patron": "*"}]).archivos()
+    )
+    assert recibido.contenido == b"" and recibido.ruta is not None  # no quedó en memoria
+    assert recibido.leer() == (carpeta / "ventas.csv").read_bytes()
+    import hashlib  # noqa: PLC0415
+
+    assert recibido.huella == hashlib.sha256(recibido.leer()).hexdigest()
+
+
+class _ExportacionLenta:
+    """Responde después de `espera` s y anota cuántas descargas corrían a la vez."""
+
+    def __init__(self, espera: float = 0.05) -> None:
+        self.espera = espera
+        self.a_la_vez = 0
+        self.maximo = 0
+
+    async def pedir(self, metodo: str, url: str, **_kwargs: Any) -> Any:
+        from abasto_api.conectores.http import Respuesta  # noqa: PLC0415
+
+        self.a_la_vez += 1
+        self.maximo = max(self.maximo, self.a_la_vez)
+        try:
+            await asyncio.sleep(self.espera)
+        finally:
+            self.a_la_vez -= 1
+        return Respuesta(200, b"codigo;stock\nP-1;3\n")
+
+
+def test_las_descargas_por_url_van_de_a_una_en_todo_el_proceso() -> None:
+    """Cuarta vuelta (T1): cada /probar tenía su tope de 40 MB, y 8 llamadas a la vez retenían 320 MB."""
+    http = _ExportacionLenta()
+    fuentes = [{"tipo": "ventas", "url": f"https://exportaciones.cliente.cl/v{n}.csv"} for n in range(2)]
+
+    async def varias() -> list[Any]:
+        return await asyncio.gather(*(ConectorArchivo(http, uuid4(), fuentes).archivos() for _ in range(6)))
+
+    resultados = correr(varias())
+    assert http.maximo == 1
+    assert all(len(r) == 2 for r in resultados)
+
+
+def test_una_descarga_por_url_queda_en_disco_y_no_en_memoria() -> None:
+    (recibido,) = correr(
+        ConectorArchivo(_ExportacionLenta(0), uuid4(), [{"tipo": "ventas", "url": "https://x.cliente.cl/v.csv"}]).archivos()
+    )
+    assert recibido.contenido == b"" and recibido.ruta is not None
+    assert recibido.leer() == b"codigo;stock\nP-1;3\n" and recibido.tamano == len(recibido.leer())
+    carpeta = recibido.ruta.parent
+    del recibido
+    assert not carpeta.exists()  # la carpeta temporal se borra cuando nadie usa el archivo
+
+
+def test_una_descarga_que_gotea_se_corta_por_plazo_total(monkeypatch: pytest.MonkeyPatch) -> None:
+    from abasto_api.conectores import archivo  # noqa: PLC0415
+
+    monkeypatch.setattr(archivo, "PLAZO_DESCARGA_SEGUNDOS", 0.2)
+    conector = ConectorArchivo(_ExportacionLenta(5), uuid4(), [{"tipo": "ventas", "url": "https://x.cliente.cl/v.csv"}])
+    with pytest.raises(ErrorConector, match="tardó más") as error:
+        correr(conector.archivos())
+    assert error.value.transitorio

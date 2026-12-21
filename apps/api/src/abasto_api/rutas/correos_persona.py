@@ -27,6 +27,7 @@ from abasto_api.autenticacion.contexto import (
     contexto_de_usuario,
     registrar_ruta_publica_con_token,
 )
+from abasto_api.autenticacion.tasa import LimitadorTasa, LimiteTasa
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa
 from abasto_api.correo.baja import ErrorTokenBaja, clave_de_baja, evento_de_preferencia, leer_baja
 from abasto_api.correo.plantillas import CATEGORIAS
@@ -189,6 +190,20 @@ _PURGAR = text(
 )
 
 
+AVISOS_DISPOSITIVO_POR_DIA = LimiteTasa(clave="aviso_nuevo_dispositivo_por_dia", limite=5, ventana_segundos=86400)
+"""Lo más que se avisa a una persona de «entraste desde un dispositivo nuevo» en 24 horas (revisión 12-12-2026 #30). El navegador
+lo manda la web en el cuerpo; quien llama a la API directo con su token podía inventar uno distinto en cada llamada y gastar la
+cuota diaria de correos de toda la plataforma. Pasado el tope, la huella se anota igual y el aviso se omite."""
+
+
+def aviso_de_dispositivo_cabe(limitador: LimitadorTasa, usuario_id: object) -> bool:
+    try:
+        limitador.consumir(AVISOS_DISPOSITIVO_POR_DIA, str(usuario_id))
+    except ErrorAbasto:
+        return False
+    return True
+
+
 @enrutador.post("/sesion/dispositivo", status_code=204)
 async def anotar_dispositivo(
     solicitud: Request, identidad: Annotated[ContextoSolicitud, Depends(contexto_de_usuario)], datos: Dispositivo
@@ -205,7 +220,9 @@ async def anotar_dispositivo(
         # La huella de ahora queda como la más reciente: es la marca de que la cuenta ya tuvo dispositivos.
         await sesion.execute(_PURGAR, {"dias": DIAS_DISPOSITIVO, "huella": huella})
     vigentes = {h for h, vigente in huellas.items() if vigente}
-    if es_dispositivo_nuevo(huella, vigentes, cuenta_con_historial=bool(huellas)):
+    if es_dispositivo_nuevo(huella, vigentes, cuenta_con_historial=bool(huellas)) and aviso_de_dispositivo_cabe(
+        solicitud.app.state.limitador, identidad.usuario_id
+    ):
         await avisar_evento(
             getattr(solicitud.app.state, "cola", None),
             "nuevo_dispositivo",

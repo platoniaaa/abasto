@@ -114,9 +114,34 @@ def _con_precio_cero(condiciones: dict[str, Any] | None) -> bool:
     return (condiciones or {}).get("precio_acordado_clp") == 0
 
 
-def monto_primer_pago(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
-    """`monto_de` más la puesta en marcha que quedó por pagar al contratar (con precio 0, solo la puesta en marcha)."""
+def descuento_por_dias(condiciones: dict[str, Any] | None) -> int:
+    """Lo que el fundador descontó por los días sin usar del plan anterior (spec 2026-12-16); 0 si no hubo un cambio de plan."""
+    return int(((condiciones or {}).get("cambio_de_plan") or {}).get("descuento_clp") or 0)
+
+
+def precio_del_primer_pago(condiciones: dict[str, Any] | None, periodicidad: str) -> int | None:
+    """Los pesos netos del primer período, con el descuento del cambio de plan; nulo sin un precio acordado en pesos."""
+    acordado = (condiciones or {}).get("precio_acordado_clp")
+    if acordado is None:
+        return None
+    return max(int(acordado) * (12 if periodicidad == "anual" else 1) - descuento_por_dias(condiciones), 0)
+
+
+def _monto_con_descuento(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
     monto = monto_de(condiciones, periodicidad)
+    descuento = descuento_por_dias(condiciones)
+    a_pagar = precio_del_primer_pago(condiciones, periodicidad)
+    if descuento <= 0 or a_pagar is None or _con_precio_cero(condiciones):
+        return monto
+    cambio = (condiciones or {})["cambio_de_plan"]
+    anterior = NOMBRE_PLAN.get(str(cambio.get("plan_anterior")), "tu plan anterior")
+    return f"{_pesos(a_pagar)} + IVA ({monto}, menos {_pesos(descuento)} por {_dias(int(cambio['dias']))} de {anterior} sin usar)"
+
+
+def monto_primer_pago(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
+    """`monto_de`, menos los días del plan anterior, más la puesta en marcha que quedó por pagar al contratar (con precio 0, solo
+    la puesta en marcha)."""
+    monto = _monto_con_descuento(condiciones, periodicidad)
     puesta = puesta_en_marcha_a_pagar(condiciones)
     if puesta <= 0:
         return monto
@@ -724,14 +749,17 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
             # Canceló con la primera transferencia por confirmar y volvió a Gratis (spec 2026-11-27-cobro, §3): el pago se
             # registra, pero no hay vigencia que prometer. La cancelada no cuenta como abierta, así que pudo volver a
             # contratar: el plan que se nombra es el asignado vigente (C6), no el que supone la solicitud.
-            from abasto_api.planes import precio_acordado_vigente  # noqa: PLC0415
+            from abasto_api.planes import plan_efectivo, precio_acordado_vigente  # noqa: PLC0415
 
             vigente = await precio_acordado_vigente(sesion)
             if vigente is None:
                 vigencia = "Tu plan ya está cancelado y tu empresa sigue en el plan Gratis."
             else:
                 nombre_vigente = NOMBRE_PLAN.get(vigente[0], vigente[0])
-                vigencia = f"Esa contratación ya está cancelada; tu empresa está en el plan {nombre_vigente}."
+                # Canceló con un período pagado: sigue hasta su último día (spec 2026-12-16).
+                termina_en = (await plan_efectivo(sesion)).termina_en
+                cuando = "" if termina_en is None else f" hasta el {_fecha(cobro.ultimo_dia_antes_de(termina_en))}"
+                vigencia = f"Esa contratación ya está cancelada; tu empresa está en el plan {nombre_vigente}{cuando}."
         elif _con_precio_cero(solicitud.condiciones):
             # Con precio 0 se pagó solo la puesta en marcha: no hay un período pagado.
             vigencia = "Tu plan sigue activo."

@@ -1,7 +1,7 @@
 // Productos y proveedores desde la app, sin planilla (especificación del 27-11-2026): tipos de la API y funciones puras para
 // armar el cuerpo de cada formulario y los textos. Las reglas las vuelve a revisar la API (las mismas de la planilla).
 import type { components } from "../../../api/esquema";
-import { numero } from "../proveedores/ficha";
+import { numero, numeroParaCampo } from "../proveedores/ficha";
 
 export type Producto = components["schemas"]["ProductoSalida"];
 export type ProductoFila = components["schemas"]["ProductoFila"];
@@ -106,21 +106,23 @@ export function cuerpoDeProducto(datos: FormData, nuevo: boolean): Record<string
 /** Los valores con que se abre el formulario: los del producto guardado, o los de partida de la planilla. */
 export function valoresDeProducto(p: Producto | null): Valores {
   if (p === null) return { unidad_base: ["unidad"], estado_ciclo_vida: ["activo"] };
-  const v = (x: string | number | null | undefined) => (x === null || x === undefined ? [] : [String(x)]);
+  const v = (x: string | null | undefined) => (x === null || x === undefined ? [] : [x]);
+  // Los números, a la chilena («1260,504»): al guardar pasan por `numero()`, que lee «100.125» como cien mil.
+  const n = (x: number | null | undefined) => (x === null || x === undefined ? [] : [numeroParaCampo(x)]);
   const marca = (b: boolean) => (b ? ["on"] : []);
   return {
     descripcion: v(p.descripcion),
-    costo_unitario_clp: v(p.costo_unitario_clp),
+    costo_unitario_clp: n(p.costo_unitario_clp),
     unidad_base: v(p.unidad_base),
     estado_ciclo_vida: v(p.estado_ciclo_vida),
-    vida_util_dias_corridos: v(p.vida_util_dias_corridos),
+    vida_util_dias_corridos: n(p.vida_util_dias_corridos),
     es_critico: marca(p.es_critico),
     es_fraccionable: marca(p.es_fraccionable),
     es_estacional_declarado: marca(p.es_estacional_declarado),
     proveedor_id: v(p.proveedor_id),
-    moq: v(p.moq),
-    multiplo: v(p.multiplo),
-    factor: v(p.factor),
+    moq: n(p.moq),
+    multiplo: n(p.multiplo),
+    factor: n(p.factor),
     unidad_compra: v(p.unidad_compra),
   };
 }

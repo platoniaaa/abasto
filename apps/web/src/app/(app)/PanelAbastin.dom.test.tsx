@@ -204,7 +204,7 @@ test("cuando queda poco del mes lo avisa sin cifras", () => {
   expect(campo().disabled).toBe(false);
 });
 
-const APROBACION = { orden_id: "o1", numero_oc: 12, proveedor: "Ferretería Uno", monto_total_clp_sin_iva: 120000, proveedor_tiene_correo: true };
+const APROBACION = { orden_id: "o1", revision: 7, numero_oc: 12, proveedor: "Ferretería Uno", monto_total_clp_sin_iva: 120000, proveedor_tiene_correo: true };
 
 test("en Gratis la orden se aprueba sin enviar y Premium se nombra una sola vez, sin ventana emergente", async () => {
   abrir({ enviaPedidos: false });
@@ -223,6 +223,12 @@ test("con Premium aprueba y envía, sin hablar de Premium", async () => {
   await preguntar({ texto: "Te dejo la OC.", aprobaciones: [APROBACION] });
   expect(boton("Dale, aprobar y enviar")).toBeDefined();
   expect(contenedor.querySelector(".linea-premium")).toBeNull();
+  // «Dale» lleva la revisión de la OC que mostraba la tarjeta: si cambió después, la API no la aprueba.
+  const pedido = vi.fn(async () => Response.json({ error: { mensaje: "La orden cambió." } }, { status: 412 }));
+  vi.stubGlobal("fetch", pedido);
+  await act(async () => boton("Dale, aprobar y enviar")?.click());
+  expect(pedido).toHaveBeenCalledWith("/flujo/abastin/propuestas/o1/aprobar", expect.objectContaining({ method: "POST", body: JSON.stringify({ revision: 7 }) }));
+  expect(contenedor.textContent).toContain("La orden cambió.");
 });
 
 test("Abasto responde en su globo, como cuando saluda, y las pestañas no se confunden", async () => {

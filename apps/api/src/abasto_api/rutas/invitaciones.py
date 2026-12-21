@@ -22,7 +22,7 @@ from abasto_api.autenticacion.contexto import (
     registrar_ruta_publica_con_token,
 )
 from abasto_api.autenticacion.reautenticacion import segunda_clave_obligatoria
-from abasto_api.autenticacion.tasa import LimitadorTasa
+from abasto_api.autenticacion.tasa import LimitadorTasa, exigir_tasa
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa
 from abasto_api.claves import ClavesSolicitud
 from abasto_api.controles import dependencias_de_empresa
@@ -151,7 +151,13 @@ async def crear(
     return _con_etag(salida, f"/api/v1/invitaciones/{nueva}")
 
 
-@enrutador.post("/consultar", response_model=InvitacionPublica)
+@enrutador.post(
+    "/consultar",
+    response_model=InvitacionPublica,
+    # Pública: el tope por IP de los enlaces públicos se cuenta antes de abrir la sesión (revisión 12-12-2026 #37).
+    # Su propio límite por IP (revisión 12-12-2026 #18 y tercera vuelta, N12): no comparte el del enlace del proveedor.
+    dependencies=[Depends(exigir_tasa("tasa_consulta_invitacion_por_minuto"))],
+)
 async def consultar(solicitud: Request, datos: TokenInvitacion) -> InvitacionPublica:
     """Los datos de la página de la invitación, para quien aún no tiene cuenta. Solo `POST`: el token no va en la URL (T12-1)."""
     anonimo = ContextoC7(
@@ -217,9 +223,11 @@ async def reenviar(
     """Reenvía la invitación con otro enlace y otro vencimiento: 200 con la misma fila, o 201 con una nueva si ya estaba
     `vencida` en la base (T12-6)."""
     identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
-    claves, _reautenticacion = await _claves_y_reautenticacion(solicitud)
+    claves, reautenticacion = await _claves_y_reautenticacion(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        destino, es_nueva = await reenviar_invitacion(sesion, invitacion_id, revision, _consumidor_de_tasa(solicitud, claves))
+        destino, es_nueva = await reenviar_invitacion(
+            sesion, invitacion_id, revision, _consumidor_de_tasa(solicitud, claves), reautenticacion
+        )
         salida = await leer_invitacion(sesion, destino)
     await _encolar(solicitud, destino)
     return _con_etag(salida, f"/api/v1/invitaciones/{destino}" if es_nueva else None)

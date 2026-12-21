@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { llamarApi } from "../../../../lib/api";
 import { copiarCookies, llamarAuth } from "../../../../lib/auth/manejador";
 import { sesionActual } from "../../../../lib/auth/sesion";
+import { dejarAviso, tomarAviso } from "../../../../lib/aviso_pagina";
 import { RUTA_ACEPTAR_TERMINOS } from "../../../../lib/entrada";
 import { COOKIE_INVITACION, esParaLaPersona, esperarInvitacion } from "../../../../lib/invitacion";
 import { salir } from "../../../(app)/acciones";
@@ -39,7 +40,11 @@ async function unirme(token: string) {
   // El mensaje de este error trae el correo invitado: la página ya dice, sin él, que no es para esta cuenta.
   if (!r.ok && r.error.codigo === "CORREO_NO_COINCIDE") redirect(`/invitacion/${token}`);
   if (!r.ok && r.error.codigo === "TERMINOS_PENDIENTES") await recordar(token, RUTA_ACEPTAR_TERMINOS); // vuelve aquí después de aceptar
-  if (!r.ok) redirect(`/invitacion/${token}?error=${encodeURIComponent(r.error.mensaje)}`);
+  if (!r.ok) {
+    // Tercera vuelta (#6): el mensaje va en la cookie del aviso, no en la dirección.
+    await dejarAviso(`/invitacion/${token}`, { error: r.error.mensaje });
+    redirect(`/invitacion/${token}`);
+  }
   const galletas = await cookies();
   galletas.delete(COOKIE_INVITACION);
   const activa = await llamarAuth("/organization/set-active", { cuerpo: { organizationId: r.datos.empresa_id }, cabeceras: new Headers(await headers()) });
@@ -57,9 +62,9 @@ function Seguir({ texto }: { texto: string }) {
   );
 }
 
-export default async function Invitacion({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function Invitacion({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const { error } = await searchParams;
+  const { error } = await tomarAviso(`/invitacion/${token}`);
   const [consulta, sesion] = await Promise.all([esperarInvitacion(token), sesionActual()]);
   const salida = sesion ? <Seguir texto="Seguir con mi cuenta" /> : <Link href="/entrar">Ir a entrar</Link>;
   if (consulta.estado === "sin_respuesta") {

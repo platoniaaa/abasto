@@ -20,8 +20,9 @@ import {
   RUTA_TRAS_VERIFICAR,
   segundosParaReenviar,
 } from "../../../lib/auth/registro";
+import { dejarAviso } from "../../../lib/aviso_pagina";
 import { planDeInteres } from "../../../lib/plan_interes";
-import { COOKIE_PLAN_INTERES } from "../../../lib/planes";
+import { COOKIE_PLAN_INTERES, planElegido } from "../../../lib/planes";
 
 export const metadata: Metadata = { title: "Revisa tu correo" };
 
@@ -35,6 +36,14 @@ const BUZONES = [
  * «Reenviar el correo» al correo pendiente (nunca a uno escrito en la pantalla). Uno por minuto desde este navegador; además, la web
  * no manda más de unos pocos por hora a un mismo correo (`servidor.ts`) y la respuesta es la misma si no mandó nada.
  */
+async function corregirCorreo(datos: FormData) {
+  "use server";
+  // Cuarta vuelta (T50): el borrador vuelve a /registro con el aviso de esta acción, no con `?corregir=1` en la dirección.
+  await dejarAviso("/registro", { corregir: "1" });
+  const plan = planElegido(String(datos.get("plan") ?? ""));
+  redirect(`/registro${plan ? `?plan=${plan}` : ""}`);
+}
+
 async function reenviar() {
   "use server";
   const galletas = await cookies();
@@ -103,7 +112,12 @@ export default async function RevisaCorreo({ searchParams }: { searchParams: Pro
                   Reenviar el correo
                 </button>
               </form>
-              <Link href={`/registro?corregir=1${plan ? `&plan=${plan}` : ""}`}>Corregir mi correo</Link>
+              <form action={corregirCorreo}>
+                <input type="hidden" name="plan" value={plan ?? ""} />
+                <button className="link-boton" type="submit">
+                  Corregir mi correo
+                </button>
+              </form>
             </div>
           )}
           <AyudaWhatsApp mensaje="Hola, creé mi cuenta en Abasto y no me llega el correo para confirmarla." />

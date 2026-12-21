@@ -709,6 +709,7 @@ El flujo que ve el usuario (registro, inicio de sesión, invitaciones, cuándo s
 | Pedidos de subida (`POST /api/v1/cargas/subidas`) y registros de carga (`POST /api/v1/cargas`), cada uno | 30 por hora | Empresa | `tasa_cargas_por_hora` |
 | Invitaciones creadas o reenviadas (revocar no devuelve cupo) | 20 por día | Empresa | `tasa_invitaciones_por_dia` |
 | Solicitudes de plan de pago | 3 por día | Empresa | `tasa_solicitudes_plan_por_dia` |
+| Seguir con un plan cancelado (`POST /plan/seguir`) | 3 por día, en un contador aparte | Empresa | `tasa_solicitudes_plan_por_dia` |
 | Recalcular a pedido | 6 por hora | Empresa | `tasa_recalculo_por_hora` |
 | Mensajes a Abastin | 20 por minuto y 300 por día | Usuario | `tasa_abastin_por_minuto`, `tasa_abastin_por_dia` |
 | Exportaciones y documentos | 30 por hora | Usuario | `tasa_exportaciones_por_hora` |
@@ -726,6 +727,8 @@ El flujo que ve el usuario (registro, inicio de sesión, invitaciones, cuándo s
 | Enlaces wa.me de un solo uso para conectar WhatsApp (B10) | 10 por hora | Usuario | `tasa_enlaces_whatsapp_por_hora` |
 | Intentos de vincular WhatsApp con el código del enlace, por número remitente (B10; se cuenta su SHA-256) | 10 por hora | Remitente | `tasa_vinculos_whatsapp_por_hora` |
 | Correos «Conecta tu WhatsApp» del administrador a su equipo (B10) | 20 por día | Empresa | `tasa_invitaciones_whatsapp_por_dia` |
+| Agendar, reprogramar o cancelar la reunión de puesta en marcha (cada una manda correos) | 6 por día | Empresa | `tasa_reuniones_por_dia` |
+| Consultas de la página pública de una invitación (`POST /api/v1/invitaciones/consultar`), por IP | 20 por minuto | Origen | `tasa_consulta_invitacion_por_minuto` |
 
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Better Auth debe aplicar sus límites con almacenamiento en base de datos (la memoria no sirve en funciones *serverless*), con las reglas por ruta de la tabla.

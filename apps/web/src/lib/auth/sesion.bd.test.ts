@@ -88,7 +88,7 @@ describe("RF-ARQ-005.CA1 · reautenticación con la contraseña (D15)", () => {
     const cabeceras = new Headers({ cookie });
     expect(await reautenticarConCabeceras(inst.auth, inst.pool, cabeceras, "equivocada-000")).toEqual({ ok: false, motivo: "contrasena_incorrecta" });
     expect((await sesionDe(cookie)).reauth).toBeGreaterThan(1199);
-    expect(await consulta(inst.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toEqual([{ intentos: 1 }]);
+    expect(await consulta(inst.pool, "SELECT count FROM \"rateLimit\" WHERE key = 'reautenticacion:' || $1", [id])).toEqual([{ count: 1 }]);
     const ok = await reautenticarConCabeceras(inst.auth, inst.pool, cabeceras, CLAVE);
     expect(ok.ok).toBe(true);
     expect((await sesionDe(cookie)).reauth).toBeLessThan(5);

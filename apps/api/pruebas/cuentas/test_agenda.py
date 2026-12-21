@@ -1,6 +1,8 @@
 """Agenda propia de la reunión de puesta en marcha (01 RF-PLAT-074; decisión del fundador del 20-11-2026)."""
 
 import asyncio
+import inspect
+import uuid
 from typing import Any
 
 import psycopg
@@ -128,7 +130,7 @@ def test_agendar_choque_aislamiento_y_cancelacion(cuentas: Any) -> None:
 
 
 @pytest.mark.bd
-def test_permisos_plazo_tope_y_recordatorio(cuentas: Any) -> None:
+def test_permisos_plazo_tope_y_recordatorio(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     fundador = cuentas.persona("fundador.agenda2@abasto.test", "Fundador", super_admin=True)
     ana = cuentas.persona("ana.agenda2@abasto.test", "Ana")
     compradora = cuentas.persona("compra.agenda2@abasto.test", "Compradora")
@@ -176,7 +178,11 @@ def test_permisos_plazo_tope_y_recordatorio(cuentas: Any) -> None:
     r = reprogramar(libres[-6])
     assert r.status_code == 409 and r.json()["error"]["codigo"] == "LIMITE_DE_CAMBIOS"
 
-    # Dentro de las 12 horas: fuera de plazo.
+    # Dentro de las 12 horas: fuera de plazo. Ya van 6 cambios hoy (también los rechazados), el cupo diario de la reunión
+    # (tercera vuelta, #17): esta parte mide el plazo, con un contador nuevo.
+    from abasto_api.autenticacion.tasa import LimitadorTasa  # noqa: PLC0415
+
+    monkeypatch.setattr(cuentas.cliente.app.state, "limitador", LimitadorTasa())
     cuentas.ejecutar(
         "UPDATE abasto.reunion SET secuencia = 0, inicia_en = now() + interval '5 hours', "
         "termina_en = now() + interval '6 hours', "
@@ -216,3 +222,153 @@ def test_permisos_plazo_tope_y_recordatorio(cuentas: Any) -> None:
     )
     assert r.status_code == 204, r.text
     assert cuentas.valor("SELECT recordatorio_enviado_en FROM abasto.reunion WHERE id = %(i)s", i=reunion["id"]) is None
+
+
+@pytest.mark.bd
+def test_la_invitacion_va_solo_a_un_administrador_de_la_empresa(cuentas: Any) -> None:
+    """Revisión #17: el correo de la invitación lo escribía el cliente; se mandaban invitaciones con la marca a cualquiera."""
+    fundador = cuentas.persona("fundador.invita@abasto.test", "Fundador", super_admin=True)
+    ana = cuentas.persona("ana.invita@abasto.test", "Ana")
+    a = cuentas.empresa(ana, "Ferretería Invita", plan="prueba")
+    _configurar(cuentas, fundador)
+    _contratar(cuentas, ana, a)
+    inicio = _libres(cuentas, ana, a)[0]
+    r = cuentas.cliente.post(
+        "/api/v1/reunion_puesta_en_marcha",
+        json={"inicia_en": inicio, "persona_nombre": "Ana", "persona_correo": "victima@otra.test"},
+        headers=cuentas.cabeceras(ana, a),
+    )
+    assert (r.status_code, r.json()["error"]["codigo"]) == (422, "VALIDACION"), r.text
+    r = cuentas.cliente.post(
+        "/api/v1/reunion_puesta_en_marcha",
+        json={"inicia_en": inicio, "persona_nombre": "Ana", "persona_correo": ana.correo.upper()},
+        headers=cuentas.cabeceras(ana, a),
+    )
+    assert r.status_code == 201, r.text
+    assert cuentas.valor("SELECT persona_correo FROM abasto.reunion WHERE id = %(i)s", i=r.json()["id"]) == ana.correo
+
+
+@pytest.mark.bd
+def test_cambiar_la_reunion_tiene_limite_de_tasa(cuentas: Any) -> None:
+    """Revisión #17: ninguna ruta de la reunión tenía límite, y cada una manda correos."""
+    from abasto_api.rutas import agenda as rutas_agenda  # noqa: PLC0415
+
+    dependencias = {
+        ruta.path: [d.call for d in ruta.dependant.dependencies]  # type: ignore[attr-defined]
+        for ruta in rutas_agenda.enrutador.routes
+        if "POST" in getattr(ruta, "methods", set())
+    }
+    assert len(dependencias) == 3
+    for llamadas in dependencias.values():
+        claves = [
+            inspect.getclosurevars(c).nonlocals.get("clave")
+            for c in llamadas
+            if getattr(c, "__qualname__", "").startswith("exigir_tasa")
+        ]
+        # Tercera vuelta (#17): su propia clave, no la de invitaciones del equipo.
+        assert claves == ["tasa_reuniones_por_dia"]
+
+
+@pytest.mark.bd
+def test_la_reunion_tiene_su_propio_cupo_diario(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tercera vuelta (#17): el séptimo cambio del día responde 429, y el cupo de invitaciones del equipo no se toca."""
+    from abasto_api.autenticacion.tasa import LimitadorTasa  # noqa: PLC0415
+
+    limitador = LimitadorTasa()
+    monkeypatch.setattr(cuentas.cliente.app.state, "limitador", limitador)
+    ana = cuentas.persona("ana.cupo@abasto.test", "Ana")
+    a = cuentas.empresa(ana, "Ferretería Cupo", plan="prueba")
+    estados = [
+        cuentas.cliente.post(
+            f"/api/v1/reunion_puesta_en_marcha/{uuid.uuid4()}/cancelar", headers={**cuentas.cabeceras(ana, a), "If-Match": '"1"'}
+        ).status_code
+        for _ in range(7)
+    ]
+    assert 429 not in estados[:6] and estados[6] == 429, estados
+    contadas = {clave for clave, _ in limitador._instantes}  # noqa: SLF001
+    assert "tasa_reuniones_por_dia" in contadas and "tasa_invitaciones_por_dia" not in contadas
+
+
+@pytest.mark.bd
+def test_el_cambio_va_a_un_administrador_vigente(cuentas: Any) -> None:
+    """Tercera vuelta (N13): si el invitado ya no es Administrador, reprogramar o cancelar no le manda el cambio a su correo."""
+    fundador = cuentas.persona("fundador.vigente@abasto.test", "Fundador", super_admin=True)
+    ana = cuentas.persona("ana.vigente@abasto.test", "Ana")
+    beto = cuentas.persona("beto.vigente@abasto.test", "Beto")
+    a = cuentas.empresa(ana, "Ferretería Vigente", plan="prueba")
+    membresia_beto = cuentas.miembro(a, beto, "administrador")
+    _configurar(cuentas, fundador)
+    _contratar(cuentas, ana, a)
+    libres = _libres(cuentas, ana, a)
+    r = cuentas.cliente.post(
+        "/api/v1/reunion_puesta_en_marcha",
+        json={"inicia_en": libres[-1], "persona_nombre": "Beto", "persona_correo": beto.correo},
+        headers=cuentas.cabeceras(ana, a),
+    )
+    assert r.status_code == 201, r.text
+    reunion = r.json()["id"]
+    correo = "SELECT persona_correo FROM abasto.reunion WHERE id = %(i)s"
+    assert cuentas.valor(correo, i=reunion) == beto.correo
+
+    # Beto deja de ser Administrador: Ana reprograma y el cambio le llega a ella.
+    cuentas.ejecutar("UPDATE abasto.membresia SET rol = 'comprador' WHERE id = %(m)s", m=membresia_beto)
+    r = cuentas.cliente.post(
+        f"/api/v1/reunion_puesta_en_marcha/{reunion}/reprogramar",
+        json={"inicia_en": libres[-2]},
+        headers={**cuentas.cabeceras(ana, a), **_rev(cuentas, "reunion", reunion)},
+    )
+    assert r.status_code == 200, r.text
+    assert cuentas.valor(correo, i=reunion) == ana.correo
+
+    # Beto vuelve a ser Administrador y queda invitado; deja la empresa y el fundador cancela: va al Administrador que queda.
+    cuentas.ejecutar("UPDATE abasto.membresia SET rol = 'administrador' WHERE id = %(m)s", m=membresia_beto)
+    cuentas.ejecutar("UPDATE abasto.reunion SET persona_correo = %(c)s WHERE id = %(i)s", c=beto.correo, i=reunion)
+    cuentas.ejecutar("UPDATE abasto.membresia SET estado = 'desactivada' WHERE id = %(m)s", m=membresia_beto)
+    r = cuentas.cliente.post(
+        f"/api/v1/plataforma/reuniones/{reunion}/cancelar",
+        json={"motivo": "Lo pidió por teléfono"},
+        headers={**cuentas.cabeceras(fundador), **_rev(cuentas, "reunion", reunion)},
+    )
+    assert r.status_code == 204, r.text
+    assert cuentas.valor(correo, i=reunion) == ana.correo
+    assert cuentas.valor("SELECT persona_nombre FROM abasto.reunion WHERE id = %(i)s", i=reunion) == "Ana"  # T46
+
+
+@pytest.mark.bd
+def test_el_recordatorio_de_24_horas_va_a_un_administrador_vigente(cuentas: Any) -> None:
+    """Cuarta vuelta (N13 parcial): si nadie tocaba la reunión, el recordatorio salía al correo guardado al agendar."""
+    from abasto_api.trabajos.agenda import mandar_recordatorios  # noqa: PLC0415
+
+    fundador = cuentas.persona("fundador.recuerda@abasto.test", "Fundador", super_admin=True)
+    ana = cuentas.persona("ana.recuerda@abasto.test", "Ana")
+    beto = cuentas.persona("beto.recuerda@abasto.test", "Beto")
+    a = cuentas.empresa(ana, "Ferretería Recuerda", plan="prueba")
+    membresia_beto = cuentas.miembro(a, beto, "administrador")
+    _configurar(cuentas, fundador)
+    _contratar(cuentas, ana, a)
+    libres = _libres(cuentas, ana, a)
+    r = cuentas.cliente.post(
+        "/api/v1/reunion_puesta_en_marcha",
+        json={"inicia_en": libres[-1], "persona_nombre": "Beto", "persona_correo": beto.correo},
+        headers=cuentas.cabeceras(ana, a),
+    )
+    assert r.status_code == 201, r.text
+    reunion = r.json()["id"]
+    cuentas.ejecutar("UPDATE abasto.membresia SET estado = 'desactivada' WHERE id = %(m)s", m=membresia_beto)
+    cuentas.ejecutar(
+        "UPDATE abasto.reunion SET inicia_en = now() + interval '5 hours', termina_en = now() + interval '6 hours', "
+        "bloqueo = tstzrange(now() + interval '5 hours', now() + interval '7 hours') WHERE id = %(i)s",
+        i=reunion,
+    )
+    url = cuentas.cliente.app.state.motores.trabajador.url.render_as_string(hide_password=False)
+
+    async def pasada() -> int:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            return await mandar_recordatorios(motor, "prueba-recuerda", None)
+        finally:
+            await motor.dispose()
+
+    asyncio.run(pasada(), loop_factory=asyncio.SelectorEventLoop)
+    datos = "SELECT persona_correo, persona_nombre, recordatorio_enviado_en IS NOT NULL FROM abasto.reunion WHERE id = %(i)s"
+    assert cuentas.fila(datos, i=reunion) == (ana.correo, "Ana", True)

@@ -396,8 +396,9 @@ def test_objetos_en_public_ignora_extensiones(conexion_desechable) -> None:
 def test_funciones_definer_son_exactamente_las_de_07_menos_pendientes(conexion_migrada) -> None:
     esperadas = funciones_puerta(RUTA_07) - FUNCIONES_PENDIENTES.keys()
     # + los dos disparadores de la baja (`b7d9f1a3c5e8`), las tres del borrado de una empresa (`a1c4e7b0d3f6`),
-    # `app.cargas_interrumpidas` de la vigilancia (`d9f2b4c6a8e1`) y la de los correos rebotados (`d9f1b3c5e7a2`).
-    assert len(esperadas) == 31
+    # `app.cargas_interrumpidas` de la vigilancia (`d9f2b4c6a8e1`) y la de los correos rebotados (`d9f1b3c5e7a2`),
+    # `app.podar_corridas_motor` de los cálculos anteriores (`e5a7c9d1f3b6`).
+    assert len(esperadas) == 32
     assert funciones_definer_faltantes(conexion_migrada, esperadas) == []
     assert funciones_definer_indebidas(conexion_migrada, esperadas) == []
 

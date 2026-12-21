@@ -146,6 +146,7 @@ class Accion(StrEnum):
     COBRO_PAGADO = "cobro.pagado"
     COBRO_ANULADO = "cobro.anulado"
     PLAN_CANCELADO = "plan.cancelado"
+    PLAN_CANCELACION_DESHECHA = "plan.cancelacion_deshecha"
     ENVIO_CORREO_REBOTADO = "envio_correo.rebotado"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
     NO_REPONER_MARCADO = "no_reponer.marcado"
@@ -322,7 +323,8 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.COMPRA_CALZADA_CAMBIADA: "Agregó a la orden, entregó o anuló una compra para el pedido de un cliente",
     Accion.SOLICITUD_SUCURSAL_CREADA: "Pidió un producto para su sucursal",
     Accion.SOLICITUD_SUCURSAL_RESUELTA: "Aceptó o rechazó el pedido de una sucursal",
-    Accion.PLAN_CANCELADO: "Canceló el plan de pago y volvió a Gratis",
+    Accion.PLAN_CANCELADO: "Canceló el plan de pago",
+    Accion.PLAN_CANCELACION_DESHECHA: "Se arrepintió de cancelar y siguió con su plan de pago",
     Accion.ENVIO_CORREO_REBOTADO: "Un correo de Abasto rebotó o lo marcaron como no deseado",
 }
 """La acción en palabras, en pasado y en tercera persona, para la pantalla de auditoría (01 RF-PLAT-101)."""

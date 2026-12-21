@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { debeActivarSegundaClave, limpiarCodigo, secretoDeUri, segundaClaveObligatoria } from "./segunda_clave";
+import { debeActivarSegundaClave, debeCodigoDeSesion, limpiarCodigo, secretoDeUri, segundaClaveObligatoria } from "./segunda_clave";
 
 test("B10 · la segunda clave es obligatoria en pruebas y producción, y se puede forzar en local", () => {
   // Voluntaria desde el 28-11-2026: vacía vale `no` también en pruebas y producción (como en la API).
@@ -28,4 +28,12 @@ test("B10 · el código se limpia y se distingue del de respaldo", () => {
   expect(limpiarCodigo("12")).toBeNull();
   expect(secretoDeUri("otpauth://totp/Abasto:ana?secret=JBSWY3DPEHPK3PXP&issuer=Abasto")).toBe("JBSW Y3DP EHPK 3PXP");
   expect(secretoDeUri("no-es-uri")).toBeNull();
+});
+
+test("Revisión #12 · quien tiene segunda clave y abrió sesión sin el código debe escribirlo", () => {
+  expect(debeCodigoDeSesion({ segundaClave: true, segundoFactorVerificado: false })).toBe(true);
+  expect(debeCodigoDeSesion({ segundaClave: true, segundoFactorVerificado: true })).toBe(false);
+  expect(debeCodigoDeSesion({ segundaClave: false, segundoFactorVerificado: false })).toBe(false);
+  // Sin el dato (sesión de prueba armada a mano) no se manda a nadie a un ciclo.
+  expect(debeCodigoDeSesion({ segundaClave: true })).toBe(false);
 });

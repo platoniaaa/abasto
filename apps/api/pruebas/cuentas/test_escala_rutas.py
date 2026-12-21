@@ -8,8 +8,9 @@ from uuid import uuid4
 import pytest
 from cuentas.caso_a1 import AYER
 from cuentas.test_flujo_compra import _calcular, _empresa_con_datos, _subir, _xlsx
+from unitarias.test_lectura_aislada import _estilos_hostiles
 
-from abasto_api.compras import lector
+from abasto_api.compras import aislado
 
 
 @pytest.mark.bd
@@ -34,8 +35,9 @@ def test_detalle_igual_a_la_fila_de_la_lista_y_aislado(cuentas: Any) -> None:
 
 @pytest.mark.bd
 def test_la_planilla_se_lee_fuera_del_bucle(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Leer el .xlsx es CPU puro: corre en un hilo sin bucle de eventos, y el resultado de la carga es el mismo."""
-    original = lector.analizar
+    """Leer el .xlsx es CPU puro: corre en un proceso hijo con topes (`aislado`), esperado desde un hilo sin bucle de eventos, y
+    el resultado de la carga es el mismo."""
+    original = aislado._correr_hijo  # noqa: SLF001
     hilos: list[bool] = []
 
     def analizar(*args: Any, **kwargs: Any) -> Any:
@@ -46,7 +48,7 @@ def test_la_planilla_se_lee_fuera_del_bucle(cuentas: Any, monkeypatch: pytest.Mo
             hilos.append(True)  # sin bucle corriendo: es un hilo aparte, no el de la API
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(lector, "analizar", analizar)
+    monkeypatch.setattr(aislado, "_correr_hijo", analizar)
     cab = _empresa_con_datos(cuentas, "Lectura en hilo", "hilo@abasto.test")
     assert hilos == [True, True, True, True]  # proveedores, productos, ventas y stock
     resumen = cuentas.cliente.get("/api/v1/cargas/resumen", headers=cab).json()
@@ -68,3 +70,16 @@ def test_pares_y_ultima_foto_del_calculo(cuentas: Any) -> None:
     filas = {f["codigo"]: f for f in cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"]}
     assert set(filas) == {"A1", "B1"}
     assert (filas["A1"]["stock_fisico"], filas["B1"]["stock_fisico"]) == (30, 4)
+
+
+@pytest.mark.bd
+def test_un_archivo_hostil_no_bota_la_api(cuentas: Any) -> None:
+    """Revisión 12-12-2026, cuarta vuelta: el .xlsx de 50 KB que dentro de la API subía +368 MB ahora se lee en el hijo con
+    tope. La persona ve el consejo para dividir y la siguiente petición a la API responde bien."""
+    cab = _empresa_con_datos(cuentas, "Archivo hostil", "hostil@abasto.test")
+    respuesta = _subir(cuentas, cab, "productos", _estilos_hostiles())
+    assert not respuesta["aceptada"]
+    assert aislado.CAUSA_DEMASIADO_PESADO in respuesta["errores"][0]["mensaje"]
+    siguiente = cuentas.cliente.get("/api/v1/cargas/resumen", headers=cab)
+    assert siguiente.status_code == 200, siguiente.text
+    assert siguiente.json()["productos"] == 1

@@ -101,7 +101,19 @@ def test_con_segunda_clave_activa_dar_rol_administrador_pide_el_codigo(cuentas) 
     cuentas.miembro(a, beto, "comprador")
     m = membresia_de(cuentas, a, beto)
     cuentas.ejecutar('UPDATE better_auth."user" SET "twoFactorEnabled" = true WHERE id = %(u)s', u=ana.auth_user_id)
+    # Sin el código en esta sesión ni siquiera entra (revisión 12-12-2026 #12: quien la activó, la pone).
     r = cambiar(cuentas, ana, a, m, {"rol": "administrador"}, reautenticado_hace=timedelta(minutes=1))
+    assert error(r) == (403, "SEGUNDO_FACTOR_REQUERIDO")
+    # Con el código de hace rato y la contraseña recién escrita, el cambio de rol pide el código de nuevo.
+    r = cambiar(
+        cuentas,
+        ana,
+        a,
+        m,
+        {"rol": "administrador"},
+        reautenticado_hace=timedelta(minutes=1),
+        segundo_factor_hace=timedelta(minutes=30),
+    )
     assert error(r) == (403, "REAUTENTICACION_REQUERIDA") and r.json()["error"]["detalle"] == {"metodo": "codigo"}
     assert cuentas.valor("SELECT rol FROM abasto.membresia WHERE id = %(m)s", m=m) == "comprador"
     r = cambiar(cuentas, ana, a, m, {"rol": "administrador"}, reautenticado_hace=None, segundo_factor_hace=timedelta(minutes=1))

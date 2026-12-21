@@ -183,3 +183,146 @@ def test_xlsx_en_solo_lectura_tambien_rellena_combinadas() -> None:
     (leida,), _ = lector.abrir(salida.getvalue(), "grande.xlsx")
     assert leida.filas[2][:3] == ("A2", "Centro", 4)
     assert leida.rangos_combinados == 1
+
+
+def test_el_tope_de_celdas_se_mira_mientras_se_lee_la_hoja(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Revisión #16: antes se armaba el diccionario con todas las celdas y recién después se comparaba con el tope."""
+    fila_mulrk = b"".join(struct.pack("<HI", 0, _rk_entero(c)) for c in range(50))
+    celdas = [_reg(0x00BD, struct.pack("<HH", f, 0) + fila_mulrk + struct.pack("<H", 49)) for f in range(150)]
+    contenido = _cfb(_workbook(celdas, []))
+    cortes: list[str] = []
+    original = xls._hoja
+
+    def espia(*args: object, **kwargs: object) -> object:
+        try:
+            return original(*args, **kwargs)  # type: ignore[arg-type]
+        except xls.XlsInvalido:
+            cortes.append("dentro de la hoja")
+            raise
+
+    monkeypatch.setattr(xls, "_hoja", espia)
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(contenido, max_bytes=10**7, max_filas=1000, max_columnas=256, max_celdas=1000)
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+    assert cortes == ["dentro de la hoja"]  # se cortó al leer, sin armar las 7.500 celdas
+    (hoja,) = xls.leer(contenido, max_bytes=10**7, max_filas=1000, max_columnas=256, max_celdas=7500)
+    assert len(hoja.filas) == 150
+
+
+def test_los_rangos_combinados_repetidos_o_enormes_tienen_tope() -> None:
+    rangos = [(0, 0, 999, 199)] * 50 + [(n, 0, 999, 199) for n in range(10)]
+    filas: list[tuple[object, ...]] = [(1,)] * 1000
+    with pytest.raises(xls.XlsInvalido):
+        xls.rellenar_combinados(filas, rangos, 256, 1_000_000)
+    filas = [(1,)] * 1000
+    assert xls.rellenar_combinados(filas, [(0, 0, 999, 1)] * 50, 256, 1_000_000) == 1000  # los repetidos se ignoran
+
+
+# --- Tercera vuelta (12-12-2026) -----------------------------------------------------------------------------------------------
+
+
+def test_un_mergedcells_que_declara_rangos_que_no_trae_no_da_vueltas() -> None:
+    """Un registro de 6 bytes que declaraba 65.535 rangos daba 65.535 vueltas: 1 MB de esos eran minutos de CPU."""
+    import time  # noqa: PLC0415
+
+    vacios = [_reg(0x00E5, struct.pack("<H", 0xFFFF))] * 5000
+    contenido = _cfb(_workbook([_numero(0, 0, 1), *vacios], []))
+    inicio = time.monotonic()
+    (hoja,) = xls.leer(contenido, max_bytes=10**7, max_filas=100, max_columnas=10)
+    assert time.monotonic() - inicio < 2
+    assert hoja.rangos_combinados == 0 and hoja.filas == [(1,)]
+
+
+def test_una_hoja_que_no_empieza_en_un_bof_no_se_lee() -> None:
+    flujo = bytearray(_workbook([_numero(0, 0, 1)], []))
+    pos = flujo.index(struct.pack("<H", 0x0809), 4)  # el BOF de la hoja (el primero es el del libro)
+    flujo[pos : pos + 2] = struct.pack("<H", 0x0203)
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(_cfb(bytes(flujo)), max_bytes=10**7, max_filas=100, max_columnas=10)
+    assert error.value.codigo == "TIPO_ARCHIVO_NO_PERMITIDO"
+
+
+def test_la_tabla_de_textos_cuenta_lo_que_ocupa_en_memoria() -> None:
+    """La SST se arma entera antes de leer una celda: 4 millones de textos de 2 letras eran unos 250 MB."""
+    contenido = _cfb(_workbook([_sst(0, 0, 0)], [f"t{n}" for n in range(2000)]))
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(contenido, max_bytes=10**7, max_filas=100, max_columnas=10, max_peso=50_000)
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+    assert error.value.causa == xls.CAUSA_DEMASIADOS_DATOS
+    (hoja,) = xls.leer(contenido, max_bytes=10**7, max_filas=100, max_columnas=10, max_peso=10**6)
+    assert hoja.filas == [("t0",)]
+
+
+def test_las_filas_vacias_del_medio_suman_lo_que_ocupan() -> None:
+    """Antes no sumaban: 600 hojas con una celda en la fila 65.535 eran 315 MB de listas sin contar."""
+    contenido = _cfb(_workbook([_numero(60_000, 0, 1)], []))
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(contenido, max_bytes=10**7, max_filas=65_536, max_columnas=10, max_peso=300_000)
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+    (hoja,) = xls.leer(contenido, max_bytes=10**7, max_filas=65_536, max_columnas=10, max_peso=10**6)
+    assert len(hoja.filas) == 60_001
+
+
+def test_las_filas_anchas_se_miden_antes_de_armarlas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dos celdas por fila, en las columnas 0 y 255: la hoja pasa al leerla, pero sus filas de 256 ranuras no se arman."""
+    celdas = [_reg(0x0205, struct.pack("<HHHBB", f, c, 0, 1, 0)) for f in range(1000) for c in (0, 255)]  # BOOLERR: verdadero
+    contenido = _cfb(_workbook(celdas, []))
+    armadas: list[int] = []
+    original = xls.rellenar_combinados
+
+    def espia(filas: list[tuple[object, ...]], *args: object) -> int:
+        armadas.append(len(filas))
+        return original(filas, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(xls, "rellenar_combinados", espia)
+    with pytest.raises(xls.XlsInvalido):
+        xls.leer(contenido, max_bytes=10**7, max_filas=2000, max_columnas=256, max_peso=1_000_000)
+    assert armadas == []  # se rechazó antes de armar las 1.000 tuplas de 256
+    (hoja,) = xls.leer(contenido, max_bytes=10**7, max_filas=2000, max_columnas=256, max_peso=5_000_000)
+    assert len(hoja.filas[0]) == 256
+
+
+def test_el_peso_de_una_fila_cuenta_lo_largo_de_sus_textos() -> None:
+    corto, largo, emoji = xls.peso_fila(("a",)), xls.peso_fila(("a" * 1000,)), xls.peso_fila(("😀" * 1000,))
+    assert corto < largo < emoji
+    assert xls.peso_fila(()) == xls.PESO_PUNTERO
+
+
+def _globales_con_continue(continues: bytes, sst: bytes = struct.pack("<II", 0, 0)) -> bytearray:
+    return bytearray(_bof(0x05) + _reg(0x00FC, sst) + continues + _reg(0x000A, b""))
+
+
+def test_los_continue_vacios_no_pesan_64_bytes_y_cuentan_en_el_peso() -> None:
+    """Cuarta vuelta: con el flujo en un bytearray, cada CONTINUE vacío era un bytearray propio de 64 B y no contaba en el
+    peso (3 M en un .xls de 12 MB subían +232 MB). Ahora es el mismo `bytes` vacío y suma al peso de la SST."""
+    import tracemalloc  # noqa: PLC0415
+
+    n = 200_000
+    flujo = _globales_con_continue(_reg(0x003C, b"") * n)
+    tracemalloc.start()
+    try:
+        xls._globales(flujo, 100 * 1024 * 1024)  # noqa: SLF001
+        _, pico = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert pico / n < 20, f"{pico / n:.0f} B por CONTINUE"
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls._globales(flujo, 1024 * 1024)  # noqa: SLF001 -- 200.000 × 41 B pasan 1 MB
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+
+
+def test_saltar_lo_que_sobra_de_un_texto_no_copia_los_trozos() -> None:
+    """`extra` = 0xFFFFFFFF con CONTINUE de 1 byte: juntar lo saltado con `+=` crecía con el cuadrado."""
+    import time  # noqa: PLC0415
+
+    texto = struct.pack("<HB", 0, 0x04) + struct.pack("<I", 0xFFFFFFFF)
+
+    def tarda(m: int) -> float:
+        flujo = _globales_con_continue(_reg(0x003C, b"x") * m, struct.pack("<II", 1, 1) + texto)
+        inicio = time.perf_counter()
+        with pytest.raises(xls.XlsInvalido):
+            xls._globales(flujo, 100 * 1024 * 1024)  # noqa: SLF001
+        return time.perf_counter() - inicio
+
+    tarda(1_000)
+    assert tarda(160_000) < 6 * max(tarda(40_000), 0.01)  # cuatro veces más trozos, no dieciséis veces más tiempo

@@ -1,7 +1,7 @@
 import "./TarjetaEjemplo.css";
 
 import { Etiqueta } from "../Etiqueta";
-import { COMPRA_EJEMPLO, PEDIR } from "../portada/ejemplo";
+import { COMPRA_EJEMPLO, PEDIR } from "../portada/VentanaEjemplo";
 
 export type RubroEjemplo = "ferreteria" | "repuestos";
 

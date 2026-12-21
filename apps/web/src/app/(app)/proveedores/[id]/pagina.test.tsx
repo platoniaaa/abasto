@@ -113,6 +113,20 @@ describe("/proveedores/[id]", () => {
     expect(html).not.toContain("¿Por qué?");
   });
 
+  it("los números de los campos van a la chilena, para que guardar sin tocarlos no los multiplique por 1.000", async () => {
+    const html = await pagina({
+      monto_minimo_clp: 1260.504,
+      moq_defecto: 0.125,
+      multiplo_defecto: 1000,
+      costo_pedir_clp: 15000.5,
+      cada_dias_habiles: 2.5,
+      productos: [{ producto_id: "a1", revision: 1, codigo: "A1", nombre: "Producto A", moq: 1260.504, multiplo: 0.125, es_principal: true }],
+    });
+    for (const [nombre, valor] of [["monto_minimo_clp", "1260,504"], ["moq_defecto", "0,125"], ["multiplo_defecto", "1000"], ["costo_pedir_clp", "15000,5"], ["cada_dias_habiles", "2,5"], ["moq", "1260,504"], ["multiplo", "0,125"]]) {
+      expect(html).toMatch(new RegExp(`name="${nombre}"[^>]*value="${valor}"`));
+    }
+  });
+
   it("fuera del plan gratis: avisa y no muestra la frecuencia ni la ayuda de Abasto", async () => {
     const aviso = "Tu plan gratis optimiza 10 proveedores. Los demás se guardan y siguen en tus sugerencias.";
     const html = await pagina({ en_plan: false, aviso_plan: aviso, frecuencia: null });

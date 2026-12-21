@@ -88,14 +88,15 @@ describe("/configuracion: gestión del equipo y las sucursales", () => {
 
   it("RF-PLAT-034.CA4 · devolver el acceso a un Administrador pide la contraseña, o el código si tiene segunda clave", async () => {
     let html = await pagina();
-    // Solo el formulario de Fede (Administrador) la pide; el de Carla (Compradora) no.
-    expect(html.match(/name="contrasena"/g)).toHaveLength(1);
+    // Solo el formulario de Fede (Administrador) la pide; el de Carla (Compradora) no. El otro es el de invitar (#5).
+    expect(html.match(/name="contrasena"/g)).toHaveLength(2);
+    expect(html).toContain('id="invitar-clave"');
     expect(html).toContain('id="devolver-m4-clave"');
     expect(html).not.toContain("devolver-m3");
     sesion.segundaClave = true;
     html = await pagina();
     expect(html).not.toContain('name="contrasena"');
-    expect(html.match(/name="codigo_2fa"/g)).toHaveLength(1);
+    expect(html.match(/name="codigo_2fa"/g)).toHaveLength(2);
   });
 
   it("RF-PLAT-020.CA1 · cada sucursal muestra su rol, región y si vende al público; CA6 · la región se edita", async () => {

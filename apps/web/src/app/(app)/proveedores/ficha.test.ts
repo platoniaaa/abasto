@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cuerpoDeFicha, type Frecuencia, textoFaltantes, textoFrecuencia, valorLegible } from "./ficha";
+import { cuerpoDeFicha, type Frecuencia, numero, numeroParaCampo, textoFaltantes, textoFrecuencia, valorLegible } from "./ficha";
 
 const FR: Frecuencia = {
   estado: "ok",
@@ -68,6 +68,36 @@ describe("ficha del proveedor", () => {
       dias_despacho: null,
       es_importado: false,
     });
+  });
+
+  it("lee los números a la chilena: coma decimal y punto de miles", () => {
+    expect(numero("1260,504")).toBe(1260.504);
+    expect(numero("1.000")).toBe(1000);
+    expect(numero("1.000,5")).toBe(1000.5);
+    expect(numero("$12.500")).toBe(12500);
+    expect(numero("1.000.000")).toBe(1000000);
+    expect(numero("abc")).toBeNaN();
+  });
+
+  it("un punto que no es de miles a la chilena es decimal: «0.125» no es 125", () => {
+    expect(numero("0.125")).toBe(0.125);
+    expect(numero("0.500")).toBe(0.5);
+    expect(numero("-0.250")).toBe(-0.25);
+    expect(numero("2.5")).toBe(2.5);
+    expect(numero("1260.504")).toBe(1260.504);
+    expect(numero("1.000.5")).toBeNaN();
+    for (const n of [100.125, 1.5, 0.125]) expect(numero(numeroParaCampo(n))).toBe(n);
+  });
+
+  it("escribe en los campos los números de la API como los lee numero(): coma decimal, sin punto de miles", () => {
+    expect([numeroParaCampo(1260.504), numeroParaCampo(0.125), numeroParaCampo(1000), numeroParaCampo(1234567.8912)]).toEqual([
+      "1260,504",
+      "0,125",
+      "1000",
+      "1234567,8912",
+    ]);
+    expect([numeroParaCampo(null), numeroParaCampo(undefined)]).toEqual(["", ""]);
+    for (const n of [1260.504, 0.125, 1000, 1000.5, 12.5, 1234567.8912, 0]) expect(numero(numeroParaCampo(n))).toBe(n);
   });
 
   it("muestra los valores de la tarjeta en palabras", () => {

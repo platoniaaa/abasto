@@ -262,3 +262,33 @@
     transition: none;
   }
 }
+
+/* Archivos subidos sin terminar (revisión #13): una fila por archivo, con su botón Descartar al lado. */
+.datos-sin-terminar {
+  margin-bottom: 1rem;
+}
+
+.datos-sin-terminar h2 {
+  margin-bottom: 0.25rem;
+}
+
+.datos-sin-terminar ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.datos-sin-terminar li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.datos-sin-terminar form {
+  margin: 0;
+}

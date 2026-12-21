@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 
 import { CamposIdentidad } from "../../../componentes/datos/CamposIdentidad";
 import { llamarApi } from "../../../lib/api";
+import { confirmarIdentidad } from "../../../lib/auth/confirmar";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { enlaceDeInvitacionLocal } from "../../../lib/buzon_local";
 import { diaEnSantiago, fecha } from "../../../lib/formato";
@@ -78,6 +79,11 @@ async function crearSucursal(datos: FormData) {
 
 async function invitar(datos: FormData) {
   "use server";
+  // Invitar a un Administrador pide reautenticación en la API: se confirma antes (revisión 12-12-2026 #5).
+  if (esRolAdministrador(String(datos.get("funcion")))) {
+    const identidad = await confirmarIdentidad(datos);
+    if (identidad !== null) volver(identidad);
+  }
   const r = await llamarApi("/api/v1/invitaciones", {
     metodo: "POST",
     cuerpo: {
@@ -305,7 +311,11 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
                 </div>
                 {gestionaUsuarios && (
                   <div className="acciones-fila">
-                    <form action={reenviarInvitacion.bind(null, x.id, x.revision, x.correo)}><button className="btn sec2 peq" type="submit">Reenviar</button></form>
+                    <form className="acciones-fila" action={reenviarInvitacion.bind(null, x.id, x.revision, x.correo)}>
+                      {/* Reenviar la de un Administrador pide confirmar que eres tú (revisión 12-12-2026 #5). */}
+                      {esRolAdministrador(x.rol) && <CamposIdentidad id={`reenviar-${x.id}`} segundaClave={segundaClave} />}
+                      <button className="btn sec2 peq" type="submit">Reenviar</button>
+                    </form>
                     <form action={cancelarInvitacion.bind(null, x.id, x.revision, x.correo)}>
                       <label className="check"><input type="checkbox" name="confirmo" value="si" required /> Confirmo que el enlace deja de servir.</label>
                       <button className="btn sec2 peq" type="submit">Cancelar invitación</button>
@@ -343,6 +353,10 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
               ))}
             </fieldset>
           )}
+          <fieldset className="campo">
+            <legend>Solo si invitas a un Administrador</legend>
+            <CamposIdentidad id="invitar" segundaClave={segundaClave} />
+          </fieldset>
           <button className="btn sec2" type="submit">Invitar</button>
         </form>
       </section>

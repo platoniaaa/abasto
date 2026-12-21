@@ -17,7 +17,7 @@ from sqlalchemy import text
 from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import crear_motores, sesion_de_empresa
 from abasto_api.claves import ClavesPlataforma
-from abasto_api.compras import cargas_previas, lector
+from abasto_api.compras import aislado, cargas_previas, lector
 from abasto_api.trabajos import vigilancia
 
 PRODUCTOS = b"Codigo;Descripcion;Unidad;Costo\nA1;Tornillo sintetico;un;100\nA2;Tuerca sintetica;un;50\n"
@@ -212,7 +212,7 @@ def test_la_lectura_corre_en_un_hilo_con_la_fila_tomada_y_la_espera_ampliada(
     _morir_en(cuentas, carga, "analizando")
     intento = int(cuentas.valor("SELECT intento FROM abasto.carga_previa WHERE id = %(c)s", c=carga))
     contexto = cuentas.contexto(persona, empresa, rol="administrador", actor_tipo="usuario")
-    analizar = lector.analizar
+    analizar = aislado._correr_hijo  # noqa: SLF001 -- lo que corre en el hilo mientras el hijo lee
     visto: dict[str, Any] = {}
 
     def lenta(*args: Any, **kwargs: Any) -> lector.Analisis:
@@ -223,7 +223,7 @@ def test_la_lectura_corre_en_un_hilo_con_la_fila_tomada_y_la_espera_ampliada(
         time.sleep(0.5)  # CPU que no suelta el hilo
         return analizar(*args, **kwargs)
 
-    monkeypatch.setattr(lector, "analizar", lenta)
+    monkeypatch.setattr(aislado, "_correr_hijo", lenta)
 
     async def correr() -> tuple[int, str]:
         motores = crear_motores(cuentas.config, ClavesPlataforma.por_defecto())
@@ -241,16 +241,17 @@ def test_la_lectura_corre_en_un_hilo_con_la_fila_tomada_y_la_espera_ampliada(
                 motores.api, contexto, cargas_previas.analizar_en_sesion, UUID(carga), {"mapeo": MAPEO}, "rechazada", intento
             )
             async with sesion_de_empresa(motores.api, contexto) as sesion:
-                await cargas_previas._ejecutar(  # noqa: SLF001 -- la espera es de la transacción del paso
-                    sesion,
-                    "productos",
-                    PRODUCTOS,
-                    "p.csv",
-                    cargas_previas._opciones({"mapeo": MAPEO}),
-                    {},
-                    [],
-                    None,  # noqa: SLF001
-                )
+                with aislado.archivo_temporal(PRODUCTOS) as ruta:
+                    await cargas_previas._ejecutar(  # noqa: SLF001 -- la espera es de la transacción del paso
+                        sesion,
+                        "productos",
+                        ruta,
+                        "p.csv",
+                        cargas_previas._opciones({"mapeo": MAPEO}),
+                        {},
+                        [],
+                        None,  # noqa: SLF001
+                    )
                 espera = str((await sesion.execute(text("SHOW idle_in_transaction_session_timeout"))).scalar())
             return latidos, espera
         finally:

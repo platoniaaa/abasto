@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { TarjetaRecepcion } from "../../lib/recepcion";
+import { mananaSantiago, type TarjetaRecepcion } from "../../lib/recepcion";
 import { TarjetaPreguntaRecepcion } from "./TarjetaPreguntaRecepcion";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -100,9 +100,10 @@ test("«No ha llegado» en un pedido atrasado ofrece el correo de seguimiento, s
   vi.stubGlobal("fetch", fetch);
   act(() => raiz.render(<TarjetaPreguntaRecepcion p={TARJETA} />));
   act(() => boton("No ha llegado")?.click());
-  act(() => fijar(contenedor.querySelector<HTMLInputElement>("#fecha-nueva-oc-12")!, "2026-12-20"));
+  const manana = mananaSantiago(); // el campo no admite fechas pasadas: una fecha fija vence
+  act(() => fijar(contenedor.querySelector<HTMLInputElement>("#fecha-nueva-oc-12")!, manana));
   await act(async () => boton("Guardar")?.click());
-  expect(JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toMatchObject({ respuesta: "no_llego", fecha_nueva: "2026-12-20" });
+  expect(JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toMatchObject({ respuesta: "no_llego", fecha_nueva: manana });
   const enlace = [...contenedor.querySelectorAll("a")].find((a) => a.textContent === "Ver correo de seguimiento");
   expect(enlace?.getAttribute("href")).toBe("/abastin#t-seguimiento");
 });

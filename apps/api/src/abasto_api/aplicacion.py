@@ -13,6 +13,7 @@ import threading
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from typing import Final
 
 import httpx
 import procrastinate
@@ -76,7 +77,7 @@ from abasto_api.rutas import (
     ver,
 )
 from abasto_api.rutas.plataforma import enrutador_de_plataforma
-from abasto_api.solicitud import MiddlewareSolicitud
+from abasto_api.solicitud import RUTA_DOCUMENTACION, MiddlewareSolicitud
 from abasto_api.trabajador import concurrencia_en_proceso, crear_app_procrastinate, servir_trabajador
 from abasto_api.trabajos.encolado import EncoladorProcrastinate, configurar_encolador, crear_cola_de_encolado
 
@@ -152,6 +153,12 @@ async def leer_claves(motores: Motores, base: ClavesPlataforma) -> ClavesPlatafo
     return base.con_valores(valores)
 
 
+PAUSA_REINICIO_SEGUNDOS: Final = 10
+PAUSA_REINICIO_MAXIMA_SEGUNDOS: Final = 300
+CORRIDA_ESTABLE_SEGUNDOS: Final = 600
+"""Si el trabajador duró esto antes de caer, la pausa vuelve a la inicial."""
+
+
 def _al_terminar_el_trabajador(tarea: asyncio.Task[None]) -> None:
     """Si el trabajador termina por una excepción, queda en el registro y en el monitoreo; la API sigue sirviendo."""
     if tarea.cancelled():
@@ -163,14 +170,33 @@ def _al_terminar_el_trabajador(tarea: asyncio.Task[None]) -> None:
 
 
 async def _servir_trabajador(app: FastAPI, estado: EstadoArranque, vigilante: asyncio.Task[None] | None) -> None:
-    """Espera a que la API esté lista (roles y revisión) y corre el trabajador de Procrastinate hasta que lo cancelen."""
+    """Espera a que la API esté lista (roles y revisión) y corre el trabajador de Procrastinate hasta que lo cancelen.
+
+    Si el trabajador cae (por ejemplo, la base cortó la conexión) o termina solo, se vuelve a levantar después de una pausa que
+    crece hasta 5 minutos: sin esto, los correos y las revisiones quedaban detenidos hasta reiniciar la API.
+    """
     if vigilante is not None:
         await asyncio.wait({vigilante})
     if not estado.lista:
         return  # el vigilante terminó por un rol indebido: la API ya quedó marcada y el error está registrado
     claves: ClavesPlataforma = app.state.claves
-    cola = crear_app_procrastinate(app.state.config, claves, app.state.motores.trabajador)
-    await servir_trabajador(cola, concurrencia_en_proceso(claves))
+    pausa = PAUSA_REINICIO_SEGUNDOS
+    while True:
+        inicio = time.monotonic()
+        try:
+            cola = crear_app_procrastinate(app.state.config, claves, app.state.motores.trabajador)
+            await servir_trabajador(cola, concurrencia_en_proceso(claves))
+            _REGISTRO.error("El trabajador terminó sin que lo detuvieran")
+        except Exception as error:  # cualquier caída se registra y se reintenta; cancelarlo (CancelledError) sí lo detiene
+            _REGISTRO.error("El trabajador cayó con %s", type(error).__name__)
+            capturar_excepcion(error)
+        # Apagar la API con la base caída: la cola puede tapar la cancelación con su propio error y el bucle no terminaría nunca.
+        if (tarea := asyncio.current_task()) is not None and tarea.cancelling():
+            raise asyncio.CancelledError
+        if time.monotonic() - inicio >= CORRIDA_ESTABLE_SEGUNDOS:
+            pausa = PAUSA_REINICIO_SEGUNDOS
+        await asyncio.sleep(pausa)
+        pausa = min(pausa * 2, PAUSA_REINICIO_MAXIMA_SEGUNDOS)
 
 
 async def _vigilar_y_releer_claves(
@@ -264,9 +290,9 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
         version=config.version,
         lifespan=ciclo_de_vida,
         openapi_url=None if sin_contrato else f"{PREFIJO_API}/openapi.json",
-        docs_url=None if sin_contrato else f"{PREFIJO_API}/docs",
+        docs_url=None if sin_contrato else RUTA_DOCUMENTACION,
         redoc_url=None,
-        swagger_ui_oauth2_redirect_url=None if sin_contrato else f"{PREFIJO_API}/docs/oauth2-redirect",
+        swagger_ui_oauth2_redirect_url=None if sin_contrato else f"{RUTA_DOCUMENTACION}/oauth2-redirect",
     )
     app.state.config = config
     app.state.claves = claves_iniciales

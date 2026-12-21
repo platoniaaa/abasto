@@ -165,6 +165,33 @@ def test_seleccion_parcial_edicion_aprobacion_y_recepcion(cuentas: Any) -> None:
 
 
 @pytest.mark.bd
+@pytest.mark.criterio("RF-API-006.CA3", "RF-API-006.CA4")
+def test_dos_recepciones_con_la_misma_revision_sobre_una_oc_parcial_la_segunda_recibe_412(cuentas: Any) -> None:
+    """La OC ya está en `recepcion_parcial` y sigue parcial: la recepción igual sube su revisión. Así, quien anota la misma
+    entrega con la pantalla vieja (otra persona, otra clave de idempotencia) recibe 412 y no la cuenta dos veces."""
+    _empresa_id, cab = _empresa(cuentas, "Recepción doble", "recepcion.doble@abasto.test")
+    (orden_id,) = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [_sugerencias(cuentas, cab)["A1"]["id"]]}).json()["ordenes"]
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/aprobar").status_code == 204
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/marcar_enviada").status_code == 204
+    linea = _orden(cuentas, cab, orden_id)["detalle"][0]["id"]
+    recepcion = {
+        "orden_compra_id": orden_id,
+        "fecha_recepcion": HOY.isoformat(),
+        "lineas": [{"linea_id": linea, "cantidad": "10"}],
+    }
+    assert _post(cuentas, cab, "recepciones", recepcion).json()["estado"] == "recepcion_parcial"
+
+    vista = cuentas.valor("SELECT revision FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id)
+    dos_pantallas = [{**cab, "Idempotency-Key": str(uuid4()), "If-Match": f'"{vista}"'} for _ in range(2)]
+    primera = cuentas.cliente.post("/api/v1/recepciones", json=recepcion, headers=dos_pantallas[0])
+    assert (primera.status_code, primera.json()["estado"]) == (201, "recepcion_parcial")
+    segunda = cuentas.cliente.post("/api/v1/recepciones", json=recepcion, headers=dos_pantallas[1])
+    assert segunda.status_code == 412 and "REVISION_DESACTUALIZADA" in segunda.text, segunda.text
+    detalle = _orden(cuentas, cab, orden_id)["detalle"][0]
+    assert (detalle["cantidad_recibida"], detalle["saldo"]) == (20, 28)  # 48 pedidas: la misma entrega se cuenta una vez
+
+
+@pytest.mark.bd
 def test_cerrar_con_faltante_saca_el_saldo_del_transito(cuentas: Any) -> None:
     _empresa_id, cab = _empresa(cuentas, "Faltante", "faltante@abasto.test")
     orden_id = _post(cuentas, cab, "ordenes").json()["ordenes"][0]
@@ -176,6 +203,71 @@ def test_cerrar_con_faltante_saca_el_saldo_del_transito(cuentas: Any) -> None:
     assert all(x["saldo"] == 0 for x in orden["detalle"])
     _calcular(cuentas, cab)
     assert all(s["transito"] == 0 for s in _sugerencias(cuentas, cab).values())
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize("estado", ["por_aprobar", "aprobada"])
+def test_armar_no_vuelve_a_pedir_lo_que_ya_esta_en_una_orden_que_no_sale(cuentas: Any, estado: str) -> None:
+    """Una OC por aprobar o aprobada todavía no es tránsito: el cálculo vuelve a sugerir A1, pero armar órdenes no la pide
+    otra vez (04 RF-COM-001.CA3, RF-SUG-008.CA1). Lo demás se arma como siempre."""
+    empresa, cab = _empresa(cuentas, f"Ya en orden {estado}", f"ya.en.orden.{estado}@abasto.test")
+    (orden_id,) = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [_sugerencias(cuentas, cab)["A1"]["id"]]}).json()["ordenes"]
+    accion = "pedir_aprobacion" if estado == "por_aprobar" else "aprobar"
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/{accion}").status_code == 204
+    antes = _orden(cuentas, cab, orden_id)
+    assert antes["orden"]["estado"] == estado
+    _calcular(cuentas, cab)
+    sug = _sugerencias(cuentas, cab)
+    assert sug["A1"]["transito"] == 0 and sug["A1"]["cantidad_final"] > 0  # no salió: el motor la vuelve a sugerir
+
+    r = _post(cuentas, cab, "ordenes")
+    assert r.status_code == 200, r.text
+    (nueva,) = r.json()["ordenes"]
+    assert [x["codigo"] for x in _orden(cuentas, cab, nueva)["detalle"]] == ["B1"]
+    assert r.json()["ya_en_otra_orden"] == [antes["orden"]["numero"]]  # la pantalla avisa que A1 no se agregó
+    # Ni eligiéndola: la respuesta dice en qué OC ya está. Elegida junto a B1, B1 se arma y A1 vuelve en el aviso.
+    r = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sug["A1"]["id"]]})
+    assert r.status_code == 422 and f"OC N° {antes['orden']['numero']}" in r.text, r.text
+    r = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sug["A1"]["id"], sug["B1"]["id"]]})
+    assert r.status_code == 200, r.text
+    assert r.json()["ordenes"] == [nueva] and r.json()["ya_en_otra_orden"] == [antes["orden"]["numero"]]
+    lineas_a1 = (
+        "SELECT count(*) FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id "
+        "WHERE p.codigo = 'A1' AND l.empresa_id = %(e)s"
+    )
+    assert cuentas.valor(lineas_a1, e=empresa) == 1
+    assert _orden(cuentas, cab, orden_id) == antes
+
+
+@pytest.mark.bd
+def test_armar_no_vuelve_a_pedir_lo_enviado_despues_del_calculo(cuentas: Any) -> None:
+    """Aprobar y enviar sin volver a calcular: la corrida vigente no tiene la OC como tránsito y sigue sugiriendo A1, pero
+    armar órdenes no la pide otra vez (04 RF-SUG-008.CA2 y CA4, RF-COM-001.CA3). Al calcular de nuevo ya es tránsito."""
+    empresa, cab = _empresa(cuentas, "Enviada después", "enviada.despues@abasto.test")
+    sug = _sugerencias(cuentas, cab)
+    (orden_id,) = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sug["A1"]["id"]]}).json()["ordenes"]
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/aprobar").status_code == 204
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/marcar_enviada").status_code == 204
+    enviada = _orden(cuentas, cab, orden_id)
+    assert enviada["orden"]["estado"] == "enviada"
+    assert _sugerencias(cuentas, cab)["A1"]["cantidad_final"] == 48  # la misma corrida: sin tránsito
+
+    r = _post(cuentas, cab, "ordenes")
+    assert r.status_code == 200, r.text
+    (nueva,) = r.json()["ordenes"]
+    assert [x["codigo"] for x in _orden(cuentas, cab, nueva)["detalle"]] == ["B1"]
+    assert r.json()["ya_en_otra_orden"] == [enviada["orden"]["numero"]]
+    r = _post(cuentas, cab, "ordenes", {"sugerencia_ids": [sug["A1"]["id"]]})
+    assert r.status_code == 422 and f"OC N° {enviada['orden']['numero']}" in r.text, r.text
+    lineas_a1 = (
+        "SELECT count(*) FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id "
+        "WHERE p.codigo = 'A1' AND l.empresa_id = %(e)s"
+    )
+    assert cuentas.valor(lineas_a1, e=empresa) == 1
+    assert _orden(cuentas, cab, orden_id) == enviada
+
+    _calcular(cuentas, cab)
+    assert _sugerencias(cuentas, cab)["A1"]["transito"] == 48
 
 
 @pytest.mark.bd

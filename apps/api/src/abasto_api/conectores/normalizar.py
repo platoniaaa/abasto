@@ -25,7 +25,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.bd.adaptador import punto_de_guardado
-from abasto_api.compras import cargas_previas, lector, servicio
+from abasto_api.compras import aislado, cargas_previas, lector, servicio
 from abasto_api.compras.planillas import CAMPOS, ErrorFila, Lectura, TipoPlanilla
 from abasto_api.conectores.base import Producto, Proveedor, Stock, Venta
 
@@ -310,7 +310,13 @@ async def cargar_archivo(
     `ya_tomado`: el mismo contenido se tomó otro día. Si además es stock sin Fecha, no se vuelve a guardar (`repetido`).
     """
     try:
-        analisis = lector.analizar(tipo, contenido, nombre, recordado=await cargas_previas.recordado(sesion, tipo), hoy=hoy)
+        recordado = await cargas_previas.recordado(sesion, tipo)
+        # En un proceso hijo con topes y con el turno de lecturas del proceso, como la carga en dos pasos (`aislado`): en el
+        # bucle una planilla lenta congelaba toda la API, y en un hilo una pesada se comía su memoria. La transacción espera
+        # más mientras lee, como en `cargas_previas`.
+        espera = cargas_previas.ESPERA_DURANTE_LA_LECTURA
+        await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{espera}'"))
+        analisis = await aislado.analizar_bytes(tipo, contenido, nombre, recordado=recordado, hoy=hoy)
     except lector.ArchivoInvalido as error:
         resumen.errores.append(f"{nombre}: {error}")
         return resumen

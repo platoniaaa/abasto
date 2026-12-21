@@ -250,6 +250,25 @@ def _todas() -> dict[str, Plantilla]:
             "Si no lo pediste tú, ignora este correo: tu contraseña actual sigue siendo la misma.",
         ),
         _plantilla(
+            "crea_tu_contrasena",
+            "Crea tu contraseña de Abasto",
+            ("nombre", "enlace", "vigencia"),
+            "Hola {nombre}:\n\nTu correo quedó confirmado desde otro equipo o navegador. Por seguridad quitamos la contraseña "
+            "que se escribió al registrarse: así nadie más puede entrar a tu cuenta. Crea la tuya aquí:\n{enlace}\n\n"
+            "El enlace sirve una sola vez y vence en {vigencia}. "
+            "Si vence, pide otro en «¿Olvidaste tu contraseña?».\n\n"
+            "Si no creaste una cuenta en Abasto, puedes ignorar este correo.\n\nEquipo Abasto\n",
+            "Crea tu contraseña",
+            [
+                "Hola {nombre}:",
+                "Tu correo quedó confirmado desde otro equipo o navegador. Por seguridad quitamos la contraseña que se escribió "
+                "al registrarse: así nadie más puede entrar a tu cuenta.",
+                "El enlace sirve una sola vez y vence en {vigencia}. Si vence, pide otro en «¿Olvidaste tu contraseña?».",
+            ],
+            ("Crear mi contraseña", "enlace"),
+            "Si no creaste una cuenta en Abasto, puedes ignorar este correo.",
+        ),
+        _plantilla(
             "ya_tienes_cuenta",
             "Ya tienes una cuenta en Abasto",
             ("enlace_entrar", "enlace_recuperar"),

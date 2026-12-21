@@ -11,7 +11,7 @@ Los montos van en pesos enteros, netos: el IVA llega con la factura electrónica
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Final
 from uuid import UUID
@@ -23,6 +23,7 @@ from abasto_api import planes
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.correo.plantillas import ZONA_SANTIAGO
+from abasto_api.correo.programacion import fecha_local
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.revision_fila import comprobar_revision
 
@@ -31,6 +32,8 @@ PLANES_COBRABLES: Final = ("una_sucursal", "pago", "corporativo")
 MONTO_MAXIMO_CLP: Final = 10_000_000
 DIAS_PARA_PAGAR: Final = 10
 DIAS_MORA: Final = 15
+DIAS_DEL_PRIMER_PAGO: Final = 30
+"""Lo que cubre la primera transferencia de un plan mensual (lo dice el correo `pago_recibido`)."""
 _MESES: Final = (
     "enero",
     "febrero",
@@ -353,6 +356,105 @@ async def emitir_del_mes(sesion: AsyncSession, hoy: date) -> UUID | None:
         },
     )
     return cobro_id
+
+
+# ---------------------------------------------------------------- hasta cuándo está pagado (cancelar, spec 2026-12-16)
+
+
+def fin_del_periodo_pagado(
+    hoy: date,
+    *,
+    anual: bool,
+    activada: date | None = None,
+    pagada: date | None = None,
+    facturado: bool = False,
+    mes_cobrado: bool = False,
+) -> date | None:
+    """El último día que el cliente ya pagó (o debe), o `None` si no hay un período en curso: entonces cancelar es inmediato.
+
+    `pagada` es la primera transferencia confirmada, si pagó un período y no solo la puesta en marcha; `facturado`, si el mes en
+    curso (o, en un contrato anual, el contrato) se cobró con factura; `mes_cobrado`, si este mes tiene un cobro sin anular
+    (pagado o por pagar: lo usa entero y lo debe). Un contrato anual se renueva en el aniversario de su activación (lo que avisa
+    `renovacion_proxima`), y Abasto no registra ese pago: el año que empezó se da por contratado. El primer año nunca termina
+    antes de lo que prometió `pago_recibido` (un año desde la transferencia).
+    """
+    fin_de_mes = _mes_siguiente(hoy) - timedelta(days=1)
+    fines = [fin_de_mes] if mes_cobrado else []
+    if anual:
+        if pagada is not None:
+            fines += [_fin_del_anio_en_curso(activada or pagada, hoy), _en_el_anio(pagada, pagada.year + 1)]
+        elif facturado and activada is not None:
+            fines.append(_fin_del_anio_en_curso(activada, hoy))
+    else:
+        if pagada is not None:
+            fines.append(pagada + timedelta(days=DIAS_DEL_PRIMER_PAGO))
+        if facturado:
+            fines.append(fin_de_mes)
+    return max((f for f in fines if f >= hoy), default=None)
+
+
+def _fin_del_anio_en_curso(base: date, hoy: date) -> date:
+    """El primer aniversario de `base` que no ha pasado."""
+    anio = max(base.year + 1, hoy.year)
+    fin = _en_el_anio(base, anio)
+    return fin if fin >= hoy else _en_el_anio(base, anio + 1)
+
+
+def _en_el_anio(dia: date, anio: int) -> date:
+    """El mismo día en otro año; el 29 de febrero pasa al 28 (como `un_anio_despues`)."""
+    try:
+        return dia.replace(year=anio)
+    except ValueError:
+        return date(anio, 2, 28)
+
+
+def termino_despues_de(ultimo_dia: date) -> datetime:
+    """El primer instante sin plan: las 00:00 de Santiago del día siguiente al último pagado."""
+    return datetime.combine(ultimo_dia + timedelta(days=1), time.min, ZONA_SANTIAGO)
+
+
+def ultimo_dia_antes_de(termina_en: datetime) -> date:
+    return fecha_local(termina_en - timedelta(microseconds=1))
+
+
+_CONTRATACION_EN_CURSO = text(
+    "SELECT periodicidad, condiciones, activada_en, transferencia_confirmada_en, transferencia_confirmar_antes_de "
+    "FROM abasto.solicitud_plan_pago "
+    "WHERE empresa_id = app.empresa_actual() AND estado = 'activo' ORDER BY activada_en DESC NULLS LAST LIMIT 1"
+)
+# Solo los cobros de este contrato: el del plan anterior no paga días del nuevo (cambio de plan, spec 2026-12-16).
+_MES_COBRADO = text(
+    "SELECT EXISTS (SELECT 1 FROM abasto.cobro WHERE empresa_id = app.empresa_actual() AND periodo = :periodo "
+    "AND estado <> 'anulado' AND (CAST(:desde AS timestamptz) IS NULL OR creado_en >= :desde))"
+)
+
+
+async def ultimo_dia_pagado(sesion: AsyncSession, hoy: date) -> date | None:
+    """`fin_del_periodo_pagado` de la empresa del contexto."""
+    contratacion = (await sesion.execute(_CONTRATACION_EN_CURSO)).first()
+    del_contrato = {"periodo": hoy.replace(day=1), "desde": None if contratacion is None else contratacion.activada_en}
+    mes_cobrado = bool((await sesion.execute(_MES_COBRADO, del_contrato)).scalar_one())
+    activada = None if contratacion is None or contratacion.activada_en is None else fecha_local(contratacion.activada_en)
+    anual = contratacion is not None and contratacion.periodicidad == "anual"
+    pagada = None
+    if contratacion is not None and contratacion.transferencia_confirmada_en is not None:
+        # Con precio 0 la transferencia pagó solo la puesta en marcha: no hay un período (como en `pago_recibido`).
+        if (contratacion.condiciones or {}).get("precio_acordado_clp") != 0:
+            pagada = fecha_local(contratacion.transferencia_confirmada_en)
+    # Se mira cómo se cobró el período y no la forma de cobro de hoy: el fundador puede cambiarla a mitad de camino. Lo facturado
+    # en un contrato anterior no cuenta, y con una transferencia por confirmar todavía no hay nada pagado.
+    desde = datetime.combine(hoy.replace(day=1), time.min, ZONA_SANTIAGO)
+    por_confirmar = False
+    if contratacion is not None:
+        por_confirmar = (
+            contratacion.transferencia_confirmar_antes_de is not None and contratacion.transferencia_confirmada_en is None
+        )
+        if contratacion.activada_en is not None:
+            desde = contratacion.activada_en if anual else max(desde, contratacion.activada_en)
+    facturado = not por_confirmar and await planes.hubo_factura_desde(sesion, desde)
+    return fin_del_periodo_pagado(
+        hoy, anual=anual, activada=activada, pagada=pagada, facturado=facturado, mes_cobrado=mes_cobrado
+    )
 
 
 # ---------------------------------------------------------------- lo que ve la empresa

@@ -55,14 +55,32 @@ def test_gd46_mismo_resultado_en_otro_orden() -> None:
     assert uno == dos
 
 
+def _ventas_que_varian() -> dict[date, float]:
+    """2 u por día hábil en los meses impares y 4 en los pares: DD 3 con σ > 0, así que S queda sobre DD × (E + R + L)."""
+    return {d: 2.0 if d.month % 2 else 4.0 for d in _ventas(1.0)}
+
+
 @pytest.mark.criterio("RF-MOT-094.CA1")
 def test_paso13_espera_el_monto_minimo() -> None:
-    (f,) = calcular(_entrada(_item(stock=14.0), monto_minimo_clp=500000.0, costo_flete_clp=10000.0))
-    # 20 u × $1.000 no llegan a $500.000 y 14 + 20 cubren DD × (E + R + L) = 30: se espera al pedido siguiente.
+    item = _item(stock=40.0, historia=HistoriaDia(ventas_base=_ventas_que_varian()))
+    (f,) = calcular(_entrada(item, monto_minimo_clp=500000.0, costo_flete_clp=10000.0))
+    # 20 u × $1.000 no llegan a $500.000 y las 40 que ya hay cubren DD × (E + R + L) = 30: se espera al pedido siguiente.
     assert (f["motivo"], f["sugerido"], f["q_antes_monto_minimo"]) == ("ESPERAR_MONTO_MINIMO", 0.0, 20.0)
     assert 13 in f["pasos_modificadores"] and f["monto_minimo"]["faltante"] == 480000
-    (g,) = calcular(_entrada(_item(stock=14.0), monto_minimo_clp=10000.0))
+    assert any("nada se te acaba antes del" in t for t in f["explicacion"])
+    (g,) = calcular(_entrada(item, monto_minimo_clp=10000.0))
     assert (g["motivo"], g["sugerido"]) == ("FORMULA_PIDE", 20.0)
+
+
+@pytest.mark.criterio("RF-MOT-105.CA3")
+@pytest.mark.parametrize(("stock", "sugerido"), [(0.0, 30.0), (14.0, 20.0)])
+def test_paso13_no_espera_si_lo_que_hay_no_alcanza(stock: float, sugerido: float) -> None:
+    # Con lo que hay no se llega a DD × (E + R + L) = 30, aunque con lo sugerido sí: esperar deja al producto sin stock.
+    (f,) = calcular(_entrada(_item(stock=stock, es_critico=True), monto_minimo_clp=500000.0, costo_flete_clp=10000.0))
+    assert (f["motivo"], f["sugerido"]) == ("MONTO_MINIMO_NO_ALCANZADO", sugerido)
+    assert "q_antes_monto_minimo" not in f
+    texto = next(p["texto"] for p in f["explicacion_pasos"] if p["codigo_paso"] == "MONTO_MINIMO")
+    assert "nada se te acaba" not in texto and "puedes pagar el flete de $10.000" in texto
 
 
 @pytest.mark.criterio("RF-MOT-133.CA1")

@@ -97,21 +97,27 @@ def _clave(solicitud: Request) -> bytes:
     return enlace_proveedor.clave_de(solicitud.app.state.config.clave_enlaces_proveedor)
 
 
-async def _limitar(solicitud: Request, token: str) -> None:
-    """Cuenta la petición por IP y por token (huella SHA-256, el token no queda en memoria) o responde 429. Los topes son
-    claves `tasa_*` de `configuracion_plataforma`: el fundador los cambia sin código."""
+async def _limitar(solicitud: Request, token: str | None) -> None:
+    """Cuenta la petición por IP y, si viene, por token (huella SHA-256, el token no queda en memoria) o responde 429. Los
+    topes son claves `tasa_*` de `configuracion_plataforma`: el fundador los cambia sin código."""
     claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
     limitador = solicitud.app.state.limitador
-    limitador.consumir(claves.limite(CLAVE_TASA_POR_IP), ip_del_cliente(solicitud))
-    limitador.consumir(claves.limite(CLAVE_TASA_POR_TOKEN), hashlib.sha256(token.encode()).hexdigest())
+    if token is None:
+        limitador.consumir(claves.limite(CLAVE_TASA_POR_IP), ip_del_cliente(solicitud))
+    else:
+        limitador.consumir(claves.limite(CLAVE_TASA_POR_TOKEN), hashlib.sha256(token.encode()).hexdigest())
 
 
 async def _enlace(solicitud: Request, token: str) -> Enlace:
-    await _limitar(solicitud, token)
+    """Primero el tope por IP; el tope por token se cuenta solo con la firma ya verificada: un token inventado no deja un
+    contador propio en memoria (revisión 12-12-2026 #18)."""
+    await _limitar(solicitud, None)
     try:
-        return enlace_proveedor.verificar(_clave(solicitud), token)
+        enlace = enlace_proveedor.verificar(_clave(solicitud), token)
     except EnlaceInvalido:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=proveedor_confirma.TEXTO_ENLACE_NO_SIRVE) from None
+    await _limitar(solicitud, token)
+    return enlace
 
 
 def _contexto(enlace: Enlace) -> ContextoC7:
@@ -203,8 +209,10 @@ def texto_whatsapp(datos: proveedor_confirma.DatosEnvio, lineas: Sequence[object
     )
 
 
-async def enviar_por_whatsapp(solicitud: Request, identidad: ContextoSolicitud, orden_id: UUID) -> None:
-    """La OC aprobada sale por WhatsApp con el enlace de confirmación y queda `enviada` por WhatsApp.
+async def enviar_por_whatsapp(solicitud: Request, identidad: ContextoSolicitud, orden_id: UUID) -> bool:
+    """La OC aprobada sale por WhatsApp con el enlace de confirmación y, solo si salió, queda `enviada` por WhatsApp.
+
+    Devuelve si salió. Si el canal falla, la OC sigue `aprobada` y quien aprobó recibe el aviso de que no salió.
 
     En local va a la bandeja `/dev/whatsapp`; en la nube, por WhatsApp Cloud al número del proveedor (`whatsapp_cloud.py`).
     """
@@ -220,7 +228,6 @@ async def enviar_por_whatsapp(solicitud: Request, identidad: ContextoSolicitud, 
         if datos is None or datos.whatsapp is None:
             raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
         lineas = await proveedor_confirma.lineas_para_portal(sesion, orden_id)
-        await proveedor_confirma.marcar_enviada_por(sesion, orden_id, "whatsapp", identidad.usuario_id)
         await proveedor_confirma.guardar_enlace(sesion, enlace)
     url = enlace_proveedor.url_de(web_url_base(solicitud), token)
     try:
@@ -244,10 +251,16 @@ async def enviar_por_whatsapp(solicitud: Request, identidad: ContextoSolicitud, 
                 ),
             )
         )
-    except Exception as error:  # noqa: BLE001 -- simulado: la OC ya quedó enviada; el error va al registro sin el enlace
+    except Exception as error:  # noqa: BLE001 -- cualquier falla del canal: la OC sigue aprobada y la persona lo sabe
+        # Revisión 12-12-2026 #17: antes la OC ya quedaba `enviada` y la persona leía «se la mandé» aunque Meta lo rechazara.
         obtener_registrador("api").error(
             f"no salió el WhatsApp al proveedor ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
         )
+        return False
+    # Recién con el mensaje afuera la OC pasa a `enviada` y su saldo cuenta como en camino.
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await proveedor_confirma.marcar_enviada_por(sesion, orden_id, "whatsapp", identidad.usuario_id)
+    return True
 
 
 async def avisar_portal(solicitud: Request, identidad: ContextoSolicitud, orden_id: UUID) -> str:

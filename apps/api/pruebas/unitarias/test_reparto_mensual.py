@@ -2,6 +2,7 @@
 
 import calendar
 import math
+import tracemalloc
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -21,7 +22,8 @@ def _repartir(cantidad: str, mes: str) -> list[Decimal]:
     contenido = f"Mes;Código;Cantidad\n{mes};A1;{cantidad}\n".encode()
     analisis = lector.analizar("ventas", contenido, "v.csv", hoy=HOY)
     assert analisis.lectura.errores == []
-    return [f["cantidad"] for _, f in analisis.lectura.filas]
+    (fila,) = [f for _, f in analisis.lectura.filas]  # una fila por mes: los días se arman al guardar (cuarta vuelta)
+    return [cantidad for _, cantidad in lector.dias_de_venta(fila)]
 
 
 @pytest.mark.parametrize(("mes", "dias"), [("2026-02", 28), ("2026-09", 30), ("2026-08", 31)])
@@ -98,3 +100,24 @@ def test_una_cantidad_que_no_cabe_en_la_base_es_un_error_de_su_fila(cantidad: st
 
 def test_la_mayor_cantidad_que_cabe_se_reparte_exacta() -> None:
     assert sum(_repartir("9999999999.9999", "2026-09")) == Decimal("9999999999.9999")
+
+
+def test_las_ventas_mensuales_no_multiplican_las_filas_en_memoria() -> None:
+    """Cuarta vuelta (12-12-2026): un CSV legítimo de 1 MB (2.500 productos × 12 meses) eran 912.500 filas repartidas y
+    +360 MB al leerlo. Ahora queda una fila por mes y los días se arman al guardar, de a un lote."""
+    lineas = ["Codigo;Descripcion;Mes;Cantidad"]
+    lineas += [f"P{p:05d};Producto {p};2025-{m:02d};{(p * m) % 500 + 1}" for p in range(2_500) for m in range(1, 13)]
+    contenido = ("\n".join(lineas) + "\n").encode()
+    assert len(contenido) > 900_000
+    tracemalloc.start()
+    try:
+        analisis = lector.analizar("ventas", contenido, "v.csv", hoy=HOY)
+        _, pico = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert analisis.lectura.errores == []
+    assert len(analisis.lectura.filas) == 30_000
+    assert analisis.limpieza.meses_repartidos == 30_000
+    assert pico < 100 * 1024 * 1024, f"{pico / 1024 / 1024:.0f} MB"
+    dias = sum(1 for _, f in analisis.lectura.filas for _ in lector.dias_de_venta(f))
+    assert dias == 2_500 * 365

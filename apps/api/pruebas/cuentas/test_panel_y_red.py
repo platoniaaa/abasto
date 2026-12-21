@@ -369,3 +369,66 @@ def test_la_duracion_y_la_vigencia_del_soporte_salen_de_la_configuracion(cuentas
         "SELECT solicitud_vence_en - creado_en FROM abasto.acceso_soporte WHERE id = %(i)s", i=r.json()["id"]
     )
     assert timedelta(hours=4, minutes=59) < vigencia <= timedelta(hours=5, minutes=1)
+
+
+def _pedir_soporte(cuentas: Any, fundador: Any, empresa: UUID) -> Any:
+    cuerpo = {"empresa_id": str(empresa), "alcance": "lectura", "duracion_horas": 2, "motivo": "Revisar la carga de ventas"}
+    return cuentas.cliente.post("/api/v1/plataforma/accesos_soporte", json=cuerpo, headers=cuentas.cabeceras(fundador))
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize("columna", ["solicitud_vence_en", "vence_en"])
+def test_un_acceso_de_soporte_vencido_no_impide_pedir_otro(cuentas: Any, columna: str) -> None:
+    """Revisión 12-12-2026 #2: el pedido sin respuesta o el acceso autorizado que ya terminó pasan a `vencido` al pedir otro (la
+    RLS no deja a la plataforma vencerlos: se hace con el contexto `sistema` de la empresa)."""
+    ana = cuentas.persona("ana.soporte@abasto.test")
+    a = cuentas.empresa(ana, "Ferretería Soporte")
+    fundador = cuentas.persona("fundador.soporte@abasto.test", "Fundador", super_admin=True)
+    r = _pedir_soporte(cuentas, fundador, a)
+    assert r.status_code == 201, r.text
+    viejo = r.json()["id"]
+    if columna == "vence_en":
+        r = cuentas.cliente.post(
+            f"/api/v1/accesos_soporte/{viejo}/autorizar", json={}, headers=_con_revision(cuentas.cabeceras(ana, a), 1)
+        )
+        assert r.status_code == 204, r.text
+    cuentas.ejecutar(
+        f"UPDATE abasto.acceso_soporte SET {columna} = now() - interval '1 minute' WHERE id = %(i)s",  # noqa: S608
+        i=viejo,
+    )
+    r = _pedir_soporte(cuentas, fundador, a)
+    assert r.status_code == 201, r.text
+    assert cuentas.valor("SELECT estado FROM abasto.acceso_soporte WHERE id = %(i)s", i=viejo) == "vencido"
+    # Tercera vuelta (N11): el vencimiento queda en la auditoría, con el estado de antes.
+    filas = cuentas.filas(
+        "SELECT antes ->> 'estado', despues ->> 'estado', detalle ->> 'motivo' FROM abasto.auditoria "
+        "WHERE accion = 'acceso_soporte.vencido' AND entidad_id = %(i)s",
+        i=viejo,
+    )
+    antes = "autorizado" if columna == "vence_en" else "solicitado"
+    assert [tuple(f) for f in filas] == [(antes, "vencido", "plazo_cumplido")]
+
+
+@pytest.mark.bd
+def test_el_vencimiento_de_soporte_queda_a_nombre_del_sistema_y_con_la_hora_del_plazo(cuentas: Any) -> None:
+    """Cuarta vuelta (T47): al dar acceso directo, el vencimiento de uno anterior quedaba con el Administrador como actor y con
+    la hora de ese momento, como si lo hubiera cortado a mano."""
+    ana = cuentas.persona("ana.vence@abasto.test")
+    a = cuentas.empresa(ana, "Ferretería Vence")
+    fundador = cuentas.persona("fundador.vence@abasto.test", "Fundador", super_admin=True)
+    r = _pedir_soporte(cuentas, fundador, a)
+    assert r.status_code == 201, r.text
+    viejo = r.json()["id"]
+    cuentas.ejecutar("UPDATE abasto.acceso_soporte SET solicitud_vence_en = now() - interval '2 days' WHERE id = %(i)s", i=viejo)
+    cuerpo = {"alcance": "lectura", "duracion_horas": 2, "motivo": "Revisar la carga"}
+    cab = cuentas.cabeceras(ana, a, reautenticado_hace=timedelta(minutes=1))
+    r = cuentas.cliente.post("/api/v1/accesos_soporte", json=cuerpo, headers=cab)
+    assert r.status_code == 201, r.text
+    fila = cuentas.fila(
+        "SELECT actor_tipo, actor_usuario_id IS NULL FROM abasto.auditoria "
+        "WHERE accion = 'acceso_soporte.vencido' AND entidad_id = %(i)s",
+        i=viejo,
+    )
+    assert tuple(fila) == ("sistema", True)
+    vencio = "SELECT terminado_en < now() - interval '1 day' FROM abasto.acceso_soporte WHERE id = %(i)s"
+    assert cuentas.valor(vencio, i=viejo) is True

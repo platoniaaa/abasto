@@ -10,22 +10,27 @@ from typing import Any, Final, Literal
 from uuid import UUID
 
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
+from abasto_api.bd.adaptador import punto_de_guardado
 from abasto_api.compras import fechas_especiales, hilos, motor_entrada, transito, traslados
 from abasto_api.compras import productos as productos_temporada
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
-from abasto_api.compras.lector import reparar_texto
+from abasto_api.compras.lector import dias_de_venta, reparar_texto, ultimo_dia_de_venta
 from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, MarcaTemporada, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
-from abasto_api.sucursales.comprobaciones import registrar_comprobacion_de_datos
+from abasto_api.registros import obtener_registrador
+from abasto_api.sucursales.comprobaciones import registrar_comprobacion_de_datos, registrar_comprobacion_de_pendientes
 from abasto_motor.motor import calcular as calcular_motor
 from abasto_motor.red import numero as numero_motor
 from abasto_motor.reposicion import Parametros, dias_de_ventana
 from abasto_motor.temporada_alta import leer_meses
+
+_REGISTRO = obtener_registrador("api")
 
 MAX_ERRORES: Final = 200
 """Los errores que se devuelven; el total siempre se informa."""
@@ -51,6 +56,23 @@ registrar_comprobacion_de_datos(
 registrar_comprobacion_de_datos(
     "comprometido", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.comprometido WHERE sucursal_id = :s)")
 )
+
+
+async def _ordenes_pendientes(sesion: AsyncSession, sucursal_id: UUID) -> dict[str, list[str]]:
+    """Las OC aprobadas o en camino a la sucursal impiden desactivarla (07 `SUCURSAL_CON_PENDIENTES`): desactivada, la RLS por
+    sucursal le oculta la OC al Encargado y nadie puede recibir la mercadería (revisión 12-12-2026 #14)."""
+    filas = await sesion.execute(
+        text(
+            "SELECT numero FROM abasto.orden_compra WHERE sucursal_destino_id = :s "
+            "AND estado IN ('aprobada', 'enviada', 'recepcion_parcial') ORDER BY numero"
+        ),
+        {"s": sucursal_id},
+    )
+    numeros = [f"OC N° {f.numero}" for f in filas]
+    return {"ordenes_compra": numeros} if numeros else {}
+
+
+registrar_comprobacion_de_pendientes("ordenes_compra", _ordenes_pendientes)
 
 
 TEXTO_ESTADO_ORDEN: Final = {
@@ -151,7 +173,7 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
             """
             INSERT INTO abasto.proveedor (codigo, nombre, plazo_declarado_dias_corridos, moq_defecto, multiplo_defecto,
                                           correo_pedidos, canal_pedido, whatsapp_pedidos, portal_url)
-            SELECT c, n, p, mi, mu, co, coalesce(ca, 'correo'), w, po
+            SELECT c, n, p, coalesce(mi, 0), coalesce(mu, 1), co, coalesce(ca, 'correo'), w, po
               FROM unnest(CAST(:codigos AS text[]), CAST(:nombres AS text[]), CAST(:plazos AS integer[]),
                           CAST(:minimos AS numeric[]), CAST(:multiplos AS numeric[]), CAST(:correos AS text[]),
                           CAST(:canales AS text[]), CAST(:whatsapps AS text[]), CAST(:portales AS text[]))
@@ -159,8 +181,12 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
             ON CONFLICT (empresa_id, codigo) WHERE eliminado_en IS NULL DO UPDATE SET
                 nombre = EXCLUDED.nombre,
                 plazo_declarado_dias_corridos = EXCLUDED.plazo_declarado_dias_corridos,
-                moq_defecto = EXCLUDED.moq_defecto,
-                multiplo_defecto = EXCLUDED.multiplo_defecto,
+                -- Sin la columna o con la celda vacía, el mínimo y el múltiplo quedan como estaban: 0 y 1 son del nuevo.
+                moq_defecto = coalesce((CAST(:minimos AS numeric[]))[
+                                           array_position(CAST(:codigos AS text[]), EXCLUDED.codigo)], proveedor.moq_defecto),
+                multiplo_defecto = coalesce((CAST(:multiplos AS numeric[]))[
+                                                array_position(CAST(:codigos AS text[]), EXCLUDED.codigo)],
+                                            proveedor.multiplo_defecto),
                 -- Una planilla sin la columna no borra el correo que la persona escribió en pantalla.
                 correo_pedidos = coalesce(EXCLUDED.correo_pedidos, proveedor.correo_pedidos),
                 canal_pedido = CASE WHEN (CAST(:con_canal AS boolean[]))[
@@ -174,8 +200,8 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
             "codigos": [_codigo(f["codigo"]) for f in filas],
             "nombres": [f["nombre"] for f in filas],
             "plazos": [f["plazo"] for f in filas],
-            "minimos": [f.get("minimo") or Decimal(0) for f in filas],
-            "multiplos": [f.get("multiplo") or Decimal(1) for f in filas],
+            "minimos": [f.get("minimo") for f in filas],
+            "multiplos": [f.get("multiplo") for f in filas],
             "correos": [f.get("correo") for f in filas],
             "canales": [f.get("canal") for f in filas],
             "con_canal": [f.get("canal") is not None for f in filas],
@@ -319,9 +345,16 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
                                      CAST(:codigos_proveedor AS text[]))
                 ON CONFLICT (empresa_id, producto_id) WHERE es_principal AND eliminado_en IS NULL DO UPDATE SET
                     proveedor_id = EXCLUDED.proveedor_id, moq = EXCLUDED.moq, multiplo = EXCLUDED.multiplo,
-                    -- Sin la columna, la unidad de compra que ya tenía se queda.
-                    factor = coalesce(EXCLUDED.factor, producto_proveedor.factor),
-                    unidad_compra = coalesce(EXCLUDED.unidad_compra, producto_proveedor.unidad_compra),
+                    -- Sin la columna, la unidad de compra que ya tenía se queda, pero no pasa a otro proveedor (revisión
+                    -- 12-12-2026 #23): la caja de 24 del anterior no es la del nuevo.
+                    factor = CASE
+                        WHEN EXCLUDED.factor IS NOT NULL THEN EXCLUDED.factor
+                        WHEN producto_proveedor.proveedor_id = EXCLUDED.proveedor_id THEN producto_proveedor.factor
+                    END,
+                    unidad_compra = CASE
+                        WHEN EXCLUDED.unidad_compra IS NOT NULL THEN EXCLUDED.unidad_compra
+                        WHEN producto_proveedor.proveedor_id = EXCLUDED.proveedor_id THEN producto_proveedor.unidad_compra
+                    END,
                     -- El código en el proveedor se queda si no viene, pero no pasa a otro proveedor.
                     codigo_proveedor = CASE
                         WHEN EXCLUDED.codigo_proveedor IS NOT NULL THEN EXCLUDED.codigo_proveedor
@@ -604,11 +637,11 @@ def rangos_de_ventas(resueltas: Sequence[Resuelta]) -> tuple[dict[UUID, tuple[da
     sucursales: dict[UUID, tuple[date, date]] = {}
     pares: dict[Par, tuple[date, date]] = {}
     for fila, producto, sucursal in resueltas:
-        fecha = fila["fecha"]
-        desde, hasta = sucursales.get(sucursal, (fecha, fecha))
-        sucursales[sucursal] = (min(desde, fecha), max(hasta, fecha))
-        desde, hasta = pares.get((sucursal, producto), (fecha, fecha))
-        pares[(sucursal, producto)] = (min(desde, fecha), max(hasta, fecha))
+        fecha, fin = fila["fecha"], ultimo_dia_de_venta(fila)  # una venta mensual cubre su mes entero
+        desde, hasta = sucursales.get(sucursal, (fecha, fin))
+        sucursales[sucursal] = (min(desde, fecha), max(hasta, fin))
+        desde, hasta = pares.get((sucursal, producto), (fecha, fin))
+        pares[(sucursal, producto)] = (min(desde, fecha), max(hasta, fin))
     return sucursales, pares
 
 
@@ -746,6 +779,17 @@ async def _borrar_ventas(sesion: AsyncSession, resueltas: Sequence[Resuelta], po
     )
 
 
+_INSERTAR_VENTAS: Final = text(
+    """
+    INSERT INTO abasto.venta (producto_id, sucursal_id, fecha, cantidad, granularidad)
+    SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:sucursales AS uuid[]), CAST(:fechas AS date[]),
+                         CAST(:cantidades AS numeric[]), CAST(:granularidades AS text[]))
+    """
+)
+LOTE_VENTAS: Final = 20_000
+"""Días de venta por INSERT: las ventas mensuales se reparten en días recién aquí, y de a un lote."""
+
+
 async def _cargar_ventas(sesion: AsyncSession, lectura: Lectura, politica: PoliticaReemplazo | None) -> int:
     resueltas = await _resolver_hechos(sesion, lectura)
     if lectura.errores:
@@ -766,22 +810,20 @@ async def _cargar_ventas(sesion: AsyncSession, lectura: Lectura, politica: Polit
         return 0
     # Subir de nuevo un período lo reemplaza: las ventas no se duplican.
     await _borrar_ventas(sesion, resueltas, politica)
-    await sesion.execute(
-        text(
-            """
-            INSERT INTO abasto.venta (producto_id, sucursal_id, fecha, cantidad, granularidad)
-            SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:sucursales AS uuid[]), CAST(:fechas AS date[]),
-                                 CAST(:cantidades AS numeric[]), CAST(:granularidades AS text[]))
-            """
-        ),
-        {
-            "productos": [p for _, p, _ in resueltas],
-            "sucursales": [s for _, _, s in resueltas],
-            "fechas": [f["fecha"] for f, _, _ in resueltas],
-            "cantidades": [f["cantidad"] for f, _, _ in resueltas],
-            "granularidades": [f.get("granularidad", "dia") for f, _, _ in resueltas],
-        },
-    )
+    lote: dict[str, list[Any]] = {"productos": [], "sucursales": [], "fechas": [], "cantidades": [], "granularidades": []}
+    for fila, producto, sucursal in resueltas:
+        granularidad = fila.get("granularidad", "dia")
+        for fecha, cantidad in dias_de_venta(fila):  # una venta mensual se reparte aquí, de a un lote
+            lote["productos"].append(producto)
+            lote["sucursales"].append(sucursal)
+            lote["fechas"].append(fecha)
+            lote["cantidades"].append(cantidad)
+            lote["granularidades"].append(granularidad)
+        if len(lote["fechas"]) >= LOTE_VENTAS:
+            await sesion.execute(_INSERTAR_VENTAS, lote)
+            lote = {clave: [] for clave in lote}
+    if lote["fechas"]:
+        await sesion.execute(_INSERTAR_VENTAS, lote)
     return len(resueltas)
 
 
@@ -1161,7 +1203,22 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros, *, espera
         )
     await insertar_resultados(sesion, filas)
     await traslados.guardar_traslados(sesion, corrida_id, red, {str(f.producto_id): f.producto_id for f in base})
+    await _podar_corridas(sesion)
     return corrida_id
+
+
+CORRIDAS_COMPLETAS: Final = 3
+"""Cuántos cálculos recientes se guardan enteros; de los anteriores queda solo lo que cita `app.podar_corridas_motor`."""
+
+
+async def _podar_corridas(sesion: AsyncSession) -> None:
+    """Borra lo que ya nadie usa de los cálculos anteriores: cada uno guarda una fila por producto y sucursal, y sin esto la base
+    se llena (revisión del 16-12-2026). Si falla, el cálculo recién hecho vale igual y lo pendiente se borra en el próximo."""
+    try:
+        async with punto_de_guardado(sesion):
+            await sesion.execute(text("SELECT app.podar_corridas_motor(:n)"), {"n": CORRIDAS_COMPLETAS})
+    except DBAPIError as error:
+        _REGISTRO.warning("No se pudieron podar los cálculos anteriores", extra={"clase": type(error.orig).__name__})
 
 
 _CORRIDA_VIGENTE = text(
@@ -1305,9 +1362,21 @@ def sobre_el_doble(cantidad: Decimal | float, sugerido: Decimal | float | None) 
 _LINEAS_A_ORDENAR = text(
     """
     SELECT r.id, r.producto_id, r.sucursal_id, r.proveedor_id, r.sugerido, coalesce(r.costo_unitario_clp, 0) AS costo,
-           coalesce(a.cantidad, r.sugerido) AS cantidad, a.motivo, r.es_referencial
+           coalesce(a.cantidad, r.sugerido) AS cantidad, a.motivo, r.es_referencial, oc.numero AS en_otra_orden
       FROM abasto.resultado_motor r
       LEFT JOIN abasto.ajuste_manual a ON a.resultado_motor_id = r.id
+      -- La OC que ya tiene el producto × sucursal sin haber salido (el motor solo cuenta lo enviado como tránsito). El
+      -- borrador del mismo origen no cuenta: es el que se rehace. El mismo criterio que `comprador._RESERVADOS`. También la
+      -- enviada después de que empezó la corrida vigente, aunque ya esté recibida: esa corrida no la tiene como tránsito ni
+      -- como stock (04 RF-SUG-008.CA2).
+      LEFT JOIN (
+          SELECT l.producto_id, o.sucursal_destino_id, min(o.numero) AS numero
+            FROM abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
+           WHERE l.tipo_linea = 'reposicion'
+             AND (o.estado = ANY(CAST(:reservan AS text[])) OR (o.enviada_en > :corrida_creada AND o.estado <> 'anulada'))
+             AND NOT (o.origen = :origen AND o.estado = 'borrador')
+           GROUP BY l.producto_id, o.sucursal_destino_id
+      ) oc ON oc.producto_id = r.producto_id AND oc.sucursal_destino_id = r.sucursal_id
      WHERE r.corrida_id = :corrida AND r.proveedor_id IS NOT NULL AND coalesce(a.cantidad, r.sugerido) > 0
        AND (CAST(:ids AS uuid[]) IS NULL OR r.id = ANY(CAST(:ids AS uuid[])))
     """
@@ -1326,12 +1395,66 @@ _ORIGEN_ABASTIN: Final = "abastin"
 MENSAJE_FALTA_PROVISIONAL: Final = "Marca «Entiendo que es provisional» para pedir este producto."
 
 
+def _mensaje_ya_en_otra_orden(numeros: Sequence[int]) -> str:
+    """Lo elegido ya estaba en otra OC y no se agregó (04 RF-COM-001.CA3), con el número de la OC (RF-SUG-008.CA1)."""
+    lista = ", ".join(f"N° {n}" for n in sorted(set(numeros)))
+    if len(numeros) == 1:
+        return f"Ese producto ya estaba en la OC {lista} y no se agregó."
+    return f"Esos {len(numeros)} productos ya estaban en otra OC ({lista}) y no se agregaron."
+
+
 @dataclass(frozen=True)
 class ResultadoArmado:
-    """Lo que dejó `armar_ordenes`: las órdenes tocadas y las sugerencias referenciales que quedaron fuera sin la marca."""
+    """Lo que dejó `armar_ordenes`: las órdenes tocadas, las sugerencias referenciales que quedaron fuera sin la marca y el
+    número de la OC de cada producto que ya estaba en otra y no se agregó (04 RF-COM-001.CA3)."""
 
     ordenes: list[UUID]
     pendientes_provisional: list[UUID]
+    ya_en_otra_orden: list[int]
+
+
+MOTIVO_BORRADOR_SIN_COMPRA: Final = "El cálculo de hoy no pide comprar nada a este proveedor para esta sucursal."
+
+
+async def _vaciar_borradores_sin_compra(sesion: AsyncSession, origen: str, armadas: Sequence[UUID]) -> None:
+    """«Rehacer todo» también alcanza a los borradores del origen cuyo proveedor × sucursal hoy no tiene compra: sus líneas del
+    motor son de un cálculo viejo y aprobarlas compraría lo que ya no hace falta (revisión 12-12-2026 #21).
+
+    Como en el bucle de `armar_ordenes`, solo se borran las líneas `reposicion`: las calzadas y los pedidos de sucursal se
+    quedan. Un borrador que queda sin ninguna línea se anula con su motivo; uno que conserva otras líneas recalcula su total.
+    """
+    from abasto_api.compras import ordenes  # noqa: PLC0415 -- ordenes importa este módulo
+
+    viejos = [
+        f.id
+        for f in await sesion.execute(
+            text(
+                "SELECT id FROM abasto.orden_compra WHERE estado = 'borrador' AND origen = :origen "
+                "AND NOT (id = ANY(CAST(:armadas AS uuid[]))) ORDER BY numero FOR UPDATE"
+            ),
+            {"origen": origen, "armadas": [str(x) for x in armadas]},
+        )
+    ]
+    for orden_id in viejos:
+        borradas = (
+            await sesion.execute(
+                text(
+                    "DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = :o AND tipo_linea = 'reposicion' RETURNING id"
+                ),
+                {"o": orden_id},
+            )
+        ).all()
+        if not borradas:
+            continue
+        quedan = (
+            await sesion.execute(
+                text("SELECT EXISTS (SELECT 1 FROM abasto.orden_compra_linea WHERE orden_compra_id = :o)"), {"o": orden_id}
+            )
+        ).scalar()
+        if quedan:
+            await ordenes.recalcular_total(sesion, orden_id)
+        else:
+            await ordenes.anular(sesion, orden_id, MOTIVO_BORRADOR_SIN_COMPRA)
 
 
 async def armar_ordenes(
@@ -1353,15 +1476,38 @@ async def armar_ordenes(
     `seleccion` (ids de sugerencias), solo agrega o actualiza esas líneas en el borrador del par y deja las demás como están.
     `origen` separa los borradores de una persona (`abasto`) de los que propone Abasto (`abastin`, 05 RF-ABA-140): cada uno
     rehace solo los suyos. Las cantidades y los costos salen siempre de `resultado_motor` y de `ajuste_manual`.
+
+    Un producto × sucursal que ya está en otra OC que todavía no sale (`comprador.ESTADOS_RESERVAN`: por aprobar, aprobada o
+    un borrador del otro origen) no se pide dos veces (04 RF-COM-001.CA3): el motor solo cuenta lo enviado como tránsito y lo
+    vuelve a sugerir. Tampoco el que está en una OC enviada después de que empezó la corrida vigente (RF-SUG-008.CA2), que esa
+    corrida no cuenta como tránsito: pasa al aprobar y enviar sin volver a calcular. Los que quedan fuera así vuelven en
+    `ya_en_otra_orden`, para que la pantalla lo diga aunque se arme el resto o no quede nada que armar. Si una persona elige
+    solo productos así, la respuesta es un error de validación que nombra la OC.
     """
+    from abasto_api.compras.comprador import ESTADOS_RESERVAN  # noqa: PLC0415 -- comprador importa este módulo
+
     corrida = await corrida_vigente(sesion)
     if corrida is None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Calcula las sugerencias antes de armar órdenes.")
+    # El candado de empresa antes de leer: las OC que ya tienen el producto se ven como las dejó quien lo tenía (la revisión
+    # de Abasto u otro armado), no como estaban antes de esperarlo.
+    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext(CAST(app.empresa_actual() AS text)))"))
     grupos: dict[tuple[UUID, UUID], list[Any]] = {}
     ids = None if seleccion is None else [str(x) for x in seleccion]
-    filas = (await sesion.execute(_LINEAS_A_ORDENAR, {"corrida": corrida.id, "ids": ids})).all()
+    parametros = {
+        "corrida": corrida.id,
+        "corrida_creada": corrida.creado_en,
+        "ids": ids,
+        "reservan": list(ESTADOS_RESERVAN),
+        "origen": origen,
+    }
+    filas = (await sesion.execute(_LINEAS_A_ORDENAR, parametros)).all()
     if seleccion is not None and not filas:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige al menos un producto con cantidad a comprar y proveedor.")
+    en_otra_orden = [x.en_otra_orden for x in filas if x.en_otra_orden is not None]
+    filas = [x for x in filas if x.en_otra_orden is None]
+    if seleccion is not None and not filas and origen != _ORIGEN_ABASTIN:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje=_mensaje_ya_en_otra_orden(en_otra_orden))
     entendidas = set() if origen == _ORIGEN_ABASTIN else set(provisionales_entendidas)
     if seleccion is None and origen != _ORIGEN_ABASTIN:
         # Rehacer el borrador no borra una provisional que la persona ya confirmó con «Entiendo que es provisional».
@@ -1373,7 +1519,6 @@ async def armar_ordenes(
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje=MENSAJE_FALTA_PROVISIONAL)
     for linea in filas:
         grupos.setdefault((linea.proveedor_id, linea.sucursal_id), []).append(linea)
-    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext(CAST(app.empresa_actual() AS text)))"))
     creadas = []
     for (proveedor, sucursal), lineas in grupos.items():
         orden_id = (
@@ -1442,12 +1587,14 @@ async def armar_ordenes(
             {"o": orden_id, "c": corrida.id},
         )
         creadas.append(orden_id)
+    if seleccion is None and origen != _ORIGEN_ABASTIN:
+        await _vaciar_borradores_sin_compra(sesion, origen, creadas)
     if origen != _ORIGEN_ABASTIN:
         # Los pedidos de sucursal que esperan sin orden entran ahora al borrador de su proveedor principal (bloque 4).
         from abasto_api.compras import solicitudes  # noqa: PLC0415 -- solicitudes llega a ordenes, que importa este módulo
 
         await solicitudes.enganchar_pendientes(sesion)
-    return ResultadoArmado(creadas, pendientes)
+    return ResultadoArmado(creadas, pendientes, sorted(en_otra_orden))
 
 
 _ORDENES = """

@@ -52,7 +52,7 @@ test("RF-PLAT-114.CA1 · la verificación del correo se escribe en el buzón con
 });
 
 test("RF-PLAT-114.CA2 · las plantillas de cuenta salen en español con tuteo", () => {
-  const cuenta = ["verificacion", "recuperacion", "ya_tienes_cuenta", "contrasena_cambiada", "bloqueo_por_intentos"];
+  const cuenta = ["verificacion", "recuperacion", "crea_tu_contrasena", "ya_tienes_cuenta", "contrasena_cambiada", "bloqueo_por_intentos"];
   expect(cuenta.every((c) => c in plantillas)).toBe(true);
   for (const codigo of cuenta) {
     const datos = Object.fromEntries((plantillas as unknown as Record<string, { campos: string[] }>)[codigo].campos.map((c) => [c, `valor-${c}`]));

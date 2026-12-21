@@ -725,9 +725,10 @@ Se agrega `solicitada` a la lista del fundador: la agenda es un enlace externo, 
 | `llamada_agendada` | `integrando` | super-admin | Después de la llamada; las integraciones se configuran con un acceso de soporte autorizado |
 | `integrando` | `activo` | super-admin | Activación manual: crea el `plan_asignado` de Pago con precio y forma de cobro. La empresa conserva todos sus datos y su configuración |
 | `solicitada`, `llamada_agendada`, `integrando` | `descartada` | super-admin (motivo); Administrador (retira su solicitud antes de `integrando`) | — |
-| `activo` | `cancelada` | Administrador de la empresa | Cancela su plan de pago y vuelve a Gratis sin perder datos (spec 2026-11-27-cobro, §3). Guarda `cancelada_en`, `cancelada_por` y `motivo_cancelacion` |
+| `activo` | `cancelada` | Administrador de la empresa | Cancela su plan de pago, sin perder datos: sigue hasta el último día pagado (`plan_asignado.termina_en`) y después queda en Gratis; sin un período pagado, vuelve a Gratis al instante (decisión del fundador del 16-12-2026, spec 2026-12-16-cancelar-fin-de-periodo). Guarda `cancelada_en`, `cancelada_por` y `motivo_cancelacion` |
+| `cancelada` | `activo` | Administrador de la empresa | Se arrepiente antes de `termina_en`: la contratación y el plan quedan como estaban |
 
-- Terminales: `cancelada`, `descartada` (y `activo` mientras no se cancele). Una nueva intención se registra como otra solicitud.
+- Terminales: `descartada`, `cancelada` cuando ya pasó `termina_en` (y `activo` mientras no se cancele). Una nueva intención se registra como otra solicitud.
 
 ### 6.6 Acceso de soporte
 

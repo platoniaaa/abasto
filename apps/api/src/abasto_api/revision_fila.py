@@ -70,6 +70,12 @@ async def exigir_if_match(if_match: Annotated[str | None, Header(alias=CABECERA_
     raise ErrorAbasto(CodigoError.REVISION_REQUERIDA)
 
 
+async def if_match_opcional(if_match: Annotated[str | None, Header(alias=CABECERA_IF_MATCH)] = None) -> int | None:
+    """La revisión de `If-Match` si viene (con la forma de `exigir_if_match`), o `None` si no viene: para una acción que se
+    vuelve "Rev" sin romper a quien todavía no manda la revisión."""
+    return None if if_match is None else await exigir_if_match(if_match)
+
+
 def comprobar_revision(actual: int, pedida: int) -> None:
     """412 `REVISION_DESACTUALIZADA` con `detalle.revision_actual` si la revisión pedida no es la actual."""
     if actual != pedida:

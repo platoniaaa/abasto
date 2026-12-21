@@ -8,7 +8,6 @@
 // los textos superpuestos, el cursor, y un estilo que oculta la franja y el pie del ambiente local, la insignia del plan y el
 // formulario «Meses fuertes» de la ficha del producto (para que «¿Por qué esta cantidad?» quede a la vista).
 // Los fotogramas salen del screencast de Chromium y se codifican en VP9 con el ffmpeg que ya trae Playwright (sin MP4: no tiene H.264).
-// La portada usa además `recorrido.mp4` (iPhone) y `recorrido-poster.webp`: después de grabar se convierten aparte, con un ffmpeg completo.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";

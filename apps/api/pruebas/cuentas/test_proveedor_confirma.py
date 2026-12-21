@@ -394,11 +394,20 @@ def test_portal_no_disponible_fuera_del_plan_corporativo(cuentas: Any, encolador
 
 @pytest.mark.bd
 def test_enlace_publico_con_limite_de_tasa_por_token_y_por_ip(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from uuid import uuid4  # noqa: PLC0415
+
     from abasto_api.autenticacion.tasa import LimitadorTasa  # noqa: PLC0415
     from abasto_api.claves import ClavesSolicitud  # noqa: PLC0415
+    from abasto_api.compras import enlace_proveedor  # noqa: PLC0415
     from abasto_api.rutas import proveedor_publico  # noqa: PLC0415
 
-    token = "a" * 43 + "." + "b" * 43
+    # Un token inventado no tiene contador propio (revisión #18): no pasa la firma y cuenta solo por IP.
+    inventado = "a" * 43 + "." + "b" * 43
+    assert {_publica(cuentas, "consultar", inventado).status_code for _ in range(21)} == {404}
+    monkeypatch.setattr(cuentas.cliente.app.state, "limitador", LimitadorTasa())
+    # Uno firmado (de una orden que no existe) sí cuenta por token: 20 y el 21 es 429.
+    clave = enlace_proveedor.clave_de(cuentas.cliente.app.state.config.clave_enlaces_proveedor)
+    token, _ = enlace_proveedor.emitir(clave, uuid4(), uuid4())
     estados = [_publica(cuentas, "consultar", token).status_code for _ in range(21)]
     assert estados == [404] * 20 + [429]
     r = _publica(cuentas, "consultar", token)
@@ -414,3 +423,23 @@ def test_enlace_publico_con_limite_de_tasa_por_token_y_por_ip(cuentas: Any, monk
     monkeypatch.setattr(cuentas.cliente.app.state.claves_solicitud, "vigentes", vigentes)
     otros = [_publica(cuentas, "consultar", f"{n}" * 43 + "." + "c" * 43).status_code for n in range(6)]
     assert otros == [404] * 5 + [429]
+
+
+@pytest.mark.bd
+def test_si_el_whatsapp_al_proveedor_falla_la_oc_sigue_aprobada_y_se_avisa(
+    cuentas: Any, encolador: EncoladorFalso, whatsapp: WhatsAppSimulado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Revisión 12-12-2026 #17: Meta rechaza el mensaje (número sin WhatsApp, plantilla no aprobada). Antes la OC quedaba
+    `enviada`, su saldo contaba como en camino y la pantalla decía «se la mandé». Ahora sigue aprobada y la persona lo sabe."""
+    _empresa, cab, uno = _propuesta_pv1(cuentas, "Confirma Falla", "confirma.falla@abasto.test", con_correo=False)
+    assert _canal(cuentas, cab, uno["proveedor_id"], canal_pedido="whatsapp", whatsapp_pedidos=WSP_PV1).status_code == 200
+
+    async def falla(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("Meta respondió 400")
+
+    monkeypatch.setattr(WhatsAppSimulado, "enviar", falla)  # el canal se crea en cada petición
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers=cab)
+    assert r.status_code == 200, r.text
+    assert r.json()["estado"] == "falta_whatsapp" and "no salió" in r.json()["mensaje"], r.text
+    orden = _orden(cuentas, cab, uno["id"])["orden"]
+    assert orden["estado"] == "aprobada" and orden["medio_envio"] is None

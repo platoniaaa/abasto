@@ -65,7 +65,7 @@ await salir();
 
 // 1. Registro: la empresa parte en la prueba y ve los días que le quedan.
 await pagina.goto(`${BASE}/`);
-exigir((await texto()).includes("Sin tarjeta ni fecha de término") && !(await texto()).includes("Prueba 30 días") && (await texto()).includes("Premium") && (await texto()).includes("Corporativo"), "Portada sin los tres planes (Gratis, Premium y Corporativo)");
+exigir((await texto()).includes("Gratis para siempre") && !(await texto()).includes("Prueba 30 días") && (await texto()).includes("Premium") && (await texto()).includes("Corporativo"), "Portada sin los tres planes (Gratis para siempre, Premium y Corporativo)");
 await foto("01-portada-planes");
 await pagina.goto(`${BASE}/registro`);
 await pagina.fill("#nombre", "Dueño Prueba");

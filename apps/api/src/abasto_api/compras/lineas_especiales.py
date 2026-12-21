@@ -108,7 +108,8 @@ async def _linea_y_orden(sesion: AsyncSession, linea_id: UUID) -> Any:
     fila = (
         await sesion.execute(
             text(
-                "SELECT l.id, l.cantidad, l.revision, l.tipo_linea, o.id AS orden_id, o.estado, o.numero, o.aprobada_por "
+                "SELECT l.id, l.cantidad, l.revision, l.tipo_linea, o.id AS orden_id, o.estado, o.numero, o.aprobada_por, "
+                "o.correo_estado "
                 "FROM abasto.orden_compra_linea l "
                 "JOIN abasto.orden_compra o ON o.id = l.orden_compra_id WHERE l.id = :l FOR UPDATE OF o"
             ),
@@ -133,6 +134,9 @@ async def restar_de_la_linea(sesion: AsyncSession, linea_id: UUID, cantidad: Dec
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje=TEXTO_ORDEN_EN_APROBACION)
     if fila.estado not in ESTADOS_EDITABLES:
         return False
+    if fila.estado == "aprobada" and fila.correo_estado == "pendiente":
+        # El correo con las cantidades de antes ya va saliendo: cambiarla ahora terminaría en dos pedidos distintos.
+        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje=ordenes.TEXTO_ENVIANDOSE)
     queda = fila.cantidad - cantidad
     if queda > 0:
         await sesion.execute(

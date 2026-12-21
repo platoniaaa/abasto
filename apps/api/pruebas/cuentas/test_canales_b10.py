@@ -603,6 +603,9 @@ def test_quien_activo_la_segunda_clave_confirma_con_el_codigo(cuentas: Any) -> N
     assert cuentas.cliente.post(f"{CANALES}/teams", headers=con_contrasena).status_code == 200
     cuentas.ejecutar('UPDATE better_auth."user" SET "twoFactorEnabled" = true WHERE id = %(u)s', u=comprador.auth_user_id)
     r = cuentas.cliente.post(f"{CANALES}/teams", headers=cuentas.cabeceras(comprador, empresa))
+    assert r.status_code == 403 and r.json()["error"]["codigo"] == "SEGUNDO_FACTOR_REQUERIDO"  # revisión 12-12-2026 #12
+    viejo = cuentas.cabeceras(comprador, empresa, segundo_factor_hace=timedelta(minutes=30))  # código de hace rato
+    r = cuentas.cliente.post(f"{CANALES}/teams", headers=viejo)
     assert r.status_code == 403 and r.json()["error"]["detalle"] == {"metodo": "codigo"}
     con_codigo = cuentas.cabeceras(comprador, empresa, segundo_factor_hace=timedelta(minutes=1))
     assert cuentas.cliente.post(f"{CANALES}/teams", headers=con_codigo).status_code == 200

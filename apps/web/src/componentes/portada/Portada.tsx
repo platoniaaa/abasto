@@ -1,196 +1,509 @@
+import { Building2, Check, ClipboardList, FileSpreadsheet, type LucideIcon, Plus, UserCheck } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import type { Precios } from "../../lib/planes";
-import { Barra } from "./Barra";
-import { Charla } from "./Charla";
-import { Demo } from "./Demo";
-import { Modelo } from "./Modelo";
-import { OrdenEjemplo } from "./OrdenEjemplo";
-import { Planes } from "./Planes";
-import { planesPortada } from "./planesPortada";
+import { GRATIS, partesPrecio, PLANES, type Precios, textoBotonAprobar } from "../../lib/planes";
+import { GloboAbastin } from "../abastin/GloboAbastin";
+import { Etiqueta } from "../Etiqueta";
+import { SeccionModelo } from "./SeccionModelo";
+import { PRODUCTOS_EJEMPLO, VentanaEjemplo } from "./VentanaEjemplo";
 
-// La landing V5 (19-12-2026). Una idea: Abasto es el empleado digital de compras que escribe primero, con el trabajo hecho. Ninguna
-// orden sale sin la aprobación de una persona, y en Premium y Corporativo nuestro equipo conecta el sistema del cliente.
+/** Íconos de la portada: solo `lucide-react`, trazo 1.75 y tamaño 20 o 24 (dirección del rediseño, §3). */
+const ICONO = { strokeWidth: 1.75, "aria-hidden": true } as const;
 
-const PASOS: { titulo: string; texto: string; trazo: string }[] = [
-  {
-    titulo: "Se anticipa a lo que falta",
-    texto: "Revisa cuánto vendes, qué queda en bodega, qué viene en camino y cuánto tarda cada proveedor.",
-    trazo: "M18 3H7a2 2 0 0 0-2 2v22a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V12zm0 0v9h9M10 17h12m-12 6h12m-7-6v6",
-  },
-  {
-    titulo: "Te escribe primero",
-    texto: "Calcula qué pedir, cuánto y cuándo. Arma una orden por proveedor y te avisa por chat para que la revises.",
-    trazo: "M4 27h24M7 21v-6m9 6V5m9 16V10",
-  },
-  {
-    titulo: "Espera tu aprobación",
-    texto: "Tú puedes ajustar las cantidades. En Premium y Corporativo, Abasto envía la orden cuando la apruebas. En Gratis, la envías tú.",
-    trazo: "M26.5 14A12 12 0 1 1 20 5M10 15l6 6L29 6",
-  },
-];
-
-function Pregunta({ pregunta, children }: { pregunta: string; children: ReactNode }) {
+/** Un trozo de la app dentro de un paso: se lee como una sola imagen con su descripción y lleva la marca «Ejemplo». */
+function Fragmento({ descripcion, children }: { descripcion: string; children: ReactNode }) {
   return (
-    <details>
-      <summary>
-        {pregunta}
-        <span className="pt-mas" aria-hidden="true" />
-      </summary>
-      {children}
-    </details>
+    <div className="pt-frag">
+      <div className="pt-frag__dibujo" role="img" aria-label={descripcion}>
+        {children}
+      </div>
+      <p className="pt-frag__pie">Ejemplo</p>
+    </div>
   );
 }
 
-/** La portada pública. No lee la sesión. `claseFuente` deja en `--tipo-portada` la letra de los títulos, que carga `page.tsx`. */
-export function Portada({ precios = null, claseFuente = "" }: { precios?: Precios | null; claseFuente?: string } = {}) {
+/** Lo que el plan pagado suma a un paso. Solo funciones que los planes ofrecen de verdad (`lib/planes`). */
+type Suma = { plan: "Premium" | "Corporativo"; texto: string };
+
+function Sumas({ items }: { items: Suma[] }) {
   return (
-    <div className={`pt ${claseFuente}`.trim()}>
-      <a className="pt-saltar" href="#contenido">
+    <ul className="pt-paso__suma" aria-label="Con un plan pagado">
+      {items.map((s) => (
+        <li key={s.texto}>
+          <span className={`pt-sello pt-sello--${s.plan === "Premium" ? "premium" : "corporativo"}`}>{s.plan}</span>
+          {s.texto}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const SUMA_SUBIR: Suma[] = [{ plan: "Premium", texto: "Conexión con tu sistema de ventas y stock. La coordinamos contigo en la puesta en marcha." }];
+
+const SUMA_CALCULAR: Suma[] = [{ plan: "Premium", texto: "Todas tus sucursales, con bodega central y traslados entre ellas." }];
+
+const SUMA_APROBAR: Suma[] = [{ plan: "Premium", texto: "Apruebas también desde WhatsApp o Teams." }];
+
+const SUMA_ENVIAR: Suma[] = [
+  { plan: "Premium", texto: "Abasto envía la orden al proveedor cuando das el «dale». Si a tu proveedor le compras por su portal B2B, te deja el archivo listo para cargar." },
+  { plan: "Corporativo", texto: "Abasto carga la orden en el portal de tu proveedor, y justo antes del «enviar» tú revisas que todo quedó bien y das el envío final. La carga la coordinamos contigo, portal por portal, en la puesta en marcha." },
+];
+
+/** Los pasos de «Cómo funciona», en orden: cada pestaña abre su panel. Ninguna orden sale sin tu «dale». */
+const PASOS = ["Conectas tus datos", "El modelo calcula", "Tú apruebas", "Envío y control"] as const;
+
+/** El héroe: Abasto automatiza el proceso de compra (decisión del fundador, 04-12-2026), siempre con la aprobación de una
+ * persona. Calcula, genera las órdenes y las envía; el envío es de Premium, y en Gratis la persona manda la orden. */
+const BAJADA =
+  "Abasto calcula qué comprar, cuánto y cuándo con un modelo de reposición, y te deja armada la orden de compra de cada proveedor para que la apruebes.";
+const NOTA_ENVIO =
+  "Premium envía la orden al proveedor cuando la apruebas; si le compras por su portal B2B, te deja el archivo listo para cargar, y Corporativo la carga con tu revisión. En Gratis, Abasto te deja cada orden lista para que tú la mandes.";
+
+/** Lo que muestra el video de «Mira cómo trabaja», escena por escena, para quien no puede verlo. */
+const RECORRIDO =
+  "El video muestra la aplicación con una empresa y datos inventados. Primero, el inicio con los productos por quebrarse y los que sobran: cada mañana sabes qué está en riesgo. Luego, una sugerencia de compra con su fórmula y los datos usados: un modelo de reposición calcula cuánto comprar. Después, las órdenes por proveedor y la aprobación de una: revisa y aprueba. Al final, la orden sale por correo, el proveedor confirma la fecha de entrega y esa fecha queda en la orden: la orden sale y sabes si se atrasa. Cierra con la frase: Conectado a tu sistema. Con tu aprobación.";
+
+const ARCHIVOS = [
+  { nombre: "ventas.xlsx", dato: "12 meses de ventas" },
+  { nombre: "stock.csv", dato: `${PRODUCTOS_EJEMPLO} productos` },
+];
+
+const CALCULO = { que: "Cemento 25 kg", cuanto: "40 sacos", cuando: "Hoy", porque: "Te quedan 8 días de stock y tu proveedor tarda 5 días hábiles en entregar." };
+
+const PEDIDO = "Generé la orden de compra para tu proveedor de cemento: 3 productos por $486.000. ¿Me das el dale?";
+
+const PERFILES: { nombre: string; frase: string; Icono: LucideIcon }[] = [
+  {
+    nombre: "Dueños y gerentes generales",
+    frase: "Sabes cuánta plata vas a comprometer antes de aprobar, y por qué. La decisión sigue siendo tuya.",
+    Icono: UserCheck,
+  },
+  {
+    nombre: "Equipos de abastecimiento",
+    frase: "Cada cantidad llega calculada y justificada, para dedicar el tiempo a negociar y no a armar planillas.",
+    Icono: ClipboardList,
+  },
+  {
+    nombre: "Empresas con varias sucursales",
+    frase: "Con Premium ves todas en un lugar, con bodega central y traslados entre ellas.",
+    Icono: Building2,
+  },
+];
+
+const DOLORES = [
+  {
+    dolor: "Quedarte sin stock",
+    salida: "El cliente pide y la repisa está vacía. Abasto sabe para cuántos días te alcanza cada producto y cuánto tarda tu proveedor, y te lo muestra antes de que se acabe.",
+  },
+  {
+    dolor: "Plata parada en la bodega",
+    salida: "Productos que casi no se mueven y que igual se siguen comprando. Ves cuánto te sobra de cada uno y dejas de pedir de más.",
+  },
+  {
+    dolor: "Pedidos armados a mano",
+    salida: "La planilla que entiende una sola persona, y cada pedido que parte de cero. Abasto deja listo el pedido de cada proveedor y tú solo lo revisas.",
+  },
+];
+
+const PREGUNTAS: { pregunta: string; respuesta: ReactNode }[] = [
+  {
+    pregunta: "¿Qué datos necesito para empezar?",
+    respuesta:
+      "Tus ventas y tu stock actual, más la lista de tus productos y tus proveedores, en Excel o CSV. Si los sacas de tu sistema de ventas o de una planilla propia, sirven igual: Abasto te entrega las plantillas y te ayuda a completarlas.",
+  },
+  {
+    pregunta: "¿Abasto compra por mí?",
+    respuesta:
+      "Abasto automatiza todo y tú solo apruebas. Calcula y genera la orden de compra; tú la revisas y das el «dale». Con Premium, Abasto la envía al proveedor. En todos los planes sigues cada orden hasta la recepción. Ninguna orden sale sin la aprobación de una persona.",
+  },
+  {
+    pregunta: "¿Se conecta solo con mi sistema de ventas?",
+    respuesta:
+      "Hoy partes con planillas: subes tus ventas y tu stock en Excel o CSV, exportados de tu sistema o como ya los llevas. La conexión con tu sistema de ventas es parte de Premium y la coordinamos contigo en la puesta en marcha.",
+  },
+  {
+    pregunta: "¿Es gratis de verdad?",
+    respuesta: "Sí. El plan Gratis no vence. Pagas solo si quieres que Abasto envíe tus pedidos, use WhatsApp o se conecte con tu sistema.",
+  },
+  {
+    pregunta: "¿Qué pasa si llego a un límite?",
+    respuesta: "No se borra nada y lo esencial sigue funcionando: tus sugerencias, órdenes y stock. Abasto te avisa qué queda en pausa hasta el mes siguiente.",
+  },
+  {
+    pregunta: "¿Quién ve mis datos?",
+    respuesta: (
+      <>
+        Solo las personas de tu empresa que tú invitas. El detalle está en la <Link href="/privacidad">política de privacidad</Link>.
+      </>
+    ),
+  },
+];
+
+/** La portada pública: qué hace Abasto, cómo funciona, para quién es, los planes y el acceso. No lee la sesión. */
+export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
+  return (
+    <div className="pt">
+      <a className="saltar" href="#contenido">
         Saltar al contenido
       </a>
-      <Barra />
+      <header className="pt-cabecera">
+        <div className="pt-ancho pt-cabecera__fila">
+          <Link href="/" className="pt-logo" aria-label="abasto, inicio">
+            {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
+            <img src="/marca/abasto-logo-horizontal-crema.png" alt="" width={720} height={152} />
+          </Link>
+          <nav className="pt-nav" aria-label="Secciones">
+            <a href="#como-funciona">Cómo funciona</a>
+            <a href="#rubros">Para quién</a>
+            <a href="#planes">Planes</a>
+            <a href="#preguntas">Preguntas</a>
+          </nav>
+          <div className="pt-acceso">
+            <Link href="/entrar" className="pt-btn pt-btn--fantasma-claro">
+              Entrar
+            </Link>
+            <Link href="/registro" className="pt-btn pt-btn--claro">
+              Crear cuenta
+            </Link>
+          </div>
+        </div>
+      </header>
 
       <main id="contenido" tabIndex={-1}>
-        <section className="pt-heroe" id="inicio" aria-labelledby="pt-titulo">
-          <div className="pt-ancho pt-heroe__cuerpo">
-            <div className="pt-intro">
-              <h1 id="pt-titulo">
-                Tu empleado digital
-                <br /> de compras.
-              </h1>
-              <p className="pt-bajada">
-                Abasto revisa tus ventas y tu stock. Cuando toca comprar, te escribe por chat con el pedido listo para que lo apruebes.
-              </p>
-              <a className="pt-primer-mensaje" href="#pedido">
-                <span className="pt-avatar">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
-                  <img src="/portada/simbolo.webp" alt="" width={128} height={128} />
-                </span>
-                <span className="pt-primer-mensaje__texto">
-                  <span className="pt-firma">
-                    <strong>Abasto</strong> <span>Ejemplo de chat</span>
-                  </span>
-                  <span>Buenos días. Quedan 8 galones de látex. Incluí 52 en el pedido de hoy. ¿Lo revisamos?</span>
-                </span>
-                <span className="pt-boton">Revisar pedido</span>
-              </a>
-            </div>
-            <Demo />
-          </div>
-        </section>
-
-        <section id="pedido" className="pt-pedido pt-bloque" aria-labelledby="pt-probar">
-          <div className="pt-ancho pt-pedido__grilla">
-            <div className="pt-charla">
-              <h2 id="pt-probar">Tú das el «dale».</h2>
-              <p className="pt-bajada">Abasto ya armó la orden de la ferretería. Antes de aprobarla, puedes preguntarle por cada cantidad.</p>
-              <Charla />
-              <a className="pt-enlace" href="#modelo">
-                Cómo calcula Abasto cada cantidad
-              </a>
-            </div>
-            <OrdenEjemplo />
-          </div>
-        </section>
-
-        {/* Enlaces antiguos a «Para quién» (#rubros) siguen llegando a una parte de la página. */}
-        <div id="rubros" />
-        <section className="pt-ancho pt-proceso pt-bloque" id="como-funciona" aria-labelledby="pt-proceso">
-          <h2 id="pt-proceso">Qué hace Abasto por ti.</h2>
-          <p className="pt-bajada">En Premium y Corporativo, nuestro equipo conecta Abasto al sistema que ya usas para tus ventas y tu stock.</p>
-          <ol className="pt-pasos">
-            {PASOS.map((p) => (
-              <li key={p.titulo}>
-                <svg viewBox="0 0 32 32" aria-hidden="true">
-                  <path d={p.trazo} />
-                </svg>
-                <div>
-                  <h3>{p.titulo}</h3>
-                  <p>{p.texto}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section id="planes" className="pt-planes pt-bloque" aria-labelledby="pt-planes">
-          <div className="pt-ancho">
-            <h2 id="pt-planes">Planes de Abasto.</h2>
-            <p className="pt-bajada">Crea tu cuenta gratis. En Premium y Corporativo, coordinamos la contratación contigo.</p>
-            <Planes planes={planesPortada(precios)} />
-          </div>
-        </section>
-
-        <section className="pt-ancho pt-preguntas pt-bloque" id="preguntas" aria-labelledby="pt-preguntas">
-          <h2 id="pt-preguntas">Preguntas frecuentes</h2>
-          <div className="pt-preguntas__lista">
-            <Pregunta pregunta="¿Tengo que pedirle que revise mi stock?">
-              <p>
-                No. Abasto toma la iniciativa. Con tus ventas y tu stock, identifica qué conviene reponer, prepara una propuesta por proveedor y te escribe por
-                chat para que la revises.
-              </p>
-            </Pregunta>
-            <Pregunta pregunta="¿Puede comprar sin mi aprobación?">
-              <p>
-                No. Siempre aprueba una persona. Puedes revisar la cuenta, cambiar la cantidad y anotar el motivo. En Gratis tú envías el pedido. En Premium y
-                Corporativo, Abasto lo envía al proveedor después de tu aprobación.
-              </p>
-            </Pregunta>
-            <Modelo pregunta="¿Cómo sabe cuánto comprar?">
-              <p>
-                Un modelo de reposición estima cuánto venderás hasta que llegue el siguiente pedido y suma un colchón para cuando vendas más de lo habitual. Así
-                obtiene la cantidad que conviene tener.
-              </p>
-              <p>
-                Luego considera lo que queda en bodega, lo que viene en camino y lo que ya comprometiste con clientes. También respeta los mínimos y el tamaño de
-                las cajas del proveedor.
-              </p>
-              <p>La IA te explica la cuenta en el chat. Las cantidades las calcula el modelo de reposición y tú puedes ajustarlas.</p>
-            </Modelo>
-            <Pregunta pregunta="¿Tengo que cambiar mi sistema o subir planillas?">
-              <p>
-                En Premium y Corporativo, nuestro equipo revisa tu sistema y conecta tus ventas y tu stock durante la puesta en marcha. En Gratis puedes usar
-                Excel o CSV.
-              </p>
-            </Pregunta>
-            <Pregunta pregunta="¿Qué muestra el video?">
-              <p id="pt-video-texto">
-                En la demo de una ferretería, el equipo revisa qué productos se están agotando, comprueba por qué conviene pedir 52 galones de látex y aprueba la
-                orden. La conexión con el sistema y el envío tras la aprobación corresponden a Premium y Corporativo.
-              </p>
-              <p>
-                <a className="pt-enlace" href="#demo">
-                  Ver la demo de 46 segundos
+        <section className="pt-heroe" aria-labelledby="pt-titulo">
+          <div className="pt-ancho pt-heroe__grilla">
+            <div className="pt-heroe__texto">
+              <h1 id="pt-titulo">Automatiza las compras de tu empresa. Tú das el «dale».</h1>
+              <p className="pt-heroe__bajada">{BAJADA}</p>
+              <div className="pt-acciones">
+                <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande pt-btn--ambar">
+                  {GRATIS.accion.texto}
+                </Link>
+                <a href="#como-funciona" className="pt-btn pt-btn--grande pt-btn--borde-claro">
+                  Ver cómo funciona
                 </a>
+              </div>
+              <p className="pt-heroe__nota">{NOTA_ENVIO}</p>
+            </div>
+            <div className="pt-heroe__visual">
+              <span className="pt-heroe__marca">
+                <Etiqueta>Ejemplo</Etiqueta>
+              </span>
+              <VentanaEjemplo />
+              <div className="pt-heroe__voz">
+                <GloboAbastin>Ya te armé los 3 pedidos de esta semana. ¿Los revisamos?</GloboAbastin>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Grabado sobre la app en local con una empresa inventada: pruebas_e2e/grabar_recorrido.mjs. */}
+        <section className="pt-seccion pt-video" aria-labelledby="pt-recorrido">
+          <div className="pt-ancho">
+            <div className="pt-video__columna">
+              <h2 id="pt-recorrido" className="pt-titulo">
+                Mira cómo trabaja
+              </h2>
+              <video
+                className="pt-video__cuadro"
+                controls
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                poster="/portada/recorrido-poster.jpg"
+                width={1280}
+                height={800}
+                aria-label="Video del recorrido por Abasto, sin voz"
+                aria-describedby="pt-recorrido-texto"
+              >
+                <source src="/portada/recorrido.webm" type="video/webm" />
+                Tu navegador no puede mostrar este video.
+              </video>
+              <p id="pt-recorrido-texto" className="pt-oculto">
+                {RECORRIDO}
               </p>
-            </Pregunta>
+              <p className="pt-nota">Envío y conexión con tu sistema incluidos en Premium</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="pt-seccion pt-como" aria-labelledby="como-funciona">
+          <div className="pt-ancho">
+            <h2 id="como-funciona" className="pt-titulo">
+              Cómo funciona
+            </h2>
+            <p className="pt-intro">De tus datos a la orden de compra, en cuatro pasos. Elige uno para verlo.</p>
+            <fieldset className="pt-guia">
+              <legend className="pt-oculto">Elige un paso</legend>
+              {PASOS.map((paso, i) => (
+                <input key={paso} type="radio" name="pt-paso" id={`pt-paso-${i + 1}`} className="pt-guia__radio" aria-label={paso} defaultChecked={i === 0} />
+              ))}
+              <div className="pt-guia__menu">
+                {PASOS.map((paso, i) => (
+                  <label key={paso} htmlFor={`pt-paso-${i + 1}`} className={`pt-guia__paso pt-guia__paso--${i + 1}`}>
+                    <span aria-hidden="true">{i + 1}</span>
+                    {paso}
+                  </label>
+                ))}
+              </div>
+              <div className="pt-panel pt-panel--1">
+                <div className="pt-panel__texto">
+                  <h3>Conectas tus datos</h3>
+                  <p>Abasto trabaja con tus ventas y tu stock. En el plan Gratis partes con planillas Excel o CSV, y te avisa si falta algo.</p>
+                  <Sumas items={SUMA_SUBIR} />
+                </div>
+                <Fragmento descripcion={`Dos planillas ya leídas: ${ARCHIVOS.map((a) => `${a.nombre}, ${a.dato}`).join("; ")}.`}>
+                  <div className="pt-frag__papel">
+                    {ARCHIVOS.map((a) => (
+                      <span key={a.nombre} className="pt-archivo">
+                        <FileSpreadsheet size={24} {...ICONO} />
+                        <span className="pt-archivo__nombre">
+                          {a.nombre}
+                          <small>{a.dato}</small>
+                        </span>
+                        <span className="pt-archivo__estado">
+                          <Check size={20} {...ICONO} />
+                          Leída
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </Fragmento>
+              </div>
+              <div className="pt-panel pt-panel--2">
+                <div className="pt-panel__texto">
+                  <h3>Abasto calcula la reposición</h3>
+                  <p>Qué comprar, cuánto y cuándo, según lo que vendes, lo que te queda y lo que tarda cada proveedor.</p>
+                  <Sumas items={SUMA_CALCULAR} />
+                </div>
+                <Fragmento descripcion={`Una sugerencia de compra: ${CALCULO.que}, ${CALCULO.cuanto}, pedir ${CALCULO.cuando.toLowerCase()}. Por qué: ${CALCULO.porque}`}>
+                  <div className="pt-frag__papel">
+                    <span className="pt-calculo">
+                      <span>
+                        <small>Qué</small>
+                        <b>{CALCULO.que}</b>
+                      </span>
+                      <span>
+                        <small>Cuánto</small>
+                        <b>{CALCULO.cuanto}</b>
+                      </span>
+                      <span>
+                        <small>Cuándo</small>
+                        <b>{CALCULO.cuando}</b>
+                      </span>
+                    </span>
+                    <span className="pt-calculo__porque">
+                      <b>Por qué.</b> {CALCULO.porque}
+                    </span>
+                  </div>
+                </Fragmento>
+                <div className="pt-modelo">
+                  <p className="pt-modelo__lema">
+                    <b>El modelo calcula, la IA solo conversa.</b> Las cantidades salen de un modelo de reposición con tus datos. La IA las explica y nunca las decide.{" "}
+                    <a href="#modelo">Así calcula el modelo</a>
+                  </p>
+                </div>
+              </div>
+              <div className="pt-panel pt-panel--3">
+                <div className="pt-panel__texto">
+                  <h3>Revisas y das el «dale»</h3>
+                  <p>Una orden de compra por proveedor, con el porqué de cada cantidad. Sin tu aprobación no sale nada.</p>
+                  <Sumas items={SUMA_APROBAR} />
+                </div>
+                <Fragmento descripcion={`Abasto dice: ${PEDIDO} Debajo, el botón «${textoBotonAprobar(false)}».`}>
+                  <GloboAbastin>
+                    <p>{PEDIDO}</p>
+                    <span className="pt-frag__botones">
+                      <span className="pt-boton-falso">{textoBotonAprobar(false)}</span>
+                      <span className="pt-boton-falso pt-boton-falso--fantasma">Revisar</span>
+                    </span>
+                  </GloboAbastin>
+                </Fragmento>
+              </div>
+              <div className="pt-panel pt-panel--4">
+                <div className="pt-panel__texto">
+                  <h3>La orden sale y no se te pierde</h3>
+                  <p>Ves en qué va cada orden, registras lo que llega y Abasto te avisa si alguna se atrasa.</p>
+                  <Sumas items={SUMA_ENVIAR} />
+                </div>
+                <Fragmento descripcion="La orden N° 124 enviada a tu proveedor, con su fecha esperada de entrega y un aviso si se atrasa.">
+                  <div className="pt-frag__papel">
+                    <span className="pt-envio">
+                      <b>Orden N° 124</b>
+                      <span>
+                        <Check size={20} {...ICONO} />
+                        Enviada al proveedor
+                      </span>
+                      <small>Entrega esperada en 5 días hábiles. Si pasa la fecha sin recepción registrada, te avisa.</small>
+                    </span>
+                  </div>
+                </Fragmento>
+              </div>
+            </fieldset>
+          </div>
+        </section>
+
+        <SeccionModelo />
+
+        <section className="pt-seccion pt-rubros" aria-labelledby="rubros">
+          <div className="pt-ancho pt-rubros__grilla">
+            <div>
+              <h2 id="rubros" className="pt-titulo">
+                Para empresas que viven de su inventario
+              </h2>
+              <p className="pt-intro">Para quienes manejan muchos productos y varios proveedores, y necesitan comprar con criterio sin revisarlos uno por uno.</p>
+              <p className="pt-origen">
+                <strong>De dónde viene.</strong> Abasto lo creó alguien que trabajó en compras de una gran empresa. Por eso parte de un problema conocido: el producto que falta cuando lo piden y el que lleva meses sin venderse.
+              </p>
+            </div>
+            <ul className="pt-rubros__lista">
+              {PERFILES.map(({ nombre, frase, Icono }) => (
+                <li key={nombre} className="pt-rubro">
+                  <span className="pt-rubro__icono">
+                    <Icono size={24} {...ICONO} />
+                  </span>
+                  <div>
+                    <h3>{nombre}</h3>
+                    <p>{frase}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section className="pt-seccion pt-resuelve" aria-labelledby="pt-resuelve">
+          <div className="pt-ancho">
+            <h2 id="pt-resuelve" className="pt-titulo">
+              Lo que deja de pasarte
+            </h2>
+            <dl className="pt-dolores">
+              {DOLORES.map((d) => (
+                <div key={d.dolor} className="pt-dolor">
+                  <dt>{d.dolor}</dt>
+                  <dd>{d.salida}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        <section className="pt-seccion pt-precios" aria-labelledby="planes">
+          <div className="pt-ancho">
+            <h2 id="planes" className="pt-titulo">
+              Planes
+            </h2>
+            <p className="pt-intro">
+              Gratis te muestra qué comprar y te deja el pedido listo, para siempre. Premium te quita el resto del trabajo: Abasto envía los pedidos y te avisa a tiempo.
+            </p>
+            <ul className="pt-planes">
+              <li className="pt-plan pt-plan--gratis">
+                <h3>{GRATIS.titulo}</h3>
+                <p className="pt-plan__resumen">{GRATIS.detalle}</p>
+                <p className="pt-plan__precio">
+                  <strong>$0</strong>
+                  <span>al mes</span>
+                </p>
+                <ul className="pt-plan__incluye">
+                  {GRATIS.incluye.map((item) => (
+                    <li key={item}>
+                      <Check size={20} {...ICONO} />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+                <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande pt-btn--borde">
+                  {GRATIS.accion.texto}
+                </Link>
+              </li>
+              {PLANES.map((plan) => {
+                const { precio, partes } = partesPrecio(precios, plan.codigo);
+                const recomendado = plan.codigo === "pago";
+                return (
+                  <li key={plan.codigo} className={`pt-plan pt-plan--${plan.codigo}`}>
+                    {recomendado ? (
+                      <p className="pt-plan__marca">
+                        <Etiqueta>Recomendado</Etiqueta>
+                      </p>
+                    ) : null}
+                    <h3>{plan.nombre}</h3>
+                    <p className="pt-plan__resumen">{plan.resumen}</p>
+                    <p className="pt-plan__precio">
+                      <strong>{precio}</strong>
+                      {partes.map((parte) => (
+                        <span key={parte}>{parte}</span>
+                      ))}
+                    </p>
+                    <p className="pt-plan__base">{plan.base}</p>
+                    <ul className="pt-plan__incluye">
+                      {plan.incluye.map((item) => (
+                        <li key={item}>
+                          <Check size={20} {...ICONO} />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                    <Link href={plan.accion.href} className={recomendado ? "pt-btn pt-btn--grande" : "pt-btn pt-btn--grande pt-btn--borde"}>
+                      {plan.accion.texto}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="pt-nota">Precios en UF más IVA, por mes. Puedes pagar mes a mes o con contrato anual.</p>
+          </div>
+        </section>
+
+        <section className="pt-seccion pt-faq" aria-labelledby="preguntas">
+          <div className="pt-ancho pt-faq__grilla">
+            <h2 id="preguntas" className="pt-titulo">
+              Preguntas frecuentes
+            </h2>
+            <div className="pt-faq__lista">
+              {PREGUNTAS.map((p) => (
+                <details key={p.pregunta}>
+                  <summary>
+                    {p.pregunta}
+                    <Plus size={20} {...ICONO} />
+                  </summary>
+                  <p>{p.respuesta}</p>
+                </details>
+              ))}
+            </div>
           </div>
         </section>
 
         <section className="pt-cierre" aria-labelledby="pt-cierre">
-          <h2 id="pt-cierre">
-            Abasto arma el pedido.
-            <br /> Tú das el «dale».
-          </h2>
-          <a className="pt-boton" href="#planes">
-            Ver planes
-          </a>
+          <div className="pt-ancho pt-cierre__fila">
+            <div>
+              <h2 id="pt-cierre">Empieza gratis hoy.</h2>
+              <p>Sin tarjeta y sin fecha de término.</p>
+            </div>
+            <div className="pt-acciones">
+              <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande pt-btn--ambar">
+                {GRATIS.accion.texto}
+              </Link>
+              <Link href="/entrar" className="pt-btn pt-btn--grande pt-btn--borde-claro">
+                Ya tengo cuenta
+              </Link>
+            </div>
+          </div>
         </section>
       </main>
 
-      {/* No es un <footer>: el de la página, con la versión, lo pone el marco de la web (`layout.tsx`). */}
-      <div className="pt-pie pt-ancho">
-        <a className="pt-marca" href="#inicio" aria-label="Abasto, volver arriba">
+      <div className="pt-pie">
+        <div className="pt-ancho pt-pie__fila">
           {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
-          <img src="/marca/abasto-logo-horizontal-petroleo.png" alt="" width={720} height={152} loading="lazy" />
-        </a>
-        <nav aria-label="Información legal">
-          <Link href="/terminos">Términos de servicio</Link>
-          <Link href="/privacidad">Política de privacidad</Link>
-          <Link href="/subencargados">Subencargados</Link>
-        </nav>
+          <img src="/marca/abasto-logo-horizontal-petroleo.png" alt="abasto" width={720} height={152} className="pt-pie__logo" />
+          <nav aria-label="Legal">
+            <Link href="/terminos">Términos de servicio</Link>
+            <Link href="/privacidad">Política de privacidad</Link>
+            <Link href="/subencargados">Subencargados</Link>
+          </nav>
+        </div>
       </div>
     </div>
   );

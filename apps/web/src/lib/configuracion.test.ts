@@ -11,3 +11,9 @@ test("RF-SEG-014.CA4 · la web no arranca sin su configuración", () => {
     sentryDsn: null,
   });
 });
+
+test("revisión · el ambiente `local` (entrar sin clave, páginas /dev) no arranca en Vercel", () => {
+  expect(() => leerConfiguracionWeb({ ABASTO_AMBIENTE: "local", ABASTO_VERSION: "v", VERCEL: "1" })).toThrow("Vercel");
+  expect(leerConfiguracionWeb({ ABASTO_AMBIENTE: "produccion", ABASTO_VERSION: "v", VERCEL: "1" }).ambiente).toBe("produccion");
+  expect(leerConfiguracionWeb({ ABASTO_AMBIENTE: "local", ABASTO_VERSION: "v" }).ambiente).toBe("local");
+});

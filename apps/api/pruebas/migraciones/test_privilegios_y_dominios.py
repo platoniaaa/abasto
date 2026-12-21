@@ -119,6 +119,7 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "eliminar_datos_empresa_lote": puerta_plpgsql,  # borrado de una empresa (07 RF-BD-030)
         "dar_de_baja_miembros_empresa": puerta_plpgsql,
         "finalizar_eliminacion_empresa": puerta_plpgsql,
+        "podar_corridas_motor": puerta_plpgsql,  # cálculos anteriores que nadie cita (16-12-2026)
         "prohibir_cambio": disparador,  # B1, Tarea 4
         "puede_escribir": contexto,
         "registrar_bloqueo_ingreso": puerta_plpgsql,

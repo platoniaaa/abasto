@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 
 import { COOKIE_ACCESO_SOPORTE, llamarApi } from "../../lib/api";
-import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../lib/auth/segunda_clave";
+import { debeActivarSegundaClave, debeCodigoDeSesion, RUTA_CODIGO_DE_SESION, RUTA_SEGUNDA_CLAVE } from "../../lib/auth/segunda_clave";
 import { type SesionWeb, sesionActual } from "../../lib/auth/sesion";
 import { MAXIMO_CONTADOR } from "../../lib/avisos";
 import { type Cupo, RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../lib/entrada";
@@ -91,11 +91,13 @@ export type Acceso =
 export async function verificarAcceso(): Promise<Acceso> {
   const sesion = await sesionActual();
   if (!sesion) redirect(entradaPara((await headers()).get(CABECERA_RUTA)));
+  // Quien activó la segunda clave y entró sin el código (con Google o Microsoft) lo escribe antes de ver nada (revisión #12).
+  if (debeCodigoDeSesion(sesion)) redirect(RUTA_CODIGO_DE_SESION);
   if (sesion.esSuperAdmin) {
     if (debeActivarSegundaClave(sesion)) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=plataforma`);
     if (!(await cookies()).get(COOKIE_ACCESO_SOPORTE)?.value) redirect("/plataforma");
     const s = await llamarApi<SesionSoporte>("/api/v1/soporte/sesion");
-    if (!s.ok) redirect(`/plataforma/soporte-terminado?mensaje=${encodeURIComponent(s.error.mensaje)}`);
+    if (!s.ok) redirect("/plataforma/soporte-terminado");
     return { tipo: "soporte", sesion, soporte: s.datos };
   }
   if (!sesion.empresaActivaId) redirect("/crear-empresa");
