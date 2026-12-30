@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "openapi-typescript": "7.13.0",
-    "vercel": "64.5.0"
+    "vercel": "69.11.1"
   },
   "allowScripts": {
     "@prisma/client": false,
